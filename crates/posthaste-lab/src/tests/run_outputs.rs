@@ -131,27 +131,25 @@ timeout_seconds = 5
         &fs::read_to_string(&output.summary_path).expect("summary should be readable"),
     )
     .unwrap();
-    let summary_path = output
-        .run_dir
+    // Artifact paths are reported canonicalized (macOS: /var -> /private/var).
+    let run_dir = output.run_dir.canonicalize().unwrap();
+    let summary_path = run_dir
         .join("nested")
         .join("summary.json")
         .display()
         .to_string();
-    let log_path = output
-        .run_dir
+    let log_path = run_dir
         .join("nested")
         .join("artifacts")
         .join("playwright.log")
         .display()
         .to_string();
-    let missing_path = output
-        .run_dir
+    let missing_path = run_dir
         .join("nested")
         .join("missing.json")
         .display()
         .to_string();
-    let secret_path = output
-        .run_dir
+    let secret_path = run_dir
         .join("state.secrets")
         .join("leak.log")
         .display()
