@@ -1,5 +1,6 @@
 use super::*;
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 
 #[tokio::test]
 async fn sync_applies_matching_automation_tag() {
@@ -27,7 +28,7 @@ async fn sync_applies_matching_automation_tag() {
                 subject: Some("Welcome".to_string()),
                 from_name: Some("PostHaste Updates".to_string()),
                 from_email: Some("hello@example.com".to_string()),
-                received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+                received_at: Timestamp::UNIX_EPOCH,
                 mailbox_ids: vec![MailboxId::test("inbox")],
                 ..MessageRecord::blank(MessageId::test("message-1"), ThreadId::test("thread-1"))
             }],

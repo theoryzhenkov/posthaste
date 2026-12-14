@@ -75,7 +75,7 @@ fn optimistic_destroy_retains_imap_locations_until_server_confirms() -> Result<(
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(7)),
-        updated_at: "2026-03-31T10:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
     };
     store.put_imap_message_location(&account, &location)?;
 

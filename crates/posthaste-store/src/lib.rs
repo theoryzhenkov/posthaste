@@ -43,21 +43,21 @@ use std::time::Instant;
 
 use hex::encode as hex_encode;
 use posthaste_domain_model::{
-    field_spec, now_iso8601 as domain_now_iso8601, synthesize_plain_text_raw_mime, AccountId,
-    AddressHeaders, AutomationBackfillJob, AutomationBackfillJobStatus, CacheCandidate,
-    CacheFetchCandidate, CacheFetchUnit, CacheLayer, CacheObjectState, CachePriorityUpdate,
-    CacheRescoreCandidate, CacheSearchSignals, CacheSignalUpdate, CachedSenderAddress,
-    CommandResult, ConversationCursor, ConversationId, ConversationPage, ConversationSortField,
-    ConversationSummary, ConversationView, DateUnit, DateValue, DomainEvent, EmptyId, EventFilter,
-    EventLogBounds, FetchedBody, ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey,
-    ImapModSeq, ImapUid, ImapUidValidity, InvalidKeyword, Keyword, ListUnsubscribe,
+    field_spec, synthesize_plain_text_raw_mime, AccountId, AddressHeaders, AutomationBackfillJob,
+    AutomationBackfillJobStatus, CacheCandidate, CacheFetchCandidate, CacheFetchUnit, CacheLayer,
+    CacheObjectState, CachePriorityUpdate, CacheRescoreCandidate, CacheSearchSignals,
+    CacheSignalUpdate, CachedSenderAddress, CommandResult, ConversationCursor, ConversationId,
+    ConversationPage, ConversationSortField, ConversationSummary, ConversationView, DateUnit,
+    DateValue, DomainEvent, EmptyId, EventFilter, EventLogBounds, FetchedBody,
+    ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey, ImapModSeq, ImapUid,
+    ImapUidValidity, InvalidKeyword, InvalidTimestamp, Keyword, ListUnsubscribe,
     MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
     MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId, MailboxRole, MailboxSummary,
     MessageCursor, MessageDetail, MessageId, MessagePage, MessageSortField, MessageSummary,
     Operation, OperationEntity, OperationEntityKind, OperationId, OperationKind, OperationState,
     RawMessageRef, Recipient, RevCursor, RevLogSnapshot, RevLogStep, SettledOperation,
     SortDirection, StoreError, SyncBatch, SyncCursor, SyncObject, SyncReconciliation, TagSummary,
-    ThreadId, ThreadView, EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_BODY_CACHED,
+    ThreadId, ThreadView, Timestamp, EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_BODY_CACHED,
     EVENT_TOPIC_MESSAGE_UPDATED,
 };
 use posthaste_domain_service::{
@@ -77,9 +77,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::db::{
-    bool_to_i64, configure_connection, id_column, io_to_store_error, json_to_store_error,
-    keyword_column, now_iso8601, optional_id_column, parse_sync_object, prepare_schema,
-    role_column, sql_to_store_error,
+    bool_to_i64, canonicalize_timestamp_columns, configure_connection, id_column,
+    io_to_store_error, json_to_store_error, keyword_column, optional_id_column,
+    optional_timestamp_column, parse_sync_object, prepare_schema, role_column, sql_to_store_error,
+    stored_timestamp, timestamp_column, OUTBOX_TIMESTAMP_COLUMNS,
 };
 use crate::mutations::{
     apply_message_body_tx, apply_sync_batch_tx, event_log_bounds as event_log_bounds_query,

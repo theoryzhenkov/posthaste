@@ -2,17 +2,18 @@
 //! directory, runs a mock account's runtime to a healthy status, serves and
 //! publishes its connection info, and tears down cleanly.
 
+use posthaste_domain_model::Timestamp;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildOptions, ConnectionInfo};
 use posthaste_domain_model::{
-    now_iso8601, AccountDriver, AccountId, AccountSettings, AccountStatus,
-    AccountTransportSettings, AutomationAction, AutomationBackfillJobStatus, AutomationRule,
-    AutomationTrigger, MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator,
-    MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue, MessageSortField,
-    SecretRef, SecretStoreError, SortDirection,
+    AccountDriver, AccountId, AccountSettings, AccountStatus, AccountTransportSettings,
+    AutomationAction, AutomationBackfillJobStatus, AutomationRule, AutomationTrigger,
+    MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
+    MailQueryRule, MailQueryRuleNode, MailQueryValue, MessageSortField, SecretRef,
+    SecretStoreError, SortDirection,
 };
 use posthaste_domain_service::SecretStore;
 
@@ -51,7 +52,7 @@ impl SecretStore for MemorySecretStore {
 }
 
 fn mock_account(id: &str) -> AccountSettings {
-    let now = now_iso8601().expect("clock");
+    let now = Timestamp::now();
     AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),
@@ -62,7 +63,7 @@ fn mock_account(id: &str) -> AccountSettings {
         enabled: true,
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     }
 }

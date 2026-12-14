@@ -1,7 +1,7 @@
 use posthaste_domain_model::{
     MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
     MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxRole, SmartMailbox, SmartMailboxId,
-    SmartMailboxKind, RFC3339_EPOCH,
+    SmartMailboxKind, Timestamp,
 };
 
 /// Returns the built-in smart mailboxes: Inbox, Archive, Drafts, Sent, Junk,
@@ -29,7 +29,7 @@ pub fn default_smart_mailboxes() -> Vec<SmartMailbox> {
 /// Constructs a default smart mailbox that filters messages by a single
 /// `mailbox_role` condition.
 fn role_mailbox(id: &str, name: &str, default_key: &str, role: MailboxRole) -> SmartMailbox {
-    let timestamp = RFC3339_EPOCH.to_string();
+    let timestamp = Timestamp::UNIX_EPOCH;
     SmartMailbox {
         id: SmartMailboxId::new(id).expect("default smart mailbox ids are non-empty literals"),
         name: name.to_string(),
@@ -49,7 +49,7 @@ fn role_mailbox(id: &str, name: &str, default_key: &str, role: MailboxRole) -> S
                 })],
             },
         },
-        created_at: timestamp.clone(),
+        created_at: timestamp,
         updated_at: timestamp,
     }
 }
@@ -57,7 +57,7 @@ fn role_mailbox(id: &str, name: &str, default_key: &str, role: MailboxRole) -> S
 /// Constructs the "All Mail" smart mailbox with an empty rule that matches
 /// every message.
 fn all_mail_mailbox() -> SmartMailbox {
-    let timestamp = RFC3339_EPOCH.to_string();
+    let timestamp = Timestamp::UNIX_EPOCH;
     SmartMailbox {
         id: SmartMailboxId::new("default-all-mail").expect("literal id is non-empty"),
         name: "All Mail".to_string(),
@@ -72,7 +72,7 @@ fn all_mail_mailbox() -> SmartMailbox {
                 nodes: Vec::new(),
             },
         },
-        created_at: timestamp.clone(),
+        created_at: timestamp,
         updated_at: timestamp,
     }
 }

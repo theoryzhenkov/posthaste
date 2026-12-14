@@ -74,11 +74,6 @@ fn register_regexp_function(connection: &Connection) -> Result<(), StoreError> {
         .map_err(sql_to_store_error)
 }
 
-/// Returns the current time as an ISO 8601 string.
-pub(crate) fn now_iso8601() -> Result<String, StoreError> {
-    domain_now_iso8601().map_err(StoreError::Failure)
-}
-
 /// Parses a `sync_cursor.object_type` string into a `SyncObject` enum.
 pub(crate) fn parse_sync_object(value: &str) -> Result<SyncObject, rusqlite::Error> {
     match value {
@@ -115,12 +110,12 @@ pub(crate) fn sql_to_store_error(err: rusqlite::Error) -> StoreError {
 }
 
 /// Returns true when a rusqlite error is an `id_column` empty-id or
-/// `keyword_column` invalid-keyword rejection.
+/// `keyword_column` invalid-keyword or `timestamp_column` invalid-timestamp rejection.
 fn is_corrupt_column_error(err: &rusqlite::Error) -> bool {
     matches!(
         err,
         rusqlite::Error::FromSqlConversionFailure(_, _, source)
-            if source.is::<EmptyId>() || source.is::<InvalidKeyword>()
+            if source.is::<EmptyId>() || source.is::<InvalidKeyword>() || source.is::<InvalidTimestamp>()
     )
 }
 

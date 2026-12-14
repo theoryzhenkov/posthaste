@@ -50,8 +50,8 @@ pub trait OperationOutboxStore: Send + Sync {
     fn enqueue_operation(&self, operation: &Operation) -> Result<Operation, StoreError>;
 
     /// Operations eligible for flushing (pending) for an account, in insertion
-    /// order. Two readiness gates on two clocks (D152): `wall_now` (normalized
-    /// RFC 3339, RE-SAMPLED wall time) gates wall-scheduled sends (`send_at`,
+    /// order. Two readiness gates on two clocks (D152): `wall_now` (canonical UTC
+    /// [`Timestamp`], RE-SAMPLED wall time) gates wall-scheduled sends (`send_at`,
     /// send-later); `mono_now` (the daemon's monotonic-anchored epoch seconds)
     /// gates undo holds (`hold_until_mono`) — the same clock that STAMPED
     /// them. A held op rests `pending` until due, so a not-yet-due send is
@@ -59,7 +59,7 @@ pub trait OperationOutboxStore: Send + Sync {
     fn list_flushable_operations(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<Vec<Operation>, StoreError>;
 
@@ -70,7 +70,7 @@ pub trait OperationOutboxStore: Send + Sync {
     fn count_due_scheduled_sends(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<u64, StoreError>;
 

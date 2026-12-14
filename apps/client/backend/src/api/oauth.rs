@@ -22,10 +22,9 @@ use oauth2::{
 use posthaste_client_models::{OauthStartQuery, OauthStartResult};
 use posthaste_domain_model::{
     GatewayError, ImapTransportSettings, ProviderHint, ProviderKind, ProviderProfile, ServiceError,
-    SmtpTransportSettings,
+    SmtpTransportSettings, Timestamp,
 };
 use serde::{Deserialize, Serialize};
-use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
 use super::ApiFailure;
@@ -471,13 +470,16 @@ fn invalid_openid_token<E: std::fmt::Display>(error: E) -> GatewayError {
 fn expires_at_from_duration(
     now: OffsetDateTime,
     expires_in: Option<StdDuration>,
-) -> Result<Option<String>, GatewayError> {
+) -> Result<Option<Timestamp>, GatewayError> {
     expires_in
         .map(|duration| {
             let duration = Duration::try_from(duration).map_err(|error| {
                 GatewayError::Rejected(format!("invalid OAuth token duration: {error}"))
             })?;
-            (now + duration).format(&Rfc3339).map_err(|error| {
+            let expires_at = now.checked_add(duration).ok_or_else(|| {
+                GatewayError::Rejected("invalid OAuth token expiry: out of range".to_string())
+            })?;
+            Timestamp::from_offset_date_time(expires_at).map_err(|error| {
                 GatewayError::Rejected(format!("invalid OAuth token expiry: {error}"))
             })
         })
@@ -792,7 +794,7 @@ mod tests {
             client_secret: None,
             access_token: "stale-token".to_string(),
             refresh_token: Some("current-refresh".to_string()),
-            expires_at: Some("2023-11-14T00:00:00Z".to_string()),
+            expires_at: Some(Timestamp::test("2023-11-14T00:00:00Z")),
             scopes: vec!["https://mail.google.com/".to_string()],
         }
     }
@@ -817,13 +819,8 @@ mod tests {
         assert_eq!(rotated.access_token, "new-token");
         assert_eq!(rotated.refresh_token.as_deref(), Some("new-refresh"));
         assert_eq!(
-            rotated.expires_at.as_deref(),
-            Some(
-                (now() + Duration::seconds(3600))
-                    .format(&Rfc3339)
-                    .expect("formats")
-                    .as_str()
-            )
+            rotated.expires_at,
+            Some(Timestamp::from_offset_date_time(now() + Duration::seconds(3600)).unwrap())
         );
         // Scopes absent from the response carry over from the current set.
         assert_eq!(rotated.scopes, stale_token_set().scopes);

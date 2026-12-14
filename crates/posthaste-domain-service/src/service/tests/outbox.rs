@@ -1,5 +1,6 @@
 use super::*;
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 
 fn draft_request(subject: &str) -> SendMessageRequest {
     SendMessageRequest {
@@ -1682,7 +1683,7 @@ async fn settled_draft_delete_event_names_the_resolved_live_id() {
 
 fn scheduled_request(subject: &str, send_at: &str) -> SendMessageRequest {
     SendMessageRequest {
-        send_at: Some(send_at.to_string()),
+        send_at: Some(Timestamp::test(send_at)),
         ..draft_request(subject)
     }
 }
@@ -1700,7 +1701,7 @@ async fn scheduled_send_is_held_until_due_and_survives_restart() {
         .expect("scheduled send queues")
         .0;
     assert_eq!(send.state, OperationState::Pending);
-    assert_eq!(send.send_at.as_deref(), Some("2999-01-01T00:00:00Z"));
+    assert_eq!(send.send_at, Some(Timestamp::test("2999-01-01T00:00:00Z")));
 
     // Not due: the flush must not push the SEND — it rests pending
     // (cancelable). The D173 ensure-draft step DOES run: during the hold the
@@ -1799,7 +1800,7 @@ async fn send_at_is_normalized_and_kept_out_of_the_payload() {
         .await
         .expect("scheduled send queues")
         .0;
-    assert_eq!(send.send_at.as_deref(), Some("2999-06-01T10:30:01Z"));
+    assert_eq!(send.send_at, Some(Timestamp::test("2999-06-01T10:30:01Z")));
 
     // The hold lives on the operation, not in the payload (D152). The held
     // payload additionally carries the compose key D173's admission minted
@@ -1828,15 +1829,21 @@ async fn send_at_is_normalized_and_kept_out_of_the_payload() {
 }
 
 #[tokio::test]
-async fn invalid_send_at_is_rejected_and_nothing_is_queued() {
+async fn unrepresentable_send_at_is_rejected_and_nothing_is_queued() {
+    // An unparseable `sendAt` cannot reach the service (the request type is a
+    // `Timestamp`; the API rejects it at decode). What remains is a valid
+    // instant whose whole-second round-up leaves the representable range.
     let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
     let error = service
-        .enqueue_send(&account, scheduled_request("Bad", "tomorrow-9am"))
+        .enqueue_send(
+            &account,
+            scheduled_request("Bad", "9999-12-31T23:59:59.500Z"),
+        )
         .await
-        .expect_err("invalid sendAt must reject");
+        .expect_err("an out-of-range sendAt must reject");
     assert!(error.to_string().contains("sendAt"));
     assert!(service
         .list_pending_operations(&account)
@@ -1945,7 +1952,7 @@ async fn undo_hold_is_stamped_and_judged_on_the_monotonic_clock() {
             SendMessageRequest {
                 // A client wall clock light-years ahead of the daemon: under
                 // the old fused mechanism this send would NEVER fire.
-                send_at: Some("2999-01-01T00:00:00Z".to_string()),
+                send_at: Some(Timestamp::test("2999-01-01T00:00:00Z")),
                 undo_window_seconds: Some(10),
                 ..draft_request("Held")
             },
@@ -1972,14 +1979,14 @@ async fn undo_hold_is_stamped_and_judged_on_the_monotonic_clock() {
     // Not yet due on the monotonic clock: held out of the flushable set even
     // though every wall clock on earth is long past the client's sendAt.
     let held = store
-        .list_flushable_operations(&account, "2999-06-01T00:00:00Z", hold - 1)
+        .list_flushable_operations(&account, Timestamp::test("2999-06-01T00:00:00Z"), hold - 1)
         .expect("gate probe");
     assert!(held.is_empty(), "hold releases on mono only, never on wall");
 
     // Due on the monotonic clock: releases even with the wall clock far in
     // the PAST (a suspend-lagged daemon — the other half of the skew).
     let due = store
-        .list_flushable_operations(&account, "1970-01-01T00:00:00Z", hold)
+        .list_flushable_operations(&account, Timestamp::test("1970-01-01T00:00:00Z"), hold)
         .expect("gate probe");
     assert_eq!(due.len(), 1, "a due undo hold releases regardless of wall");
 
@@ -2001,16 +2008,16 @@ async fn wall_scheduled_send_is_judged_by_wall_regardless_of_monotonic_skew() {
         .await
         .expect("send-later queues")
         .0;
-    assert_eq!(send.send_at.as_deref(), Some("2020-01-01T00:00:00Z"));
+    assert_eq!(send.send_at, Some(Timestamp::test("2020-01-01T00:00:00Z")));
     assert_eq!(send.hold_until_mono, None);
 
     let due = store
-        .list_flushable_operations(&account, "2026-01-01T00:00:00Z", 0)
+        .list_flushable_operations(&account, Timestamp::test("2026-01-01T00:00:00Z"), 0)
         .expect("gate probe");
     assert_eq!(due.len(), 1, "a past wall schedule is due at mono zero");
 
     let held = store
-        .list_flushable_operations(&account, "2019-01-01T00:00:00Z", i64::MAX)
+        .list_flushable_operations(&account, Timestamp::test("2019-01-01T00:00:00Z"), i64::MAX)
         .expect("gate probe");
     assert!(
         held.is_empty(),

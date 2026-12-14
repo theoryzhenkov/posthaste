@@ -37,7 +37,7 @@ impl MailService {
                 let fetch_bytes = body_fetch_bytes(account, message);
                 let signals = CacheCandidateSignals {
                     message: CacheMessageSignals {
-                        age_days: message_age_days(&message.received_at),
+                        age_days: message_age_days(message.received_at),
                         in_inbox: message
                             .mailbox_ids
                             .iter()

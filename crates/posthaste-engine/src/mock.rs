@@ -8,6 +8,7 @@ use posthaste_domain_model::{
     AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
     MailboxRole, MessageId, MessageReadback, MessageRecord, MutationOutcome, Recipient,
     ReplyContext, SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
+    Timestamp,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 use tokio::sync::Notify;
@@ -15,7 +16,10 @@ use tokio::sync::Notify;
 mod samples;
 mod state;
 
-use samples::{sample_attachment_bytes, sample_attachments, sample_mailboxes, sample_messages};
+use samples::{
+    sample_attachment_bytes, sample_attachments, sample_mailboxes, sample_messages,
+    sample_timestamp,
+};
 use state::{
     bump_revision, ensure_expected_state, mutation_outcome, reject_if_marked, validate_mailbox_role,
 };
@@ -280,7 +284,7 @@ impl MailGateway for MockJmapGateway {
                 progress.report(SyncProgress {
                     sync_id: String::new(),
                     trigger: SyncTrigger::Manual,
-                    started_at: String::new(),
+                    started_at: Timestamp::UNIX_EPOCH,
                     stage,
                     detail: detail.to_string(),
                     mailbox_name: None,
@@ -340,12 +344,12 @@ impl MailGateway for MockJmapGateway {
                 SyncCursor {
                     object_type: SyncObject::Mailbox,
                     state: format!("mailbox-{}", state.revision),
-                    updated_at: "2026-03-31T10:00:00Z".to_string(),
+                    updated_at: sample_timestamp("2026-03-31T10:00:00Z"),
                 },
                 SyncCursor {
                     object_type: SyncObject::Message,
                     state: format!("message-{}", state.revision),
-                    updated_at: "2026-03-31T10:00:00Z".to_string(),
+                    updated_at: sample_timestamp("2026-03-31T10:00:00Z"),
                 },
             ],
         })
@@ -628,7 +632,7 @@ impl MailGateway for MockJmapGateway {
             in_reply_to: Some(format!("<{}@mock>", message.id.as_str())),
             references: Some(format!("<{}@mock>", message.id.as_str())),
             original_from,
-            original_date: Some(message.received_at.clone()),
+            original_date: Some(message.received_at.to_string()),
         })
     }
 
@@ -683,7 +687,7 @@ impl MailGateway for MockJmapGateway {
             from_email: request.from.as_ref().map(|from| from.email.clone()),
             to: request.to.clone(),
             preview: Some(request.body.clone()),
-            received_at: "2026-03-31T10:00:00Z".to_string(),
+            received_at: sample_timestamp("2026-03-31T10:00:00Z"),
             has_attachment: !request.attachments.is_empty(),
             size: request.body.len() as i64,
             mailbox_ids: Vec::new(),

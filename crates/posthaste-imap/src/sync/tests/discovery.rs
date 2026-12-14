@@ -13,7 +13,7 @@ fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
                 map_imap_mailbox("[Gmail]/Sent Mail", ["\\Sent"]),
             ],
         },
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(batch.replace_all_mailboxes);
@@ -61,7 +61,7 @@ fn full_snapshot_prune_set_is_the_complete_fetched_header_set() {
                         "From: Alice <alice@example.test>\r\nSubject: Hello {uid}\r\n\r\n"
                     )
                     .into_bytes(),
-                    updated_at: "2026-04-25T00:00:00Z".to_string(),
+                    updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
                 },
             )
             .expect("mapped header")
@@ -84,9 +84,9 @@ fn full_snapshot_prune_set_is_the_complete_fetched_header_set() {
             highest_uid: Some(ImapUid(30)),
             highest_modseq: Some(ImapModSeq(730)),
             partial_initial_uid: None,
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         }],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(batch.replace_all_messages);
@@ -127,7 +127,7 @@ fn initial_snapshot_chunk_is_upsert_only_and_carries_the_checkpoint() {
                         "From: Alice <alice@example.test>\r\nSubject: Hello {uid}\r\n\r\n"
                     )
                     .into_bytes(),
-                    updated_at: "2026-04-25T00:00:00Z".to_string(),
+                    updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
                 },
             )
             .expect("mapped header")
@@ -141,7 +141,7 @@ fn initial_snapshot_chunk_is_upsert_only_and_carries_the_checkpoint() {
         highest_uid: None,
         highest_modseq: None,
         partial_initial_uid: Some(ImapUid(20)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = crate::imap_initial_snapshot_chunk_batch(
@@ -192,7 +192,7 @@ fn full_sync_batch_carries_messages_and_imap_locations() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -202,7 +202,7 @@ fn full_sync_batch_carries_messages_and_imap_locations() {
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(42),
         modseq: Some(ImapModSeq(777)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_full_sync_batch(
@@ -219,9 +219,9 @@ fn full_sync_batch_carries_messages_and_imap_locations() {
             highest_uid: Some(ImapUid(42)),
             highest_modseq: Some(ImapModSeq(777)),
             partial_initial_uid: None,
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         }],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(batch.replace_all_messages);

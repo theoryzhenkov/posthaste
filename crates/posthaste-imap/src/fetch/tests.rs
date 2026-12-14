@@ -40,7 +40,7 @@ fn fetched_header_extracts_required_items_and_modseq() {
             MessageDataItem::Uid(NonZeroU32::new(42).expect("uid")),
             MessageDataItem::ModSeq(NonZeroU64::new(777).expect("modseq")),
         ],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     )
     .expect("fetched header");
 
@@ -73,7 +73,7 @@ fn fetched_header_extracts_typed_gmail_metadata() {
             MessageDataItem::GmailThreadId(1266894439832287888),
             MessageDataItem::GmailLabels(vec![Cow::from("INBOX"), Cow::from("\\Important")]),
         ],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     )
     .expect("fetched header");
 
@@ -108,7 +108,7 @@ fn fetched_header_requires_uid() {
             ),
             MessageDataItem::Rfc822Size(512),
         ],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     )
     .expect_err("UID is required");
 
@@ -170,7 +170,7 @@ fn fetched_header_marks_bodystructure_attachment_metadata() {
             MessageDataItem::Uid(NonZeroU32::new(42).expect("uid")),
             MessageDataItem::BodyStructure(attachment_body_structure()),
         ],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     )
     .expect("fetched header");
 

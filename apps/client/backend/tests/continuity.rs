@@ -8,6 +8,7 @@
 //! - the store — an older-schema `mail.sqlite` migrates forward in place;
 //! - the config repository — existing TOML loads unchanged.
 
+use posthaste_domain_model::Timestamp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,9 +19,9 @@ use posthaste_client_backend::{
 };
 use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
-    now_iso8601, AccountDriver, AccountId, AccountSettings, AccountTransportSettings,
-    MailQueryGroup, MailQueryGroupOperator, MailQueryRule, MessageId, MessageSortField, SecretKind,
-    SecretRef, SecretStoreError, SendMessageRequest, SortDirection,
+    AccountDriver, AccountId, AccountSettings, AccountTransportSettings, MailQueryGroup,
+    MailQueryGroupOperator, MailQueryRule, MessageId, MessageSortField, SecretKind, SecretRef,
+    SecretStoreError, SendMessageRequest, SortDirection,
 };
 use posthaste_domain_service::{ConfigRepository, SecretStore};
 
@@ -236,7 +237,7 @@ async fn wait_for_messages(state: &AppState) -> usize {
 }
 
 fn mock_account(id: &str) -> AccountSettings {
-    let now = now_iso8601().expect("clock");
+    let now = Timestamp::now();
     AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),
@@ -247,7 +248,7 @@ fn mock_account(id: &str) -> AccountSettings {
         enabled: true,
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     }
 }

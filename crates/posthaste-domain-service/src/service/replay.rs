@@ -99,7 +99,7 @@ pub(crate) fn synthesize_sent_record(
         // Compose offers no Reply-To.
         reply_to: Vec::new(),
         preview: (!preview.is_empty()).then_some(preview),
-        received_at: operation.updated_at.clone(),
+        received_at: operation.updated_at,
         has_attachment: !request.attachments.is_empty(),
         size: request.body.len() as i64,
         mailbox_ids: sent_mailbox
@@ -175,7 +175,7 @@ pub(crate) fn synthesize_draft_record(
         preview: (!preview.is_empty()).then_some(preview),
         // Each coalesced save bumps the op's `updated_at`, so the draft sorts
         // like real autosave (most recently edited first).
-        received_at: operation.updated_at.clone(),
+        received_at: operation.updated_at,
         has_attachment: !request.attachments.is_empty(),
         size: request.body.len() as i64,
         mailbox_ids,

@@ -3,14 +3,14 @@ use std::time::Instant;
 
 use async_trait::async_trait;
 use imap_client::client::tokio::Client as ImapClient;
-use posthaste_domain_model::{
-    now_iso8601, FetchedBody, GatewayError, Identity, ImapCapabilities, ImapFullSyncReason,
-    ImapMailboxSyncPlan, ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapMoveStrategy,
-    ImapSelectedMailbox, ImapUid, ImapUidValidity, MutationOutcome, ProviderProfile, ReplyContext,
-    SendMessageRequest, SetKeywordsCommand, StoreError, SyncBatch, SyncCursor, SyncOutcome,
-    SyncProgress, SyncProgressStage, SyncTrigger,
-};
 use posthaste_domain_model::{AccountId, BlobId, MailboxId, MessageId};
+use posthaste_domain_model::{
+    FetchedBody, GatewayError, Identity, ImapCapabilities, ImapFullSyncReason, ImapMailboxSyncPlan,
+    ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapMoveStrategy, ImapSelectedMailbox,
+    ImapUid, ImapUidValidity, MutationOutcome, ProviderProfile, ReplyContext, SendMessageRequest,
+    SetKeywordsCommand, StoreError, SyncBatch, SyncCursor, SyncOutcome, SyncProgress,
+    SyncProgressStage, SyncTrigger, Timestamp,
+};
 use posthaste_domain_service::{
     plan_imap_mailbox_sync, plan_imap_move, MailGateway, MailStore, PushEventStream, PushTransport,
     SecretResolver, SyncChunkSink, SyncProgressReporter,

@@ -6,7 +6,7 @@ use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, BlobId, FetchedBody,
     GatewayError, Identity, MailboxId, MailboxRole, MessageId, MutationOutcome, ReplyContext,
-    SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, RFC3339_EPOCH,
+    SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, Timestamp,
 };
 use posthaste_domain_service::{ImapMessageLocationStore, MailGateway, MailService, PushTransport};
 use posthaste_store::DatabaseStore;
@@ -54,8 +54,8 @@ impl Harness {
                 enabled: true,
                 appearance: None,
                 transport: AccountTransportSettings::default(),
-                created_at: RFC3339_EPOCH.to_string(),
-                updated_at: RFC3339_EPOCH.to_string(),
+                created_at: Timestamp::UNIX_EPOCH,
+                updated_at: Timestamp::UNIX_EPOCH,
             })
             .expect("account should save");
     }

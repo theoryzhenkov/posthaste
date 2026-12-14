@@ -1,13 +1,7 @@
 use super::*;
 
-pub(super) fn message_age_days(received_at: &str) -> f64 {
-    let Ok(received_at) =
-        time::OffsetDateTime::parse(received_at, &time::format_description::well_known::Rfc3339)
-    else {
-        return 365.0;
-    };
-    let now = time::OffsetDateTime::now_utc();
-    let seconds = (now - received_at).whole_seconds().max(0) as f64;
+pub(super) fn message_age_days(received_at: Timestamp) -> f64 {
+    let seconds = (Timestamp::now() - received_at).whole_seconds().max(0) as f64;
     seconds / 86_400.0
 }
 
@@ -66,7 +60,7 @@ pub(super) fn rescore_candidate_signals(
 ) -> CacheCandidateSignals {
     CacheCandidateSignals {
         message: CacheMessageSignals {
-            age_days: message_age_days(&candidate.received_at),
+            age_days: message_age_days(candidate.received_at),
             in_inbox: candidate.in_inbox,
             unread: candidate.unread,
             flagged: candidate.flagged,

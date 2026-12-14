@@ -11,7 +11,7 @@ pub struct RawMessageRef {
     pub sha256: String,
     pub size: i64,
     pub mime_type: String,
-    pub fetched_at: String,
+    pub fetched_at: Timestamp,
 }
 
 /// Lightweight mailbox view for sidebar and list endpoints.
@@ -68,7 +68,7 @@ pub struct MessageSummary {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reply_to: Vec<Recipient>,
     pub preview: Option<String>,
-    pub received_at: String,
+    pub received_at: Timestamp,
     pub has_attachment: bool,
     pub is_read: bool,
     pub is_flagged: bool,

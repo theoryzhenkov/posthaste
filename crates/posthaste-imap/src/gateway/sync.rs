@@ -29,7 +29,7 @@ pub(crate) struct PlannedSync {
     pub(crate) fetch_modseq: bool,
     pub(crate) fetch_gmail_metadata: bool,
     pub(crate) account_full_message_snapshot: bool,
-    pub(crate) updated_at: String,
+    pub(crate) updated_at: Timestamp,
     pub(crate) sync_started: Instant,
 }
 
@@ -73,7 +73,7 @@ pub(crate) async fn prepare_planned_sync(
         capabilities = %discovery.capabilities.joined(),
         "IMAP sync discovery complete"
     );
-    let updated_at = now_iso8601().map_err(GatewayError::Rejected)?;
+    let updated_at = Timestamp::now();
     let store = gateway.store.as_deref();
     let account_full_message_snapshot = store.is_none();
     let planned_mailboxes = plan_mailboxes(
@@ -141,7 +141,7 @@ async fn sync_imap_account_with_client(
             fetch_modseq,
             fetch_gmail_metadata,
             account_full_message_snapshot,
-            updated_at: &updated_at,
+            updated_at,
             progress: &progress,
         },
     )

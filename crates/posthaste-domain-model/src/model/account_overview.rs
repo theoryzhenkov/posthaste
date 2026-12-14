@@ -15,8 +15,8 @@ pub struct AccountSettings {
     pub enabled: bool,
     pub appearance: Option<AccountAppearance>,
     pub transport: AccountTransportSettings,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// API-facing account connection variant used by account settings UIs.
@@ -186,7 +186,7 @@ pub enum SyncProgressStage {
 pub struct SyncProgress {
     pub sync_id: String,
     pub trigger: SyncTrigger,
-    pub started_at: String,
+    pub started_at: Timestamp,
     pub stage: SyncProgressStage,
     pub detail: String,
     pub mailbox_name: Option<String>,
@@ -205,7 +205,7 @@ pub struct SyncProgress {
 pub struct AccountRuntimeOverview {
     pub status: AccountStatus,
     pub push: PushStatus,
-    pub last_sync_at: Option<String>,
+    pub last_sync_at: Option<Timestamp>,
     pub last_sync_error: Option<String>,
     pub last_sync_error_code: Option<String>,
     pub sync_progress: Option<SyncProgress>,
@@ -240,8 +240,8 @@ pub struct AccountOverview {
     pub enabled: bool,
     pub appearance: AccountAppearance,
     pub connection: AccountConnectionOverview,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
     pub is_default: bool,
     /// Volatile runtime state, owned by the account supervisor. Nested (not
     /// flattened) so the UI can update config and runtime through independent

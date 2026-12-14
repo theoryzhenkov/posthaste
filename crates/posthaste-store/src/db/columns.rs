@@ -59,6 +59,41 @@ pub(crate) fn keyword_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Ke
     })
 }
 
+/// Reads a text column as a [`Timestamp`]. The store writes only the canonical
+/// form and migration v9 rewrote what older builds stored, so a value that does
+/// not parse is a corrupt row, classified like [`id_column`].
+pub(crate) fn timestamp_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Timestamp> {
+    let raw: String = row.get(index)?;
+    parse_timestamp(index, &raw)
+}
+
+/// Like [`timestamp_column`] for a nullable column.
+pub(crate) fn optional_timestamp_column(
+    row: &Row<'_>,
+    index: usize,
+) -> rusqlite::Result<Option<Timestamp>> {
+    row.get::<_, Option<String>>(index)?
+        .map(|raw| parse_timestamp(index, &raw))
+        .transpose()
+}
+
+/// Parses a stored timestamp read outside a row closure (a column fetched as
+/// text and decoded later). Same classification as [`timestamp_column`].
+pub(crate) fn stored_timestamp(raw: &str) -> Result<Timestamp, StoreError> {
+    raw.parse()
+        .map_err(|error: InvalidTimestamp| StoreError::Corruption(error.to_string()))
+}
+
+fn parse_timestamp(index: usize, raw: &str) -> rusqlite::Result<Timestamp> {
+    raw.parse().map_err(|error: InvalidTimestamp| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            Box::new(error),
+        )
+    })
+}
+
 /// Reads a nullable role column. Lenient by design: a role string outside the
 /// vocabulary came from a provider (or an older build) and reads as `None`
 /// rather than failing the row -- the column is not a trust boundary for

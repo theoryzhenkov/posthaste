@@ -105,7 +105,7 @@ fn full_mailbox_snapshot_removes_stale_local_mailboxes() -> Result<(), StoreErro
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Mailbox,
                 state: "mailbox-1".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     )?;
@@ -133,7 +133,7 @@ fn full_mailbox_snapshot_removes_stale_local_mailboxes() -> Result<(), StoreErro
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Mailbox,
                 state: "mailbox-2".to_string(),
-                updated_at: "2026-03-31T10:05:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:05:00Z"),
             }],
         },
     )?;

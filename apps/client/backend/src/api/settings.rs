@@ -4,11 +4,11 @@
 
 use posthaste_client_models::{AppSettingsQuery, AppSettingsResult, UpdateSettingsIntent};
 use posthaste_domain_model::{
-    AppSettings, ComposeSettings, DomainEvent, EVENT_TOPIC_SETTINGS_UPDATED,
+    AppSettings, ComposeSettings, DomainEvent, Timestamp, EVENT_TOPIC_SETTINGS_UPDATED,
 };
 use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
-use super::{app_event_account_id, now_rfc3339, offload_read, ApiFailure};
+use super::{app_event_account_id, offload_read, ApiFailure};
 use crate::AppState;
 
 pub(crate) fn evaluate_app_settings(
@@ -91,7 +91,7 @@ fn publish_settings_event(app: &AppState) -> u64 {
         seq: 0,
         account_id: app_event_account_id(),
         topic: EVENT_TOPIC_SETTINGS_UPDATED.to_string(),
-        occurred_at: now_rfc3339(),
+        occurred_at: Timestamp::now(),
         mailbox_id: None,
         message_id: None,
         payload: serde_json::json!({ "scope": "app" }),

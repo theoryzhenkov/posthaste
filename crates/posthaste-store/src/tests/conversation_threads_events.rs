@@ -87,7 +87,7 @@ fn arrival_event_only_emits_for_new_mailbox_membership() -> Result<(), StoreErro
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: "state-1".to_string(),
-            updated_at: "2026-03-31T10:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
         }],
     };
     let second_batch = SyncBatch {
@@ -108,7 +108,7 @@ fn arrival_event_only_emits_for_new_mailbox_membership() -> Result<(), StoreErro
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: "state-2".to_string(),
-            updated_at: "2026-03-31T10:05:00Z".to_string(),
+            updated_at: Timestamp::test("2026-03-31T10:05:00Z"),
         }],
     };
 

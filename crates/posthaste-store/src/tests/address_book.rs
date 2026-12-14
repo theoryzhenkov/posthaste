@@ -17,7 +17,7 @@ fn message_with(
         from_email: from.map(|(_, email)| email.to_string()),
         to,
         preview: Some("preview".to_string()),
-        received_at: received_at.to_string(),
+        received_at: Timestamp::test(received_at),
         size: 10,
         mailbox_ids: vec![MailboxId::test("inbox")],
         keywords: Keyword::test_set(["$seen"]),

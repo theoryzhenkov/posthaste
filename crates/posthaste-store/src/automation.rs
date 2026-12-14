@@ -19,13 +19,13 @@ impl AutomationBackfillStore for DatabaseStore {
         rule_fingerprint: &str,
     ) -> Result<AutomationBackfillJob, StoreError> {
         self.write_transaction(|tx| {
-            let timestamp = now_iso8601()?;
+            let timestamp = Timestamp::now();
             tx.execute(
                 "INSERT OR IGNORE INTO automation_backfill_job (
                     account_id, rule_fingerprint, status, attempts, last_error, queued_at, updated_at
                  )
                  VALUES (?1, ?2, 'pending', 0, NULL, ?3, ?3)",
-                params![account_id.as_str(), rule_fingerprint, timestamp],
+                params![account_id.as_str(), rule_fingerprint, timestamp.to_string()],
             )
             .map_err(sql_to_store_error)?;
             fetch_automation_backfill_job(tx, account_id, rule_fingerprint)?
@@ -43,7 +43,11 @@ impl AutomationBackfillStore for DatabaseStore {
                 "UPDATE automation_backfill_job
                  SET status = 'completed', last_error = NULL, updated_at = ?3
                  WHERE account_id = ?1 AND rule_fingerprint = ?2",
-                params![account_id.as_str(), rule_fingerprint, now_iso8601()?],
+                params![
+                    account_id.as_str(),
+                    rule_fingerprint,
+                    Timestamp::now().to_string()
+                ],
             )
             .map_err(sql_to_store_error)?;
             Ok(())
@@ -64,7 +68,12 @@ impl AutomationBackfillStore for DatabaseStore {
                      last_error = ?3,
                      updated_at = ?4
                  WHERE account_id = ?1 AND rule_fingerprint = ?2",
-                params![account_id.as_str(), rule_fingerprint, error, now_iso8601()?],
+                params![
+                    account_id.as_str(),
+                    rule_fingerprint,
+                    error,
+                    Timestamp::now().to_string()
+                ],
             )
             .map_err(sql_to_store_error)?;
             Ok(())
@@ -86,7 +95,7 @@ impl AutomationBackfillStore for DatabaseStore {
         rule_fingerprint: &str,
     ) -> Result<AutomationBackfillJob, StoreError> {
         self.write_transaction(|tx| {
-            let timestamp = now_iso8601()?;
+            let timestamp = Timestamp::now();
             tx.execute(
                 "INSERT INTO automation_backfill_job (
                     account_id, rule_fingerprint, status, attempts, last_error, queued_at, updated_at
@@ -97,7 +106,7 @@ impl AutomationBackfillStore for DatabaseStore {
                     attempts = 0,
                     last_error = NULL,
                     updated_at = ?3",
-                params![account_id.as_str(), rule_fingerprint, timestamp],
+                params![account_id.as_str(), rule_fingerprint, timestamp.to_string()],
             )
             .map_err(sql_to_store_error)?;
             fetch_automation_backfill_job(tx, account_id, rule_fingerprint)?
@@ -127,7 +136,7 @@ fn fetch_automation_backfill_job(
                 status,
                 row.get::<_, i64>(3)?,
                 row.get::<_, Option<String>>(4)?,
-                row.get::<_, String>(5)?,
+                timestamp_column(row, 5)?,
             ))
         })
         .optional()

@@ -23,7 +23,7 @@ pub struct ConversationSummary {
     pub preview: Option<String>,
     pub from_name: Option<String>,
     pub from_email: Option<String>,
-    pub latest_received_at: String,
+    pub latest_received_at: Timestamp,
     pub unread_count: i64,
     pub message_count: i64,
     pub source_ids: Vec<AccountId>,

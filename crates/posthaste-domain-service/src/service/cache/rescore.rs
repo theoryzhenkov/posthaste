@@ -124,13 +124,12 @@ impl MailService {
             return Ok(0);
         }
         let stale_seconds = i64::try_from(stale_after.as_secs()).unwrap_or(i64::MAX);
-        let stale_before = (time::OffsetDateTime::now_utc()
-            - time::Duration::seconds(stale_seconds))
-        .format(&time::format_description::well_known::Rfc3339)
-        .map_err(|err| StoreError::Failure(err.to_string()))?;
+        let stale_before = Timestamp::now()
+            .checked_sub(time::Duration::seconds(stale_seconds))
+            .unwrap_or(Timestamp::UNIX_EPOCH);
         let queued = self.cache_store.queue_stale_cache_rescore_candidates(
             account_id,
-            stale_before.as_str(),
+            stale_before,
             batch_size,
         )?;
         if queued > 0 {
@@ -138,7 +137,7 @@ impl MailService {
                 events::CACHE_RESCORE_STALE_QUEUED,
                 account_id = %account_id,
                 stale_after_seconds = stale_after.as_secs(),
-                stale_before = stale_before.as_str(),
+                stale_before = %stale_before,
                 queued,
                 "stale cache candidates queued for re-score"
             );

@@ -11,8 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::id;
-use posthaste_domain_model::{Keyword, MailboxId, MessageId, MessageRecord, ThreadId};
+use crate::{id, ts};
+use posthaste_domain_model::{Keyword, MailboxId, MessageId, MessageRecord, ThreadId, Timestamp};
 
 /// A parsed fixture: a set of accounts with their messages.
 #[derive(Debug, serde::Deserialize)]
@@ -54,7 +54,7 @@ pub struct FixtureMessage {
     #[serde(default)]
     pub preview: Option<String>,
     #[serde(default)]
-    pub received_at: Option<String>,
+    pub received_at: Option<Timestamp>,
     #[serde(default)]
     pub size: Option<i64>,
     /// Replaces the default `["$seen"]` keywords. `[]` clears them (unread).
@@ -143,7 +143,7 @@ pub(crate) fn default_message(message_id: &str, mailbox_id: &str) -> MessageReco
         from_name: Some("Alice".to_string()),
         from_email: Some("alice@example.com".to_string()),
         preview: Some("Preview".to_string()),
-        received_at: "2026-03-31T10:00:00Z".to_string(),
+        received_at: ts("2026-03-31T10:00:00Z"),
         size: 42,
         mailbox_ids: vec![id::<MailboxId>(mailbox_id)],
         keywords: default_keywords(),

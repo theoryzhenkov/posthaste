@@ -355,7 +355,7 @@ fn upsert_overlay_tx(
             message.from_email,
             to_json,
             message.preview,
-            message.received_at,
+            message.received_at.to_string(),
             i64::from(message.has_attachment),
             message.size,
             i64::from(seen),
@@ -394,9 +394,13 @@ fn tombstone_overlay_tx(
 ) -> Result<(), StoreError> {
     tx.execute_cached(
         "INSERT INTO message_overlay (account_id, id, thread_id, received_at, tombstone)
-         VALUES (?1, ?2, '', '', 1)
+         VALUES (?1, ?2, '', ?3, 1)
          ON CONFLICT(account_id, id) DO UPDATE SET tombstone = 1",
-        params![account_id.as_str(), message_id.as_str()],
+        params![
+            account_id.as_str(),
+            message_id.as_str(),
+            Timestamp::UNIX_EPOCH.to_string()
+        ],
     )
     .map_err(sql_to_store_error)?;
     replace_overlay_sets_tx(tx, account_id, message_id, |_, _| Ok(()))
@@ -458,6 +462,7 @@ fn read_overlay_on(
     if tombstone != 0 {
         return Ok(Some(None));
     }
+    let received_at = stored_timestamp(&received_at)?;
     let mut mailbox_statement = connection
         .prepare_cached(
             "SELECT mailbox_id FROM message_mailbox_overlay
@@ -565,6 +570,7 @@ fn read_base_on(
     else {
         return Ok(None);
     };
+    let received_at = stored_timestamp(&received_at)?;
     // Base-plane sets, deliberately NOT the `_effective` views: this is
     // the fold's input, so it must be raw provider truth.
     let mut mailbox_statement = connection

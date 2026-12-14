@@ -70,7 +70,7 @@ impl ImapSyncStateWriteStore for DatabaseStore {
                     state.highest_uid.map(|uid| uid.0),
                     state.highest_modseq.map(|modseq| modseq.0.to_string()),
                     state.partial_initial_uid.map(|uid| uid.0),
-                    state.updated_at,
+                    state.updated_at.to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -169,7 +169,7 @@ impl ImapMessageLocationWriteStore for DatabaseStore {
                     location.uid_validity.0,
                     location.uid.0,
                     location.modseq.map(|modseq| modseq.0.to_string()),
-                    location.updated_at,
+                    location.updated_at.to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -206,7 +206,7 @@ fn imap_mailbox_state_from_row(row: &Row<'_>) -> rusqlite::Result<ImapMailboxSyn
         highest_uid,
         highest_modseq,
         partial_initial_uid,
-        updated_at: row.get(6)?,
+        updated_at: timestamp_column(row, 6)?,
     })
 }
 
@@ -217,7 +217,7 @@ fn imap_message_location_from_row(row: &Row<'_>) -> rusqlite::Result<ImapMessage
         uid_validity: ImapUidValidity(u32_from_row(row, 2, "uid_validity")?),
         uid: ImapUid(u32_from_row(row, 3, "uid")?),
         modseq: optional_u64_text_from_row(row, 4, "modseq")?.map(ImapModSeq),
-        updated_at: row.get(5)?,
+        updated_at: timestamp_column(row, 5)?,
     })
 }
 

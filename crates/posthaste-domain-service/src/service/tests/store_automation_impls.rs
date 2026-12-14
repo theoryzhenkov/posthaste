@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 
 impl AutomationBackfillStore for TestStore {
     fn ensure_automation_backfill_job(
@@ -22,7 +23,7 @@ impl AutomationBackfillStore for TestStore {
             status: AutomationBackfillJobStatus::Pending,
             attempts: 0,
             last_error: None,
-            updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            updated_at: Timestamp::UNIX_EPOCH,
         };
         jobs.push(job.clone());
         Ok(job)
@@ -106,7 +107,7 @@ impl AutomationBackfillStore for TestStore {
             status: AutomationBackfillJobStatus::Pending,
             attempts: 0,
             last_error: None,
-            updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            updated_at: Timestamp::UNIX_EPOCH,
         };
         jobs.push(job.clone());
         Ok(job)

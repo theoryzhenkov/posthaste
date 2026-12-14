@@ -1,3 +1,4 @@
+use posthaste_domain_model::Timestamp;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -6,7 +7,6 @@ use posthaste_domain_model::AccountId;
 use posthaste_domain_model::{
     AccountDriver, AccountSettings, AccountTransportSettings, ProviderAuthKind, ProviderHint,
     Recipient, SecretKind, SecretRef, SendMessageRequest, SmtpTransportSettings, TransportSecurity,
-    RFC3339_EPOCH,
 };
 
 use super::*;
@@ -61,8 +61,8 @@ fn test_account(
             }),
             ..Default::default()
         },
-        created_at: RFC3339_EPOCH.to_string(),
-        updated_at: RFC3339_EPOCH.to_string(),
+        created_at: Timestamp::UNIX_EPOCH,
+        updated_at: Timestamp::UNIX_EPOCH,
     }
 }
 

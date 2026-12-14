@@ -3,11 +3,9 @@ use std::collections::BTreeSet;
 use jmap_client::mailbox;
 use posthaste_domain_model::{
     BlobId, GatewayError, Keyword, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord,
-    Recipient, RFC3339_EPOCH,
+    Recipient, Timestamp,
 };
 use posthaste_observability::{events, ph_warn};
-use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 /// Convert a `jmap_client::mailbox::Mailbox` to the domain `MailboxRecord`.
 ///
@@ -99,8 +97,8 @@ pub(crate) fn to_message_record(
         reply_to: recipients_from(email.reply_to()),
         preview: email.preview().map(String::from),
         received_at: message_display_timestamp(email)
-            .and_then(timestamp_to_iso8601)
-            .unwrap_or_else(|| RFC3339_EPOCH.to_string()),
+            .and_then(|seconds| Timestamp::from_unix_timestamp(seconds).ok())
+            .unwrap_or(Timestamp::UNIX_EPOCH),
         has_attachment: email.has_attachment(),
         size: email.size() as i64,
         mailbox_ids: email
@@ -187,13 +185,6 @@ fn header_text_value(value: &jmap_client::email::HeaderValue) -> Option<String> 
 /// so prefer the message's `sentAt` header date when the server provides it.
 fn message_display_timestamp(email: &jmap_client::email::Email) -> Option<i64> {
     email.sent_at().or_else(|| email.received_at())
-}
-
-/// Convert a Unix timestamp (seconds) to an RFC 3339 string.
-fn timestamp_to_iso8601(timestamp: i64) -> Option<String> {
-    OffsetDateTime::from_unix_timestamp(timestamp)
-        .ok()
-        .and_then(|value| value.format(&Rfc3339).ok())
 }
 
 #[cfg(test)]

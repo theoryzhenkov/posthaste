@@ -18,7 +18,7 @@ pub struct RevLogStep {
     pub source_id: String,
     /// `MessageChangeDiff` JSON (`{keywords, mailboxes}{added, removed}`).
     pub diff: Value,
-    pub created_at: String,
+    pub created_at: Timestamp,
 }
 
 /// The per-account undo/redo cursor. `cursor_step_id` = the topmost APPLIED

@@ -30,7 +30,8 @@ pub struct AccountRow {
     /// Push transport state.
     #[ts(as = "crate::mirror::PushStatus")]
     pub push: domain::PushStatus,
-    pub last_sync_at: Option<String>,
+    #[ts(as = "Option<String>")]
+    pub last_sync_at: Option<domain::Timestamp>,
     pub last_sync_error: Option<String>,
     /// Live detail for the sync cycle in flight, cleared when it comes to rest.
     /// Present only while `status` is `syncing`, so the UI can name the stage
@@ -96,8 +97,10 @@ pub struct AccountSettingsResult {
     #[ts(optional = nullable, as = "Option<crate::mirror::AccountAppearance>")]
     pub appearance: Option<domain::AccountAppearance>,
     pub transport: AccountTransportView,
-    pub created_at: String,
-    pub updated_at: String,
+    #[ts(as = "String")]
+    pub created_at: domain::Timestamp,
+    #[ts(as = "String")]
+    pub updated_at: domain::Timestamp,
 }
 
 /// Probe one account's provider connection with its stored transport and

@@ -16,19 +16,19 @@ fn message_page_sorts_and_paginates() -> Result<(), StoreError> {
             MessageRecord {
                 id: MessageId::test("message-c"),
                 subject: Some("Charlie".to_string()),
-                received_at: "2026-04-03T10:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-04-03T10:00:00Z"),
                 ..sample_message("message-c", "inbox", Some("mime-c"))
             },
             MessageRecord {
                 id: MessageId::test("message-a"),
                 subject: Some("Alpha".to_string()),
-                received_at: "2026-04-01T10:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-04-01T10:00:00Z"),
                 ..sample_message("message-a", "inbox", Some("mime-a"))
             },
             MessageRecord {
                 id: MessageId::test("message-b"),
                 subject: Some("Bravo".to_string()),
-                received_at: "2026-04-02T10:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-04-02T10:00:00Z"),
                 ..sample_message("message-b", "inbox", Some("mime-b"))
             },
         ],

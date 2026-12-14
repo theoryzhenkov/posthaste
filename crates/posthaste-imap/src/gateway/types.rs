@@ -103,13 +103,12 @@ impl SyncBatchAccumulator {
     pub(crate) fn record_header_snapshot(
         &mut self,
         snapshot: ImapMailboxHeaderSnapshot,
-        updated_at: &str,
+        updated_at: Timestamp,
     ) -> usize {
         let header_count = snapshot.headers.len();
         self.mailbox_states
             .push(imap_mailbox_state_from_header_snapshot(
-                &snapshot,
-                updated_at.to_string(),
+                &snapshot, updated_at,
             ));
         self.headers.extend(snapshot.headers);
         header_count
@@ -119,7 +118,7 @@ impl SyncBatchAccumulator {
         &mut self,
         mailbox: &PlannedImapMailbox,
         snapshot: ImapChangedSinceSnapshot,
-        updated_at: &str,
+        updated_at: Timestamp,
     ) -> ChangedSinceRecordSummary {
         let header_count = snapshot.headers.len();
         let vanished_count = snapshot.vanished_uids.len();
@@ -134,7 +133,7 @@ impl SyncBatchAccumulator {
                 .push(imap_mailbox_state_from_changed_since_snapshot(
                     stored_state,
                     &snapshot,
-                    updated_at.to_string(),
+                    updated_at,
                 ));
         }
         if snapshot.is_full_snapshot {
@@ -168,7 +167,7 @@ impl SyncBatchAccumulator {
         &mut self,
         mailbox: &PlannedImapMailbox,
         snapshot: ImapMailboxUidDeltaSnapshot,
-        updated_at: &str,
+        updated_at: Timestamp,
     ) -> UidDeltaRecordSummary {
         let header_count = snapshot.headers.len();
         let deleted_before = self.absence_deleted_uids.len();
@@ -190,7 +189,7 @@ impl SyncBatchAccumulator {
                         vanished_uids: Vec::new(),
                         is_full_snapshot: false,
                     },
-                    updated_at.to_string(),
+                    updated_at,
                 ));
         }
         self.headers.extend(snapshot.headers);
@@ -216,7 +215,7 @@ impl SyncBatchAccumulator {
         account_full_message_snapshot: bool,
         requires_partial_delta_batch: bool,
         has_full_mailbox_snapshot: bool,
-        updated_at: String,
+        updated_at: Timestamp,
     ) -> SyncBatch {
         let use_explicit_deletion_batch = requires_partial_delta_batch
             || !self.vanished_deleted_uids.is_empty()

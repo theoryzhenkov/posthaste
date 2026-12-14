@@ -30,7 +30,7 @@ pub(crate) fn upsert_body_tx(
             raw_ref.map(|raw| raw.sha256.as_str()),
             raw_ref.map(|raw| raw.size),
             raw_ref.map(|raw| raw.mime_type.as_str()),
-            raw_ref.map(|raw| raw.fetched_at.as_str()),
+            raw_ref.map(|raw| raw.fetched_at.to_string()),
         ],
     )
     .map_err(sql_to_store_error)?;

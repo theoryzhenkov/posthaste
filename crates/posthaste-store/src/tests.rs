@@ -20,7 +20,7 @@ fn sample_message(
         from_name: Some("Alice".to_string()),
         from_email: Some("alice@example.com".to_string()),
         preview: Some("Preview".to_string()),
-        received_at: "2026-03-31T10:00:00Z".to_string(),
+        received_at: Timestamp::test("2026-03-31T10:00:00Z"),
         size: 42,
         mailbox_ids: vec![MailboxId::test(account_mailbox)],
         keywords: Keyword::test_set(["$seen"]),
@@ -44,7 +44,7 @@ fn message_cursor(state: &str, updated_at: &str) -> SyncCursor {
     SyncCursor {
         object_type: SyncObject::Message,
         state: state.to_string(),
-        updated_at: updated_at.to_string(),
+        updated_at: Timestamp::test(updated_at),
     }
 }
 
@@ -193,6 +193,7 @@ mod snooze;
 mod source_visibility;
 mod store_close;
 mod tags_and_locations;
+mod timestamp_migration;
 mod unsubscribe_column;
 
 #[test]

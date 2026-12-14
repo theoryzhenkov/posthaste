@@ -34,7 +34,7 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <gmail-1@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("sent header");
@@ -48,7 +48,7 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <gmail-1@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("starred header");
@@ -62,7 +62,7 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <gmail-1@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("all mail header");
@@ -79,7 +79,7 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
         },
         vec![sent_header, starred_header, all_mail_header],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);
@@ -133,7 +133,7 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <bad-one@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(gmail_message_id),
@@ -153,7 +153,7 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(gmail_message_id),
@@ -175,7 +175,7 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
         },
         vec![inbox_header, all_mail_header],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);

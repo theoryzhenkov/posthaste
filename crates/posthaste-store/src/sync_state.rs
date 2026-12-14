@@ -18,7 +18,7 @@ impl SyncStateStore for DatabaseStore {
                 Ok(SyncCursor {
                     object_type: parse_sync_object(&row.get::<_, String>(0)?)?,
                     state: row.get(1)?,
-                    updated_at: row.get(2)?,
+                    updated_at: timestamp_column(row, 2)?,
                 })
             })
             .map_err(sql_to_store_error)?;
@@ -48,7 +48,7 @@ impl SyncStateStore for DatabaseStore {
                     Ok(SyncCursor {
                         object_type,
                         state: row.get(0)?,
-                        updated_at: row.get(1)?,
+                        updated_at: timestamp_column(row, 1)?,
                     })
                 },
             )

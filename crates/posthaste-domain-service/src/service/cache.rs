@@ -10,7 +10,7 @@ use posthaste_domain_model::{
     CacheFetchLease, CacheFetchUnit, CacheLayer, CacheMessageSignals, CacheObjectState,
     CachePolicy, CachePriorityUpdate, CacheRescoreBatchOutcome, CacheRescoreCandidate,
     CacheSignalUpdate, CacheWorkerBatchOutcome, MessageId, MessagePage, MessageRecord,
-    ServiceError, StoreError,
+    ServiceError, StoreError, Timestamp,
 };
 
 use super::MailService;

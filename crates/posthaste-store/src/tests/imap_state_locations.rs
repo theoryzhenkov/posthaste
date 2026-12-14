@@ -9,7 +9,7 @@ fn imap_mailbox_state_round_trips_provider_cursors() -> Result<(), StoreError> {
         MailboxId::test("imap:inbox"),
         "INBOX".to_string(),
         ImapUidValidity(u32::MAX),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     state.record_seen_uid(ImapUid(u32::MAX));
     state.record_highest_modseq(ImapModSeq(u64::MAX));
@@ -104,7 +104,7 @@ fn imap_mailbox_state_delete_is_account_scoped() -> Result<(), StoreError> {
         MailboxId::test("imap:inbox"),
         "INBOX".to_string(),
         ImapUidValidity(1),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     store.put_imap_mailbox_state(&primary, &state)?;
@@ -133,7 +133,7 @@ fn imap_message_locations_round_trip_multiple_mailboxes() -> Result<(), StoreErr
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(u64::MAX)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail = ImapMessageLocation {
         mailbox_id: MailboxId::test("imap:all"),
@@ -168,7 +168,7 @@ fn imap_message_location_delete_is_account_scoped() -> Result<(), StoreError> {
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     store.put_imap_message_location(&primary, &location)?;
@@ -197,7 +197,7 @@ fn delete_source_data_removes_imap_state_and_locations() -> Result<(), StoreErro
         mailbox_id.clone(),
         "INBOX".to_string(),
         ImapUidValidity(10),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     let location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -205,7 +205,7 @@ fn delete_source_data_removes_imap_state_and_locations() -> Result<(), StoreErro
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     store.put_imap_mailbox_state(&account, &state)?;

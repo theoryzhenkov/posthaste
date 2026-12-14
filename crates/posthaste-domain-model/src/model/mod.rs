@@ -6,8 +6,6 @@ use futures_util::Stream;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
-use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 use crate::{
     cache::{CacheFetchUnit, CachePolicy},
@@ -177,11 +175,6 @@ string_id!(
     /// @spec docs/L1-search#smart-mailbox-data-model
     SmartMailboxId
 );
-
-/// Default timestamp for missing `created_at`/`updated_at` fields in config.
-///
-/// @spec docs/L1-accounts#toml-schema
-pub const RFC3339_EPOCH: &str = "1970-01-01T00:00:00Z";
 
 /// MIME header carrying a draft's stable client identity, written when saving a
 /// draft and read back on sync into [`MessageRecord::draft_id`]. It survives the
@@ -362,6 +355,7 @@ mod rev_log;
 mod rules;
 mod smart_mailboxes;
 mod sync;
+mod timestamp;
 mod unsubscribe;
 
 pub use account_overview::*;
@@ -381,6 +375,7 @@ pub use rev_log::*;
 pub use rules::*;
 pub use smart_mailboxes::*;
 pub use sync::*;
+pub use timestamp::*;
 pub use unsubscribe::*;
 
 #[cfg(test)]

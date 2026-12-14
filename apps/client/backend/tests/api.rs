@@ -2,14 +2,14 @@
 //! temporary directories, served on an ephemeral loopback port, and driven
 //! through plain HTTP — the same way every client consumes it.
 
+use posthaste_domain_model::Timestamp;
 use std::sync::Arc;
 use std::time::Duration;
 
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildError, BuildOptions, ServerHandle};
 use posthaste_domain_model::{
-    now_iso8601, AccountDriver, AccountId, AccountSettings, AccountStatus,
-    AccountTransportSettings, Keyword, ProviderAuthKind, ProviderHint, SecretKind, SecretRef,
-    SecretStoreError,
+    AccountDriver, AccountId, AccountSettings, AccountStatus, AccountTransportSettings, Keyword,
+    ProviderAuthKind, ProviderHint, SecretKind, SecretRef, SecretStoreError,
 };
 use posthaste_domain_service::SecretStore;
 
@@ -91,7 +91,7 @@ impl TestServer {
 /// Configure and start a mock-provider account, waiting until its startup
 /// sync settles so mailboxes and messages are queryable.
 async fn spawn_mock_account(server: &TestServer, id: &str) {
-    let now = now_iso8601().expect("clock");
+    let now = Timestamp::now();
     let account = AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),
@@ -102,7 +102,7 @@ async fn spawn_mock_account(server: &TestServer, id: &str) {
         enabled: true,
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     server
@@ -2023,7 +2023,7 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
         .save(&secret_ref, &token_set.to_string())
         .expect("seed the stale token set");
 
-    let now = now_iso8601().expect("clock");
+    let now = Timestamp::now();
     let account = AccountSettings {
         id: AccountId::test("oauth-stale"),
         name: "OAuth Stale".to_string(),
@@ -2039,7 +2039,7 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
             secret_ref: Some(secret_ref),
             ..AccountTransportSettings::default()
         },
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     server
@@ -2148,7 +2148,7 @@ fn message_record(id: &str, from_email: &str, received_at: &str, mailbox: &str) 
     MessageRecord {
         subject: Some(format!("Subject {id}")),
         from_email: Some(from_email.to_string()),
-        received_at: received_at.to_string(),
+        received_at: Timestamp::test(received_at),
         mailbox_ids: vec![MailboxId::test(mailbox)],
         ..MessageRecord::blank(MessageId::test(id), ThreadId::test(id))
     }
@@ -2506,7 +2506,7 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
             "m-1",
             account.as_str(),
             &diff,
-            "2026-07-01T00:00:01Z",
+            Timestamp::test("2026-07-01T00:00:01Z"),
         )
         .expect("append rev-log step");
     server
@@ -3137,6 +3137,46 @@ async fn state_root_lock_refuses_a_second_backend() {
     reopened.shutdown().await;
 }
 
+/// A send-later target that is not RFC 3339 is rejected as malformed at the
+/// API boundary: `sendAt` is a typed timestamp, so the body never decodes, and
+/// nothing is queued.
+#[tokio::test(flavor = "multi_thread")]
+async fn send_with_an_unparseable_send_at_is_rejected_as_malformed() {
+    let server = TestServer::spawn().await;
+    spawn_mock_account(&server, "m-send-bad").await;
+
+    let response = server
+        .post_json(
+            "/api/command",
+            serde_json::json!({
+                "id": "01PROBECMDSENDBADAT00000001",
+                "command": { "send": { "accountId": "m-send-bad", "request": {
+                    "from": { "name": null, "email": "me@example.com" },
+                    "to": [{ "name": null, "email": "to@example.com" }],
+                    "cc": [], "bcc": [],
+                    "subject": "Never queued",
+                    "body": "bad sendAt probe",
+                    "inReplyTo": null, "references": null,
+                    "attachments": [],
+                    "sendAt": "tomorrow-9am"
+                } } }
+            }),
+        )
+        .await;
+    assert_eq!(response.status(), 400);
+
+    let pending = json_body(
+        server
+            .post_json(
+                "/api/query",
+                serde_json::json!({ "pendingOperations": { "accountId": "m-send-bad" } }),
+            )
+            .await,
+    )
+    .await;
+    assert_eq!(pending["data"]["rows"].as_array().map(Vec::len), Some(0));
+}
+
 /// Regression (docs/issues/integrated-send-undo-broken.md bisect): the
 /// FRONTEND's exact `/api/command` send envelope — hold fields inside the
 /// request, a client-minted `draftId` naming no existing draft, the command
@@ -3583,7 +3623,7 @@ async fn sync_now_reports_steps_then_returns_to_ready() {
 #[tokio::test(flavor = "multi_thread")]
 async fn failed_sync_settles_into_an_error_status_not_syncing() {
     let server = TestServer::spawn().await;
-    let now = now_iso8601().expect("clock");
+    let now = Timestamp::now();
     let account = AccountSettings {
         id: AccountId::test("m-sync-fail"),
         name: "Broken".to_string(),
@@ -3596,7 +3636,7 @@ async fn failed_sync_settles_into_an_error_status_not_syncing() {
         enabled: true,
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     server

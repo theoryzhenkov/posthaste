@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 
 impl EventStore for TestStore {
     fn list_events(&self, _filter: &EventFilter) -> Result<Vec<DomainEvent>, StoreError> {
@@ -17,7 +18,7 @@ impl EventStore for TestStore {
             seq: 1,
             account_id: account_id.clone(),
             topic: topic.to_string(),
-            occurred_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            occurred_at: Timestamp::UNIX_EPOCH,
             mailbox_id: mailbox_id.cloned(),
             message_id: message_id.cloned(),
             payload,
@@ -72,7 +73,7 @@ impl OperationOutboxStore for TestStore {
     fn list_flushable_operations(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<Vec<Operation>, StoreError> {
         let ops = self.outbox_operations.lock().expect("outbox lock poisoned");
@@ -83,7 +84,7 @@ impl OperationOutboxStore for TestStore {
                     && op.state.is_flushable()
                     // Mirrors the SQL two-clock gates (D152): send-later by
                     // wall, undo holds by the monotonic deadline.
-                    && op.send_at.as_deref().is_none_or(|send_at| send_at <= wall_now)
+                    && op.send_at.is_none_or(|send_at| send_at <= wall_now)
                     && op.hold_until_mono.is_none_or(|hold| hold <= mono_now)
             })
             .cloned()
@@ -93,7 +94,7 @@ impl OperationOutboxStore for TestStore {
     fn count_due_scheduled_sends(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<u64, StoreError> {
         let ops = self.outbox_operations.lock().expect("outbox lock poisoned");
@@ -102,10 +103,7 @@ impl OperationOutboxStore for TestStore {
             .filter(|op| {
                 &op.account_id == account_id
                     && op.state.is_flushable()
-                    && (op
-                        .send_at
-                        .as_deref()
-                        .is_some_and(|send_at| send_at <= wall_now)
+                    && (op.send_at.is_some_and(|send_at| send_at <= wall_now)
                         || op.hold_until_mono.is_some_and(|hold| hold <= mono_now))
             })
             .count() as u64)

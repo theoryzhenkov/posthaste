@@ -384,6 +384,9 @@ impl DatabaseStore {
                 )
                 .map_err(sql_to_store_error)?;
             }
+            // The salvaged rows keep whatever timestamp shape the quarantined
+            // build wrote; bring them to the canonical form before they sort.
+            canonicalize_timestamp_columns(tx, OUTBOX_TIMESTAMP_COLUMNS)?;
             Ok(())
         })?;
         Ok(salvaged.operations.len())
@@ -652,7 +655,7 @@ impl DatabaseStore {
             sha256,
             size: raw_mime.len() as i64,
             mime_type: "message/rfc822".to_string(),
-            fetched_at: now_iso8601()?,
+            fetched_at: Timestamp::now(),
         })
     }
 
@@ -674,7 +677,7 @@ impl DatabaseStore {
                 account_id.as_str(),
                 cursor.object_type.as_str(),
                 cursor.state,
-                cursor.updated_at
+                cursor.updated_at.to_string()
             ],
         )
         .map_err(sql_to_store_error)?;

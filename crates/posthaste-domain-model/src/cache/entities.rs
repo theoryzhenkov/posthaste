@@ -71,9 +71,9 @@ pub struct CacheObject {
     pub fetch_bytes: u64,
     pub priority: f64,
     pub reason: String,
-    pub last_scored_at: String,
-    pub last_accessed_at: Option<String>,
-    pub fetched_at: Option<String>,
+    pub last_scored_at: Timestamp,
+    pub last_accessed_at: Option<Timestamp>,
+    pub fetched_at: Option<Timestamp>,
     pub error_code: Option<String>,
 }
 
@@ -143,7 +143,7 @@ pub struct CacheRescoreCandidate {
     pub priority: f64,
     pub message_size: i64,
     pub has_attachment: bool,
-    pub received_at: String,
+    pub received_at: Timestamp,
     pub in_inbox: bool,
     pub unread: bool,
     pub flagged: bool,

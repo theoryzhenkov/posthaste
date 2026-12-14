@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use posthaste_domain_model::{AccountId, MailboxId};
 use posthaste_domain_model::{
     ImapMailboxSyncState, ImapMessageLocation, ImapUid, ImapUidValidity, MailboxRecord, SyncBatch,
-    SyncCursor, SyncObject,
+    SyncCursor, SyncObject, Timestamp,
 };
 
 use crate::{
@@ -33,7 +33,7 @@ use projection::{
 pub fn imap_mailbox_sync_batch(
     _account_id: &AccountId,
     discovery: DiscoveredImapAccount,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> SyncBatch {
     let mailboxes = discovery
         .mailboxes
@@ -84,14 +84,14 @@ pub fn imap_full_sync_batch(
     discovery: DiscoveredImapAccount,
     headers: Vec<ImapMappedHeader>,
     mailbox_states: Vec<ImapMailboxSyncState>,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> SyncBatch {
     let ProjectedMessages {
         messages,
         locations,
         ..
     } = messages_and_locations_for_batch(&discovery, headers);
-    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at.clone());
+    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at);
 
     batch.imap_mailbox_states = mailbox_states;
     batch.messages = messages;
@@ -111,7 +111,7 @@ pub fn imap_delta_sync_batch(
     headers: Vec<ImapMappedHeader>,
     mailbox_states: Vec<ImapMailboxSyncState>,
     local_locations: Vec<ImapMessageLocation>,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> SyncBatch {
     let headers = project_imap_headers(&discovery, headers);
     let remote_locations = headers
@@ -123,7 +123,7 @@ pub fn imap_delta_sync_batch(
         locations,
         provider_absent_mailbox_ids_by_message,
     } = messages_and_locations_from_headers(headers);
-    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at.clone());
+    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at);
     let deleted_imap_message_locations = deleted_locations_for_delta(
         &local_locations,
         deleted_locations_missing_from_remote(&local_locations, &remote_locations),
@@ -181,14 +181,14 @@ pub fn imap_condstore_delta_sync_batch(
     local_locations: Vec<ImapMessageLocation>,
     vanished_uids: Vec<(MailboxId, ImapUidValidity, ImapUid)>,
     absence_uids: Vec<(MailboxId, ImapUidValidity, ImapUid)>,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> SyncBatch {
     let ProjectedMessages {
         mut messages,
         locations,
         provider_absent_mailbox_ids_by_message,
     } = messages_and_locations_for_batch(&discovery, headers);
-    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at.clone());
+    let mut batch = imap_mailbox_sync_batch(account_id, discovery, updated_at);
 
     // Authoritative location removals: server-asserted VANISHED plus provider-
     // absent (Gmail label) removals. The latter are derived from a message's OWN
@@ -255,7 +255,7 @@ pub fn imap_condstore_delta_sync_batch(
 
 pub fn imap_mailbox_state_from_header_snapshot(
     snapshot: &ImapMailboxHeaderSnapshot,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
         mailbox_id: snapshot.selected.mailbox_id.clone(),
@@ -330,7 +330,7 @@ pub fn imap_initial_snapshot_chunk_batch(
 pub fn imap_mailbox_state_from_changed_since_snapshot(
     stored: &ImapMailboxSyncState,
     snapshot: &ImapChangedSinceSnapshot,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> ImapMailboxSyncState {
     let mut state = ImapMailboxSyncState {
         mailbox_id: snapshot.selected.mailbox_id.clone(),

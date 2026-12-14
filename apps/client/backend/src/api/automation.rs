@@ -8,13 +8,12 @@ use posthaste_client_models::{
     CreateAutomationRuleIntent, DeleteAutomationRuleIntent, UpdateAutomationRuleIntent,
 };
 use posthaste_domain_model::{
-    AppSettings, DomainEvent, MessageSortField, SortDirection, EVENT_TOPIC_SETTINGS_UPDATED,
+    AppSettings, DomainEvent, MessageSortField, SortDirection, Timestamp,
+    EVENT_TOPIC_SETTINGS_UPDATED,
 };
 use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
-use super::{
-    app_event_account_id, now_rfc3339, offload_read, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT,
-};
+use super::{app_event_account_id, offload_read, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
 use crate::AppState;
 
 pub(crate) fn evaluate_rule_preview(
@@ -137,7 +136,7 @@ where
         seq: 0,
         account_id: app_event_account_id(),
         topic: EVENT_TOPIC_SETTINGS_UPDATED.to_string(),
-        occurred_at: now_rfc3339(),
+        occurred_at: Timestamp::now(),
         mailbox_id: None,
         message_id: None,
         payload: serde_json::json!({ "changed": ["automationRules"] }),

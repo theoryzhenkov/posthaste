@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 use posthaste_domain_model::{Keyword, MailboxRole};
 
 impl MailboxReadStore for TestStore {
@@ -289,7 +290,7 @@ fn record_to_summary(record: &MessageRecord) -> MessageSummary {
         bcc: record.bcc.clone(),
         reply_to: record.reply_to.clone(),
         preview: record.preview.clone(),
-        received_at: record.received_at.clone(),
+        received_at: record.received_at,
         has_attachment: record.has_attachment,
         is_read: record.keywords.contains(&Keyword::test("$seen")),
         is_flagged: record.keywords.contains(&Keyword::test("$flagged")),
@@ -432,7 +433,7 @@ impl RevLogStore for TestStore {
         _message_id: &str,
         _source_id: &str,
         _diff: &serde_json::Value,
-        _created_at: &str,
+        _created_at: Timestamp,
     ) -> Result<u32, StoreError> {
         Ok(0)
     }

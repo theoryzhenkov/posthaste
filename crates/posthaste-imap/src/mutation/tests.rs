@@ -1,3 +1,4 @@
+use posthaste_domain_model::Timestamp;
 use std::num::NonZeroU32;
 
 use imap_client::imap_types::{command::CommandBody, fetch::MessageDataItem};
@@ -88,6 +89,6 @@ fn location() -> ImapMessageLocation {
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(42),
         modseq: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }

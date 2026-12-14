@@ -178,7 +178,7 @@ pub struct CachedSenderAddress {
     pub source_id: AccountId,
     pub name: Option<String>,
     pub email: String,
-    pub last_used_at: String,
+    pub last_used_at: Timestamp,
 }
 
 /// Pre-computed reply/forward metadata fetched from the gateway.
@@ -325,7 +325,7 @@ pub struct SendMessageRequest {
     ///
     /// @spec docs/L1-outbox#operation-model
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub send_at: Option<String>,
+    pub send_at: Option<Timestamp>,
     /// Undo-send hold as a DURATION (seconds), NOT a timestamp (D152): the
     /// server stamps the deadline on ITS monotonic-anchored clock and judges
     /// it on that same clock, so client/daemon wall skew (the nightly

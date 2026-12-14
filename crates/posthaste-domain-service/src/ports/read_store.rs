@@ -227,7 +227,7 @@ pub trait RevLogStore: Send + Sync {
         message_id: &str,
         source_id: &str,
         diff: &serde_json::Value,
-        created_at: &str,
+        created_at: Timestamp,
     ) -> Result<u32, StoreError>;
 
     /// Set the account's undo/redo cursor (idempotent upsert).

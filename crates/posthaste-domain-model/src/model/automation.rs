@@ -28,7 +28,7 @@ pub struct AutomationBackfillJob {
     pub status: AutomationBackfillJobStatus,
     pub attempts: i64,
     pub last_error: Option<String>,
-    pub updated_at: String,
+    pub updated_at: Timestamp,
 }
 
 /// Lifecycle state for an automation backfill job.

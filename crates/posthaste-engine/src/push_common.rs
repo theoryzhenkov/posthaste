@@ -1,6 +1,4 @@
-use posthaste_domain_model::{
-    now_iso8601 as domain_now_iso8601, AccountId, GatewayError, PushNotification,
-};
+use posthaste_domain_model::{AccountId, GatewayError, PushNotification, Timestamp};
 
 /// Convert a raw JMAP WebSocket push object into a domain notification.
 ///
@@ -63,7 +61,7 @@ where
     if changed.is_empty() && checkpoint.is_none() {
         return Ok(None);
     }
-    let received_at = domain_now_iso8601().map_err(GatewayError::Rejected)?;
+    let received_at = Timestamp::now();
 
     Ok(Some(PushNotification {
         account_id: account_id.clone(),

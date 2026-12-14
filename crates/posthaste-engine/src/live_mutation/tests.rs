@@ -1,4 +1,5 @@
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 use posthaste_domain_model::{GatewayError, MailboxId, MessageId, SetKeywordsCommand, SyncObject};
 use serde_json::{json, Value};
 
@@ -275,7 +276,7 @@ fn message_mutation_outcome_wraps_message_cursor() {
         crate::sync::decode_email_cursor_state(&cursor.state),
         Some("message-9".to_string())
     );
-    assert!(!cursor.updated_at.is_empty());
+    assert!(cursor.updated_at > Timestamp::UNIX_EPOCH);
 }
 
 mod live_role_writes {

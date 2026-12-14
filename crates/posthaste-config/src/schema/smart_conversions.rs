@@ -26,14 +26,8 @@ impl SmartMailboxToml {
             rule: MailQueryRule {
                 root: convert_rule_group(&self.rule)?,
             },
-            created_at: self
-                .created_at
-                .clone()
-                .unwrap_or_else(|| RFC3339_EPOCH.to_string()),
-            updated_at: self
-                .updated_at
-                .clone()
-                .unwrap_or_else(|| RFC3339_EPOCH.to_string()),
+            created_at: lenient_timestamp(&self.id, "created_at", self.created_at.as_deref()),
+            updated_at: lenient_timestamp(&self.id, "updated_at", self.updated_at.as_deref()),
         })
     }
 
@@ -50,8 +44,8 @@ impl SmartMailboxToml {
             role: mailbox.role.map(|role| role.as_str().to_string()),
             parent_id: mailbox.parent_id.as_ref().map(|id| id.to_string()),
             rule: convert_group_to_toml(&mailbox.rule.root),
-            created_at: Some(mailbox.created_at.clone()),
-            updated_at: Some(mailbox.updated_at.clone()),
+            created_at: Some(mailbox.created_at.to_string()),
+            updated_at: Some(mailbox.updated_at.to_string()),
         }
     }
 }

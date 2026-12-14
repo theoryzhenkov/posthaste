@@ -54,7 +54,7 @@ pub(crate) fn report_sync_progress(
         reporter.report(SyncProgress {
             sync_id: String::new(),
             trigger: SyncTrigger::Manual,
-            started_at: String::new(),
+            started_at: Timestamp::UNIX_EPOCH,
             stage: update.stage,
             detail: update.detail.to_string(),
             mailbox_name: update.mailbox_name,

@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 
 #[tokio::test]
 async fn streamed_sync_applies_chunks_progressively_then_reconciles() {
@@ -25,7 +26,7 @@ async fn streamed_sync_applies_chunks_progressively_then_reconciles() {
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "final-state".to_string(),
-                updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+                updated_at: Timestamp::UNIX_EPOCH,
             }],
         },
     );

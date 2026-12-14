@@ -82,14 +82,14 @@ impl EventBus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use posthaste_domain_model::AccountId;
+    use posthaste_domain_model::{AccountId, Timestamp};
 
     fn event() -> DomainEvent {
         DomainEvent {
             seq: 1,
             account_id: AccountId::test("a1"),
             topic: "message.updated".to_string(),
-            occurred_at: "2026-01-01T00:00:00Z".to_string(),
+            occurred_at: Timestamp::test("2026-01-01T00:00:00Z"),
             mailbox_id: None,
             message_id: None,
             payload: serde_json::json!({}),

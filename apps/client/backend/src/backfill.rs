@@ -83,14 +83,14 @@ mod tests {
     use async_trait::async_trait;
     use posthaste_config::TomlConfigRepository;
     use posthaste_domain_model::{
-        now_iso8601, AccountDriver, AccountId, AccountSettings, AccountTransportSettings,
-        AppSettings, AutomationAction, AutomationBackfillJobStatus, AutomationRule,
-        AutomationTrigger, BlobId, DomainEvent, FetchedBody, GatewayError, Identity,
-        MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator,
-        MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId,
-        MailboxRecord, MailboxRole, MessageId, MessageRecord, MessageSortField, MutationOutcome,
-        ReplyContext, SendFiling, SendMessageRequest, SetKeywordsCommand, SortDirection, SyncBatch,
-        SyncCursor, SyncObject, SyncTrigger, ThreadId, EVENT_TOPIC_MESSAGE_UPDATED, RFC3339_EPOCH,
+        AccountDriver, AccountId, AccountSettings, AccountTransportSettings, AppSettings,
+        AutomationAction, AutomationBackfillJobStatus, AutomationRule, AutomationTrigger, BlobId,
+        DomainEvent, FetchedBody, GatewayError, Identity, MailQueryCondition, MailQueryField,
+        MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule,
+        MailQueryRuleNode, MailQueryValue, MailboxId, MailboxRecord, MailboxRole, MessageId,
+        MessageRecord, MessageSortField, MutationOutcome, ReplyContext, SendFiling,
+        SendMessageRequest, SetKeywordsCommand, SortDirection, SyncBatch, SyncCursor, SyncObject,
+        SyncTrigger, ThreadId, Timestamp, EVENT_TOPIC_MESSAGE_UPDATED,
     };
     use posthaste_domain_service::{
         ConfigRepository, MailGateway, MailService, PushTransport, SyncProgressReporter,
@@ -133,7 +133,7 @@ mod tests {
                 cursor: Some(SyncCursor {
                     object_type: SyncObject::Message,
                     state: format!("state-{revision}"),
-                    updated_at: RFC3339_EPOCH.to_string(),
+                    updated_at: Timestamp::UNIX_EPOCH,
                 }),
                 message: None,
             }
@@ -260,7 +260,7 @@ mod tests {
     }
 
     fn account(account_id: &AccountId) -> AccountSettings {
-        let now = now_iso8601().expect("clock");
+        let now = Timestamp::now();
         AccountSettings {
             id: account_id.clone(),
             name: "Primary".to_string(),
@@ -271,7 +271,7 @@ mod tests {
             enabled: true,
             appearance: None,
             transport: AccountTransportSettings::default(),
-            created_at: now.clone(),
+            created_at: now,
             updated_at: now,
         }
     }
@@ -290,7 +290,7 @@ mod tests {
                     subject: Some(format!("Bulk offer {index}")),
                     from_name: Some("Bulk Sender".to_string()),
                     from_email: Some("offers@bulk.example.com".to_string()),
-                    received_at: format!("2026-01-01T00:00:{:02}Z", index % 60),
+                    received_at: Timestamp::test(&format!("2026-01-01T00:00:{:02}Z", index % 60)),
                     mailbox_ids: vec![MailboxId::test("mb-inbox")],
                     ..MessageRecord::blank(
                         MessageId::test(format!("bulk-{index}").as_str()),

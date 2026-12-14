@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{MailboxId, MessageId, ProviderKind, ProviderProfile};
+use crate::{MailboxId, MessageId, ProviderKind, ProviderProfile, Timestamp};
 
 /// IMAP UID value. UIDs are scoped to one mailbox and one UIDVALIDITY value.
 ///

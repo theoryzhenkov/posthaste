@@ -1,4 +1,5 @@
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 use posthaste_domain_model::{
     MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, SyncBatch, SyncCursor,
     SyncObject, ThreadId,
@@ -25,7 +26,7 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
             from_email: Some("alice@example.test".to_string()),
             to: Vec::new(),
             preview: None,
-            received_at: "2026-04-25T12:00:00Z".to_string(),
+            received_at: Timestamp::test("2026-04-25T12:00:00Z"),
             has_attachment: true,
             size: 512,
             mailbox_ids: vec![MailboxId::test("inbox")],
@@ -52,12 +53,12 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
             SyncCursor {
                 object_type: SyncObject::Mailbox,
                 state: "jmap-mailbox-state".to_string(),
-                updated_at: "2026-04-25T12:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-04-25T12:00:00Z"),
             },
             SyncCursor {
                 object_type: SyncObject::Message,
                 state: "jmap-message-state".to_string(),
-                updated_at: "2026-04-25T12:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-04-25T12:00:00Z"),
             },
         ],
     }
@@ -107,7 +108,7 @@ fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
             from_email: Some("alice@example.test".to_string()),
             to: Vec::new(),
             preview: None,
-            received_at: "2026-04-25T12:00:00Z".to_string(),
+            received_at: Timestamp::test("2026-04-25T12:00:00Z"),
             has_attachment: false,
             size: 256,
             mailbox_ids,
@@ -133,7 +134,7 @@ fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: state.to_string(),
-            updated_at: "2026-04-25T12:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T12:00:00Z"),
         }],
     }
 }

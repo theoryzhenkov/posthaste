@@ -89,7 +89,7 @@ fn deleted_mailbox_removes_memberships_and_imap_state() -> Result<(), StoreError
         imap_mailbox_id.clone(),
         "Archive".to_string(),
         ImapUidValidity(10),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     let location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -97,7 +97,7 @@ fn deleted_mailbox_removes_memberships_and_imap_state() -> Result<(), StoreError
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     store.put_imap_mailbox_state(&account, &state)?;
     store.put_imap_message_location(&account, &location)?;

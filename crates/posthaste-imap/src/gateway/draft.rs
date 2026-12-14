@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use imap_client::imap_types::flag::Flag;
-use posthaste_domain_model::{MailboxRole, RFC3339_EPOCH};
+use posthaste_domain_model::{MailboxRole, Timestamp};
 use posthaste_domain_service::imap_message_id;
 
 use crate::build_smtp_message;
@@ -131,7 +131,7 @@ async fn register_saved_draft_location(
         return Ok(uid_fallback_id);
     };
     let capabilities = &gateway.discovery.capabilities;
-    let updated_at = now_iso8601().map_err(GatewayError::Rejected)?;
+    let updated_at = Timestamp::now();
     let headers = fetch_selected_mailbox_headers(
         client,
         selected,
@@ -236,7 +236,7 @@ fn decode_imap_message_location(message_id: &MessageId) -> Option<ImapMessageLoc
         uid_validity: ImapUidValidity(uid_validity),
         uid: ImapUid(uid),
         modseq: None,
-        updated_at: RFC3339_EPOCH.to_string(),
+        updated_at: Timestamp::UNIX_EPOCH,
     })
 }
 

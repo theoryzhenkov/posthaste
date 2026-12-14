@@ -248,7 +248,7 @@ impl MailService {
             progress.report(posthaste_domain_model::SyncProgress {
                 sync_id: String::new(),
                 trigger: trigger.clone(),
-                started_at: String::new(),
+                started_at: Timestamp::UNIX_EPOCH,
                 stage: posthaste_domain_model::SyncProgressStage::Storing,
                 detail: "Applying synced changes".to_string(),
                 mailbox_name: None,

@@ -8,7 +8,7 @@ use super::*;
 pub struct SyncCursor {
     pub object_type: SyncObject,
     pub state: String,
-    pub updated_at: String,
+    pub updated_at: Timestamp,
 }
 
 impl SyncCursor {

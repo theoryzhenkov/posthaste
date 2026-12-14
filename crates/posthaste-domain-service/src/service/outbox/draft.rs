@@ -344,7 +344,7 @@ impl MailService {
         &self,
         account_id: &AccountId,
         gateway: &dyn MailGateway,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
         events: &mut Vec<DomainEvent>,
     ) -> Result<(), ServiceError> {
@@ -353,10 +353,7 @@ impl MailService {
             if operation.kind != OperationKind::Send || operation.state != OperationState::Pending {
                 continue;
             }
-            let held = operation
-                .send_at
-                .as_deref()
-                .is_some_and(|send_at| send_at > wall_now)
+            let held = operation.send_at.is_some_and(|send_at| send_at > wall_now)
                 || operation
                     .hold_until_mono
                     .is_some_and(|hold| hold > mono_now);

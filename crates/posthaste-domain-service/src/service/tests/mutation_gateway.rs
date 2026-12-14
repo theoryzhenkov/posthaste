@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 use posthaste_domain_model::{MailboxRole, SendFiling};
 
 pub(super) struct MutationGateway {
@@ -183,7 +184,7 @@ impl MutationGateway {
             cursor: Some(SyncCursor {
                 object_type: SyncObject::Message,
                 state: format!("message-{}", *revision),
-                updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+                updated_at: Timestamp::UNIX_EPOCH,
             }),
             message,
         })

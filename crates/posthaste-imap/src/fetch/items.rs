@@ -26,7 +26,7 @@ pub(crate) fn fetch_item_names(
 pub fn fetched_header_from_items(
     selected: &ImapSelectedMailbox,
     items: impl IntoIterator<Item = MessageDataItem<'static>>,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapFetchedHeader, ImapAdapterError> {
     Ok(fetched_header_from_items_with_metadata(selected, items, updated_at)?.header)
 }
@@ -39,7 +39,7 @@ pub fn fetched_header_from_items(
 pub fn fetched_header_from_items_with_metadata(
     selected: &ImapSelectedMailbox,
     items: impl IntoIterator<Item = MessageDataItem<'static>>,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapFetchedHeaderWithMetadata, ImapAdapterError> {
     let mut uid = None;
     let mut modseq = None;

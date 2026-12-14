@@ -40,7 +40,7 @@ pub(crate) fn apply_message_record_tx(
             message.from_name.as_deref(),
             message.from_email.as_deref(),
             &message.to,
-            &message.received_at,
+            message.received_at,
         )?;
     }
     let conversation_id = assign_conversation_id_tx(tx, account_id, message)?;
@@ -153,7 +153,7 @@ pub(crate) fn upsert_message_record_tx(
             message.from_email,
             serde_json::to_string(&message.to).map_err(json_to_store_error)?,
             message.preview,
-            message.received_at,
+            message.received_at.to_string(),
             bool_to_i64(message.has_attachment),
             message.size,
             bool_to_i64(message.keywords.contains(&Keyword::SEEN)),

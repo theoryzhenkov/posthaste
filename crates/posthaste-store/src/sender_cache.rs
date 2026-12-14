@@ -26,7 +26,7 @@ impl SenderAddressCacheStore for DatabaseStore {
                     source_id: id_column::<AccountId>(row, 0)?,
                     name: row.get(1)?,
                     email: row.get(2)?,
-                    last_used_at: row.get(3)?,
+                    last_used_at: timestamp_column(row, 3)?,
                 })
             })
             .map_err(sql_to_store_error)?;
@@ -43,14 +43,14 @@ impl SenderAddressCacheStore for DatabaseStore {
         account_id: &AccountId,
         sender: &Recipient,
     ) -> Result<(), StoreError> {
-        let seen_at = now_iso8601()?;
+        let seen_at = Timestamp::now();
         self.write_transaction(|tx| {
             upsert_address_tx(
                 tx,
                 account_id,
                 &sender.email,
                 sender.name.as_deref(),
-                &seen_at,
+                seen_at,
             )
         })
     }
@@ -91,7 +91,7 @@ impl DatabaseStore {
                         candidate.email,
                         candidate.name,
                         candidate.frequency,
-                        candidate.last_seen_at,
+                        candidate.last_seen_at.to_string(),
                     ],
                 )
                 .map_err(sql_to_store_error)?;
@@ -128,7 +128,7 @@ impl DatabaseStore {
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, Option<String>>(2)?,
-                    row.get::<_, String>(3)?,
+                    timestamp_column(row, 3)?,
                 ))
             })
             .map_err(sql_to_store_error)?;
@@ -150,12 +150,12 @@ impl DatabaseStore {
                     email: email.to_string(),
                     name: None,
                     frequency: 0,
-                    last_seen_at: String::new(),
-                    name_seen_at: String::new(),
+                    last_seen_at: Timestamp::UNIX_EPOCH,
+                    name_seen_at: Timestamp::UNIX_EPOCH,
                 });
             entry.frequency += 1;
             if received_at > entry.last_seen_at {
-                entry.last_seen_at.clone_from(&received_at);
+                entry.last_seen_at = received_at;
             }
             // Keep the display name from the most recent occurrence that has one.
             if let Some(name) = name {
@@ -178,7 +178,7 @@ pub(crate) fn upsert_address_tx(
     account_id: &AccountId,
     email: &str,
     name: Option<&str>,
-    seen_at: &str,
+    seen_at: Timestamp,
 ) -> Result<(), StoreError> {
     let email = email.trim();
     if !is_cacheable_sender_email(email) {
@@ -196,7 +196,13 @@ pub(crate) fn upsert_address_tx(
             name = COALESCE(excluded.name, address_book.name),
             frequency = address_book.frequency + 1,
             last_seen_at = MAX(address_book.last_seen_at, excluded.last_seen_at)",
-        params![account_id.as_str(), normalized_email, email, name, seen_at],
+        params![
+            account_id.as_str(),
+            normalized_email,
+            email,
+            name,
+            seen_at.to_string()
+        ],
     )
     .map_err(sql_to_store_error)?;
     Ok(())
@@ -212,7 +218,7 @@ pub(crate) fn harvest_addresses_tx(
     from_name: Option<&str>,
     from_email: Option<&str>,
     recipients: &[Recipient],
-    received_at: &str,
+    received_at: Timestamp,
 ) -> Result<(), StoreError> {
     let mut seen: HashMap<String, ()> = HashMap::new();
     let mut harvest = |email: Option<&str>, name: Option<&str>| -> Result<(), StoreError> {
@@ -248,8 +254,8 @@ struct AddressBookCandidate {
     email: String,
     name: Option<String>,
     frequency: i64,
-    last_seen_at: String,
-    name_seen_at: String,
+    last_seen_at: Timestamp,
+    name_seen_at: Timestamp,
 }
 
 fn is_cacheable_sender_email(email: &str) -> bool {

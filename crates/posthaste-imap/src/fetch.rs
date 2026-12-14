@@ -18,7 +18,7 @@ use imap_client::tasks::tasks::TaskError;
 use imap_client::tasks::Task;
 use posthaste_domain_model::{
     GmailLabel, GmailMessageId, GmailThreadId, ImapGmailMetadata, ImapModSeq, ImapSelectedMailbox,
-    ImapUid,
+    ImapUid, Timestamp,
 };
 use posthaste_observability::{events, ph_debug, ph_info};
 

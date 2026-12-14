@@ -7,10 +7,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
-use posthaste_domain_model::{GatewayError, ProviderAuthKind, ProviderHint, SecretRef};
+use posthaste_domain_model::{GatewayError, ProviderAuthKind, ProviderHint, SecretRef, Timestamp};
 use posthaste_domain_service::{SecretCasOutcome, SecretResolver, SecretStore};
 use serde::{Deserialize, Serialize};
-use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
 /// An access token this close to expiry is refreshed up front, so a token
@@ -33,7 +32,7 @@ pub(crate) struct OauthTokenSet {
     pub(crate) client_secret: Option<String>,
     pub(crate) access_token: String,
     pub(crate) refresh_token: Option<String>,
-    pub(crate) expires_at: Option<String>,
+    pub(crate) expires_at: Option<Timestamp>,
     #[serde(default)]
     pub(crate) scopes: Vec<String>,
 }
@@ -78,25 +77,14 @@ impl OauthTokenSet {
             .map_err(|error| GatewayError::Rejected(format!("invalid OAuth token secret: {error}")))
     }
 
-    fn expires_at(&self) -> Result<Option<OffsetDateTime>, GatewayError> {
-        self.expires_at
-            .as_deref()
-            .map(|expires_at| {
-                OffsetDateTime::parse(expires_at, &Rfc3339).map_err(|error| {
-                    GatewayError::Rejected(format!("invalid OAuth token expiry: {error}"))
-                })
-            })
-            .transpose()
-    }
-
     /// Whether the access token is expired — or close enough to expiry that
     /// handing it out risks a mid-session death. A token set without an
     /// expiry never proactively refreshes.
-    fn requires_refresh_at(&self, now: OffsetDateTime) -> Result<bool, GatewayError> {
-        let Some(expires_at) = self.expires_at()? else {
-            return Ok(false);
+    fn requires_refresh_at(&self, now: OffsetDateTime) -> bool {
+        let Some(expires_at) = self.expires_at else {
+            return false;
         };
-        Ok(expires_at <= now + Duration::seconds(OAUTH_REFRESH_SKEW_SECONDS))
+        expires_at.as_offset_date_time() <= now + Duration::seconds(OAUTH_REFRESH_SKEW_SECONDS)
     }
 }
 
@@ -240,7 +228,7 @@ impl SecretResolver for RefreshingSecretResolver {
         let stored = self.read_stored()?;
         let token_set = OauthTokenSet::decode(&stored)?;
         let now = (self.clock)();
-        if !token_set.requires_refresh_at(now)? {
+        if !token_set.requires_refresh_at(now) {
             return Ok(token_set.access_token);
         }
 
@@ -329,8 +317,8 @@ mod tests {
         OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("valid timestamp")
     }
 
-    fn rfc3339(at: OffsetDateTime) -> String {
-        at.format(&Rfc3339).expect("formats")
+    fn rfc3339(at: OffsetDateTime) -> Timestamp {
+        Timestamp::from_offset_date_time(at).expect("in range")
     }
 
     fn token_set(access: &str, expires_at: Option<OffsetDateTime>) -> OauthTokenSet {

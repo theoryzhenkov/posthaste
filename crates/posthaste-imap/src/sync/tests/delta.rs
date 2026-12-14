@@ -20,7 +20,7 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -30,7 +30,7 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
         uid_validity: selected.uid_validity,
         uid: ImapUid(41),
         modseq: Some(ImapModSeq(700)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_delta_sync_batch(
@@ -47,10 +47,10 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
             highest_uid: Some(ImapUid(42)),
             highest_modseq: Some(ImapModSeq(777)),
             partial_initial_uid: None,
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         }],
         vec![missing_location.clone()],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(!batch.replace_all_messages);
@@ -83,7 +83,7 @@ fn gmail_delta_deletion_detection_uses_canonical_remote_location_keys() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <gmail-delta@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -106,10 +106,10 @@ fn gmail_delta_deletion_detection_uses_canonical_remote_location_keys() {
             highest_uid: Some(ImapUid(42)),
             highest_modseq: Some(ImapModSeq(777)),
             partial_initial_uid: None,
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         }],
         vec![local_location],
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(batch.deleted_imap_message_locations.is_empty());
@@ -136,7 +136,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Flag delta\r\nMessage-ID: <gmail-flag-delta@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:01:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:01:00Z"),
         },
     )
     .expect("all mail header");
@@ -148,7 +148,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -169,7 +169,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
         vec![inbox_location.clone(), all_mail_location],
         Vec::new(),
         Vec::new(),
-        "2026-04-25T00:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:01:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);
@@ -213,7 +213,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Flag delta\r\nMessage-ID: <gmail-unflag-delta@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:01:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:01:00Z"),
         },
     )
     .expect("all mail header");
@@ -225,7 +225,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -250,7 +250,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
             starred_location.uid,
         )],
         Vec::new(),
-        "2026-04-25T00:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:01:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);

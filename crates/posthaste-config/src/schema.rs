@@ -5,9 +5,10 @@ use posthaste_domain_model::{
     MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
     MailQueryValue, MailboxColor, MailboxGroup, MailboxId, MailboxRole, Notifications,
     ProviderAuthKind, ProviderHint, SecretKind, SecretRef, SmartMailbox, SmartMailboxId,
-    SmartMailboxKind, SmtpTransportSettings, TagAppearance, ThemeColors, ThemeMode,
-    TransportSecurity, UiDensity, RFC3339_EPOCH,
+    SmartMailboxKind, SmtpTransportSettings, TagAppearance, ThemeColors, ThemeMode, Timestamp,
+    TransportSecurity, UiDensity,
 };
+use posthaste_observability::{events, ph_warn};
 use serde::{Deserialize, Serialize};
 
 mod app;
@@ -33,6 +34,29 @@ pub use source_types::{
 
 use automation::{convert_automation_rule, convert_automation_rule_to_toml};
 use smart_conversions::{convert_group_to_toml, convert_rule_group};
+
+/// Reads a TOML `created_at`/`updated_at`. Config load is lenient: a missing
+/// value is the epoch, and one that is not RFC 3339 reads as the epoch with a
+/// warning rather than failing the whole config. The strict check lives on the
+/// API write path, which only ever hands the TOML writer a typed [`Timestamp`].
+///
+/// @spec docs/L1-accounts#toml-schema
+fn lenient_timestamp(owner: &str, field: &'static str, raw: Option<&str>) -> Timestamp {
+    let Some(raw) = raw else {
+        return Timestamp::UNIX_EPOCH;
+    };
+    raw.parse().unwrap_or_else(|error| {
+        ph_warn!(
+            events::CONFIG_TIMESTAMP_INVALID,
+            owner = %owner,
+            field = field,
+            value = %raw,
+            error = %error,
+            "ignoring invalid config timestamp"
+        );
+        Timestamp::UNIX_EPOCH
+    })
+}
 
 #[cfg(test)]
 mod tests;

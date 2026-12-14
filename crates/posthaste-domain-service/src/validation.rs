@@ -342,6 +342,7 @@ fn automation_draft_errors(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use posthaste_domain_model::Timestamp;
     use posthaste_domain_model::{
         AccountTransportSettings, AppSettings, MailQueryGroup, MailQueryGroupOperator,
         MailQueryRule, SecretKind, SmartMailbox, SmartMailboxKind, TransportSecurity,
@@ -358,8 +359,8 @@ mod tests {
             enabled: true,
             appearance: None,
             transport: AccountTransportSettings::default(),
-            created_at: "2026-01-01T00:00:00Z".to_string(),
-            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            created_at: Timestamp::test("2026-01-01T00:00:00Z"),
+            updated_at: Timestamp::test("2026-01-01T00:00:00Z"),
         }
     }
 
@@ -390,8 +391,8 @@ mod tests {
             role: None,
             parent_id: None,
             rule: empty_rule(),
-            created_at: "2026-01-01T00:00:00Z".to_string(),
-            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            created_at: Timestamp::test("2026-01-01T00:00:00Z"),
+            updated_at: Timestamp::test("2026-01-01T00:00:00Z"),
         }
     }
 

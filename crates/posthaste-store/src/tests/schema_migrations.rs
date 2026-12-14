@@ -262,7 +262,11 @@ fn v4_normalizes_offset_received_at_and_restores_date_sort_order() -> Result<(),
             |row| row.get(0),
         )
         .expect("m-mid present");
-    assert_eq!(normalized, "2026-07-17T11:23:00Z", "+02:00 folded into UTC");
+    // v4 folds +02:00 into UTC; the later v9 gives it the canonical width.
+    assert_eq!(
+        normalized, "2026-07-17T11:23:00.000Z",
+        "+02:00 folded into UTC"
+    );
     Ok(())
 }
 

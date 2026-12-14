@@ -18,7 +18,7 @@ use futures_util::{future::pending, StreamExt};
 use posthaste_domain_model::{
     AccountId, AccountRuntimeOverview, AccountSettings, AccountStatus, DomainEvent, GatewayError,
     Id, PushNotification, PushStatus, RemoteObservationPolicy, ServiceError, SyncMode,
-    SyncProgress, SyncProgressStage, SyncTrigger, EVENT_TOPIC_ACCOUNT_STATUS_CHANGED,
+    SyncProgress, SyncProgressStage, SyncTrigger, Timestamp, EVENT_TOPIC_ACCOUNT_STATUS_CHANGED,
     EVENT_TOPIC_PUSH_CONNECTED, EVENT_TOPIC_PUSH_DISCONNECTED,
 };
 use posthaste_domain_service::{
@@ -674,9 +674,7 @@ impl SupervisorShared {
     async fn mark_sync_success(&self, account_id: &AccountId, generation: u64) {
         self.update_runtime_overview(account_id, Some(generation), None, |current| {
             current.status = AccountStatus::Ready;
-            current.last_sync_at = time::OffsetDateTime::now_utc()
-                .format(&time::format_description::well_known::Rfc3339)
-                .ok();
+            current.last_sync_at = Some(Timestamp::now());
             current.last_sync_error = None;
             current.last_sync_error_code = None;
             current.sync_progress = None;
@@ -1384,7 +1382,7 @@ fn sync_progress_reporter(
     cycle: u64,
     sync_id: String,
     trigger: SyncTrigger,
-    started_at: String,
+    started_at: Timestamp,
 ) -> SyncProgressReporter {
     let (tx, mut rx) = mpsc::channel::<SyncProgress>(SYNC_PROGRESS_CHANNEL_CAPACITY);
     let forwarder_shared = shared.clone();
@@ -1474,9 +1472,7 @@ async fn process_sync_trigger(
     let account_id = account.id.clone();
     let started = Instant::now();
     let sync_id = Id::generate().to_string();
-    let started_at = time::OffsetDateTime::now_utc()
-        .format(&time::format_description::well_known::Rfc3339)
-        .unwrap_or_default();
+    let started_at = Timestamp::now();
     // Mint this cycle's token: every progress write for this cycle carries
     // it, so an arm-budget timeout (or a fresh cycle) invalidates exactly
     // this cycle's in-flight progress writes.
@@ -1496,7 +1492,7 @@ async fn process_sync_trigger(
             SyncProgress {
                 sync_id: sync_id.clone(),
                 trigger: trigger.clone(),
-                started_at: started_at.clone(),
+                started_at,
                 stage: SyncProgressStage::Connecting,
                 detail: "Connecting account".to_string(),
                 mailbox_name: None,
@@ -1522,7 +1518,7 @@ async fn process_sync_trigger(
                     cycle,
                     sync_id.clone(),
                     trigger.clone(),
-                    started_at.clone(),
+                    started_at,
                 );
                 let mut publish = |batch: &[DomainEvent]| shared.publish_events(batch);
                 shared

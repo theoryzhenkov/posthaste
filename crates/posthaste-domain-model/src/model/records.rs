@@ -40,7 +40,7 @@ pub struct MessageRecord {
     #[serde(default)]
     pub reply_to: Vec<Recipient>,
     pub preview: Option<String>,
-    pub received_at: String,
+    pub received_at: Timestamp,
     pub has_attachment: bool,
     pub size: i64,
     pub mailbox_ids: Vec<MailboxId>,
@@ -85,7 +85,7 @@ impl MessageRecord {
             bcc: Vec::new(),
             reply_to: Vec::new(),
             preview: None,
-            received_at: String::new(),
+            received_at: Timestamp::UNIX_EPOCH,
             has_attachment: false,
             size: 0,
             mailbox_ids: Vec::new(),
@@ -164,13 +164,6 @@ pub fn synthesize_plain_text_raw_mime(
         body_text.unwrap_or("")
     ));
     headers
-}
-
-/// Returns the current UTC time formatted as an RFC 3339 string.
-pub fn now_iso8601() -> Result<String, String> {
-    OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|err| err.to_string())
 }
 
 /// Atomic unit of sync data applied within a single SQLite transaction.
@@ -269,7 +262,7 @@ pub struct DomainEvent {
     pub seq: i64,
     pub account_id: AccountId,
     pub topic: String,
-    pub occurred_at: String,
+    pub occurred_at: Timestamp,
     pub mailbox_id: Option<MailboxId>,
     pub message_id: Option<MessageId>,
     #[cfg_attr(feature = "openapi", schema(value_type = Object))]
@@ -336,7 +329,7 @@ impl SyncTrigger {
 pub struct PushNotification {
     pub account_id: AccountId,
     pub changed: Vec<String>,
-    pub received_at: String,
+    pub received_at: Timestamp,
     /// Last-event-ID or push state for reconnection catch-up.
     pub checkpoint: Option<String>,
 }

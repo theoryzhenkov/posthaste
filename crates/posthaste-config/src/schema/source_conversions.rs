@@ -2,7 +2,7 @@ use super::*;
 
 impl SourceToml {
     /// Converts this TOML struct to the domain `AccountSettings`. Missing
-    /// timestamps default to `RFC3339_EPOCH`.
+    /// timestamps (and unparsable ones, with a warning) default to the epoch.
     ///
     /// @spec docs/L1-accounts#toml-schema
     pub fn to_account_settings(&self) -> Result<AccountSettings, String> {
@@ -60,14 +60,8 @@ impl SourceToml {
                         security: convert_transport_security(&smtp.security),
                     }),
             },
-            created_at: self
-                .created_at
-                .clone()
-                .unwrap_or_else(|| RFC3339_EPOCH.to_string()),
-            updated_at: self
-                .updated_at
-                .clone()
-                .unwrap_or_else(|| RFC3339_EPOCH.to_string()),
+            created_at: lenient_timestamp(&self.id, "created_at", self.created_at.as_deref()),
+            updated_at: lenient_timestamp(&self.id, "updated_at", self.updated_at.as_deref()),
         };
         validate_source_settings(&settings)?;
         Ok(settings)
@@ -138,8 +132,8 @@ impl SourceToml {
                         security: convert_transport_security_to_toml(&smtp.security),
                     }),
             },
-            created_at: Some(settings.created_at.clone()),
-            updated_at: Some(settings.updated_at.clone()),
+            created_at: Some(settings.created_at.to_string()),
+            updated_at: Some(settings.updated_at.to_string()),
         }
     }
 }

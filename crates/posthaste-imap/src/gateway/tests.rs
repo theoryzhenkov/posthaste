@@ -127,7 +127,7 @@ fn detects_missing_uid_locations_from_current_uid_listing() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(10),
         modseq: None,
-        updated_at: "2026-04-27T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-27T00:00:00Z"),
     };
     let missing = ImapMessageLocation {
         message_id: MessageId::test("message-missing"),
@@ -151,7 +151,7 @@ fn accumulator_builds_partial_delta_batch_from_explicit_deleted_uids() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(11),
         modseq: None,
-        updated_at: "2026-04-27T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-27T00:00:00Z"),
     };
     let mut accumulator = SyncBatchAccumulator::default();
     accumulator.add_local_locations(std::slice::from_ref(&local_location));
@@ -167,7 +167,7 @@ fn accumulator_builds_partial_delta_batch_from_explicit_deleted_uids() {
         false,
         true,
         false,
-        "2026-04-27T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-27T00:00:00Z"),
     );
 
     assert!(!batch.replace_all_messages);
@@ -289,7 +289,7 @@ fn imap_mailbox_state(highest_uid: Option<ImapUid>) -> ImapMailboxSyncState {
         highest_uid,
         highest_modseq: None,
         partial_initial_uid: None,
-        updated_at: "2026-04-27T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-27T00:00:00Z"),
     }
 }
 

@@ -12,7 +12,9 @@ use super::{offload_read, scoped_accounts, ApiFailure};
 use crate::AppState;
 
 pub(crate) async fn snooze(app: &AppState, intent: SnoozeIntent) -> Result<u64, ApiFailure> {
-    let until = parse_until(&intent.until)?;
+    // The store keeps whole unix seconds; the timestamp was validated when the
+    // request body decoded (an unparseable `until` is a 400 there).
+    let until = intent.until.unix_timestamp();
     let target = mailbox_with_role(app, &intent.account_id, MailboxRole::Snooze)?;
     // The move first: the mailbox replace clears any prior snooze row (the
     // store invariant), then the new return time is recorded.
@@ -72,12 +74,4 @@ fn mailbox_with_role(
                 false,
             )
         })
-}
-
-/// Parse the wall-clock return time (RFC 3339) into the unix seconds the
-/// snooze store keeps.
-fn parse_until(until: &str) -> Result<i64, ApiFailure> {
-    time::OffsetDateTime::parse(until, &time::format_description::well_known::Rfc3339)
-        .map(time::OffsetDateTime::unix_timestamp)
-        .map_err(|error| ApiFailure::malformed(format!("invalid snooze time: {error}")))
 }

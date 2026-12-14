@@ -21,7 +21,7 @@ pub struct ImapMailboxSyncState {
     ///
     /// @spec docs/L0-providers#imap-delta-fallback
     pub partial_initial_uid: Option<ImapUid>,
-    pub updated_at: String,
+    pub updated_at: Timestamp,
 }
 
 /// IMAP location for a locally projected message.
@@ -39,7 +39,7 @@ pub struct ImapMessageLocation {
     pub uid_validity: ImapUidValidity,
     pub uid: ImapUid,
     pub modseq: Option<ImapModSeq>,
-    pub updated_at: String,
+    pub updated_at: Timestamp,
 }
 
 /// Stable identity of one IMAP mailbox UID location.
@@ -136,7 +136,7 @@ impl ImapMailboxSyncState {
         mailbox_id: MailboxId,
         mailbox_name: String,
         uid_validity: ImapUidValidity,
-        updated_at: String,
+        updated_at: Timestamp,
     ) -> Self {
         Self {
             mailbox_id,

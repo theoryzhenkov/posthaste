@@ -24,8 +24,8 @@ fn source_toml_round_trips() {
             }),
             ..Default::default()
         },
-        created_at: "2026-03-31T00:00:00Z".to_string(),
-        updated_at: "2026-03-31T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-03-31T00:00:00Z"),
+        updated_at: Timestamp::test("2026-03-31T00:00:00Z"),
     };
 
     let toml_struct = SourceToml::from_account_settings(&settings);
@@ -67,8 +67,8 @@ fn imap_smtp_source_toml_round_trips_provider_transport() {
             }),
             ..Default::default()
         },
-        created_at: "2026-04-25T00:00:00Z".to_string(),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-04-25T00:00:00Z"),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let toml_struct = SourceToml::from_account_settings(&settings);
@@ -161,8 +161,8 @@ fn smart_mailbox_relative_date_value_round_trips_through_toml() {
                 })],
             },
         },
-        created_at: "2026-07-06T00:00:00Z".to_string(),
-        updated_at: "2026-07-06T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-07-06T00:00:00Z"),
+        updated_at: Timestamp::test("2026-07-06T00:00:00Z"),
     };
 
     let toml_struct = SmartMailboxToml::from_smart_mailbox(&mailbox);

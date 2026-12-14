@@ -32,7 +32,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "a".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     )?;
@@ -59,7 +59,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "b".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     )?;
@@ -132,7 +132,7 @@ fn sync_batch_is_atomic_when_junction_insert_fails() -> Result<(), StoreError> {
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "state".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     );

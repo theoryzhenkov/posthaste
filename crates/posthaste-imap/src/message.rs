@@ -1,7 +1,7 @@
 use mail_parser::MessageParser;
 use posthaste_domain_model::{
     GmailLabel, ImapGmailMetadata, ImapMessageLocation, ImapModSeq, ImapSelectedMailbox, ImapUid,
-    MessageRecord, RFC3339_EPOCH,
+    MessageRecord, Timestamp,
 };
 use posthaste_domain_model::{MailboxId, MessageId, ThreadId};
 use posthaste_domain_service::{
@@ -22,7 +22,7 @@ pub struct ImapFetchedHeader {
     pub rfc822_size: i64,
     pub has_attachment: bool,
     pub headers: Vec<u8>,
-    pub updated_at: String,
+    pub updated_at: Timestamp,
 }
 
 /// Domain records produced from one fetched IMAP message header.
@@ -103,16 +103,13 @@ pub fn imap_header_message_record_with_gmail_metadata(
     // store's offline re-derive of already-cached mail — three producers of
     // the same columns, one parse of the same headers.
     let derived = derive_message_metadata_from_parsed(&parsed);
-    // Normalize to UTC before serializing: `DateTime::to_rfc3339` preserves
-    // the Date header's original offset (`+02:00`, `-08:00`, …), and the
-    // store sorts `received_at` as TEXT — lexicographic order is only
-    // chronological when every value shares the fixed-width `…Z` shape.
-    // (Round-tripping through the epoch yields tz 00:00, i.e. the `Z` form —
-    // the same shape the JMAP path emits.)
+    // The Date header's instant (`to_timestamp` resolves its offset) as a UTC
+    // `Timestamp`. A missing header, or one outside the representable years,
+    // falls back to the epoch — the same fallback the JMAP path uses.
     let received_at = parsed
         .date()
-        .map(|date| mail_parser::DateTime::from_timestamp(date.to_timestamp()).to_rfc3339())
-        .unwrap_or_else(|| RFC3339_EPOCH.to_string());
+        .and_then(|date| Timestamp::from_unix_timestamp(date.to_timestamp()).ok())
+        .unwrap_or(Timestamp::UNIX_EPOCH);
 
     let message = MessageRecord {
         id: message_id.clone(),

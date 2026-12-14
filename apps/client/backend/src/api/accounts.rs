@@ -17,11 +17,11 @@ use posthaste_client_models::{
 };
 use posthaste_domain_model::{
     AccountAppearance, AccountId, AccountSettings, AccountTransportSettings, DomainEvent, Id,
-    SecretKind, SecretRef, SecretStatus, ServiceError, EVENT_TOPIC_ACCOUNT_CREATED,
+    SecretKind, SecretRef, SecretStatus, ServiceError, Timestamp, EVENT_TOPIC_ACCOUNT_CREATED,
     EVENT_TOPIC_ACCOUNT_DELETED, EVENT_TOPIC_ACCOUNT_UPDATED,
 };
 
-use super::{now_rfc3339, oauth, offload_read, ApiFailure, ApiState};
+use super::{oauth, offload_read, ApiFailure, ApiState};
 use crate::gateway::build_connection;
 use crate::AppState;
 
@@ -129,7 +129,7 @@ pub(crate) async fn create_account(
     if name.is_empty() {
         return Err(ApiFailure::malformed("account name must not be empty"));
     }
-    let now = now_rfc3339();
+    let now = Timestamp::now();
     let settings = AccountSettings {
         id: AccountId::from(Id::generate()),
         name,
@@ -143,7 +143,7 @@ pub(crate) async fn create_account(
         enabled: intent.enabled.unwrap_or(false),
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     insert_source(app, &settings).await?;
@@ -178,7 +178,7 @@ pub(crate) async fn update_account(
     if let Some(appearance) = intent.appearance {
         settings.appearance = Some(appearance);
     }
-    settings.updated_at = now_rfc3339();
+    settings.updated_at = Timestamp::now();
     save_source(app, &settings).await?;
     // Restart (or park) the runtime under the new settings.
     app.supervisor.start_account(&settings).await;
@@ -211,7 +211,7 @@ pub(crate) async fn update_account_transport(
     if let Some(smtp) = intent.smtp {
         settings.transport.smtp = Some(smtp);
     }
-    settings.updated_at = now_rfc3339();
+    settings.updated_at = Timestamp::now();
     save_source(app, &settings).await?;
     // Reconnect under the new endpoints.
     app.supervisor.start_account(&settings).await;
@@ -242,7 +242,7 @@ pub(crate) async fn set_account_secret(
     // IPC + filesystem I/O; run the whole load-modify-store off the async
     // worker so a slow keyring daemon cannot stall it.
     let app_cloned = app.clone();
-    let updated_at = now_rfc3339();
+    let updated_at = Timestamp::now();
     let settings = offload_read(move || {
         let mut settings = load_account(&app_cloned, &intent.account_id)?;
         match intent.change {
@@ -364,7 +364,7 @@ pub(crate) async fn set_account_logo(
         initials,
         color_hue,
     });
-    settings.updated_at = now_rfc3339();
+    settings.updated_at = Timestamp::now();
     let service = app.service.clone();
     let save_settings = settings.clone();
     offload_read(move || {
@@ -413,7 +413,7 @@ pub(crate) async fn complete_oauth(
         })
         .await?;
     }
-    let now = now_rfc3339();
+    let now = Timestamp::now();
     let settings = AccountSettings {
         id: account_id,
         name: seed.identity_email.clone(),
@@ -432,7 +432,7 @@ pub(crate) async fn complete_oauth(
             imap: Some(seed.imap),
             smtp: Some(seed.smtp),
         },
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     insert_source(app, &settings).await?;
@@ -659,7 +659,7 @@ fn publish_account_event(app: &AppState, account_id: &AccountId, topic: &str) ->
         seq: 0,
         account_id: account_id.clone(),
         topic: topic.to_string(),
-        occurred_at: now_rfc3339(),
+        occurred_at: Timestamp::now(),
         mailbox_id: None,
         message_id: None,
         payload: serde_json::Value::Null,

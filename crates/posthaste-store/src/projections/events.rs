@@ -5,7 +5,7 @@ use crate::sql_cache::CachedSql;
 pub(crate) struct EventRecorder<'tx, 'conn, 'account> {
     tx: &'tx Transaction<'conn>,
     account_id: &'account AccountId,
-    occurred_at: String,
+    occurred_at: Timestamp,
     events: Vec<DomainEvent>,
 }
 
@@ -18,7 +18,7 @@ impl<'tx, 'conn, 'account> EventRecorder<'tx, 'conn, 'account> {
         Ok(Self {
             tx,
             account_id,
-            occurred_at: now_iso8601()?,
+            occurred_at: Timestamp::now(),
             events: Vec::with_capacity(capacity),
         })
     }
@@ -37,7 +37,7 @@ impl<'tx, 'conn, 'account> EventRecorder<'tx, 'conn, 'account> {
             mailbox_id,
             message_id,
             payload,
-            &self.occurred_at,
+            self.occurred_at,
         )?;
         self.events.push(event);
         Ok(())
@@ -60,7 +60,7 @@ pub(crate) fn insert_event_tx(
     message_id: Option<&MessageId>,
     payload: Value,
 ) -> Result<DomainEvent, StoreError> {
-    let occurred_at = now_iso8601()?;
+    let occurred_at = Timestamp::now();
     insert_event_at_tx(
         tx,
         account_id,
@@ -68,7 +68,7 @@ pub(crate) fn insert_event_tx(
         mailbox_id,
         message_id,
         payload,
-        &occurred_at,
+        occurred_at,
     )
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn insert_event_at_tx(
     mailbox_id: Option<&MailboxId>,
     message_id: Option<&MessageId>,
     payload: Value,
-    occurred_at: &str,
+    occurred_at: Timestamp,
 ) -> Result<DomainEvent, StoreError> {
     tx.execute_cached(
         "INSERT INTO event_log (account_id, topic, occurred_at, mailbox_id, message_id, payload)
@@ -87,7 +87,7 @@ pub(crate) fn insert_event_at_tx(
         params![
             account_id.as_str(),
             topic,
-            occurred_at,
+            occurred_at.to_string(),
             mailbox_id.map(MailboxId::as_str),
             message_id.map(MessageId::as_str),
             payload.to_string()
@@ -99,7 +99,7 @@ pub(crate) fn insert_event_at_tx(
         seq,
         account_id: account_id.clone(),
         topic: topic.to_string(),
-        occurred_at: occurred_at.to_string(),
+        occurred_at,
         mailbox_id: mailbox_id.cloned(),
         message_id: message_id.cloned(),
         payload,

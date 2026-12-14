@@ -7,7 +7,7 @@ pub(crate) struct MailboxPlanExecution<'a> {
     pub(crate) fetch_modseq: bool,
     pub(crate) fetch_gmail_metadata: bool,
     pub(crate) account_full_message_snapshot: bool,
-    pub(crate) updated_at: &'a str,
+    pub(crate) updated_at: Timestamp,
     pub(crate) progress: &'a Option<SyncProgressReporter>,
 }
 
@@ -17,7 +17,7 @@ pub(crate) struct MailboxPlanExecutionContext<'a> {
     pub(crate) fetch_modseq: bool,
     pub(crate) fetch_gmail_metadata: bool,
     pub(crate) account_full_message_snapshot: bool,
-    pub(crate) updated_at: &'a str,
+    pub(crate) updated_at: Timestamp,
     pub(crate) progress: &'a Option<SyncProgressReporter>,
 }
 
@@ -120,7 +120,7 @@ pub(crate) async fn execute_mailbox_plan(
                 &mailbox.name,
                 execution.fetch_modseq,
                 execution.fetch_gmail_metadata,
-                execution.updated_at.to_string(),
+                execution.updated_at,
             )
             .await
             .map_err(imap_error_to_gateway)?;
@@ -178,7 +178,7 @@ pub(crate) async fn execute_mailbox_plan(
                 *since_modseq,
                 true,
                 execution.fetch_gmail_metadata,
-                execution.updated_at.to_string(),
+                execution.updated_at,
             )
             .await
             .map_err(imap_error_to_gateway)?;
@@ -234,7 +234,7 @@ pub(crate) async fn execute_mailbox_plan(
                 *since_modseq,
                 *after_uid,
                 execution.fetch_gmail_metadata,
-                execution.updated_at.to_string(),
+                execution.updated_at,
             )
             .await
             .map_err(imap_error_to_gateway)?;
@@ -283,7 +283,7 @@ pub(crate) async fn execute_mailbox_plan(
                 *after_uid,
                 execution.fetch_modseq,
                 execution.fetch_gmail_metadata,
-                execution.updated_at.to_string(),
+                execution.updated_at,
             )
             .await
             .map_err(imap_error_to_gateway)?;

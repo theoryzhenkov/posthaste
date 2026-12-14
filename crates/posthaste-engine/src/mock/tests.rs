@@ -214,7 +214,7 @@ async fn reply_context_carries_structured_attribution_fields() {
     assert_eq!(context.original_from[0].email, "alice@example.com");
     assert_eq!(
         context.original_date.as_deref(),
-        Some("2026-03-31T09:00:00Z")
+        Some("2026-03-31T09:00:00.000Z")
     );
     // The derived reply recipient still mirrors the original sender.
     assert_eq!(context.to, context.original_from);

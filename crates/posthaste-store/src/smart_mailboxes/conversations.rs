@@ -208,7 +208,7 @@ pub(crate) fn query_conversations(
                     preview: row.get(2)?,
                     from_name: row.get(3)?,
                     from_email: row.get(4)?,
-                    latest_received_at: row.get(5)?,
+                    latest_received_at: timestamp_column(row, 5)?,
                     unread_count: row.get(6)?,
                     message_count: row.get(7)?,
                     source_ids: split_group_concat_ids(row.get::<_, Option<String>>(8)?),

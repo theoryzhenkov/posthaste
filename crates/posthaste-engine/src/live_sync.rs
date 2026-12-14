@@ -4,7 +4,7 @@ use std::time::Instant;
 use jmap_client::client::Client;
 use posthaste_domain_model::{
     AccountId, GatewayError, SyncBatch, SyncCursor, SyncObject, SyncOutcome, SyncProgress,
-    SyncProgressStage, SyncReconciliation, SyncTrigger,
+    SyncProgressStage, SyncReconciliation, SyncTrigger, Timestamp,
 };
 use posthaste_domain_service::{SyncChunkSink, SyncProgressReporter};
 use posthaste_observability::{events, ph_info};
@@ -242,7 +242,7 @@ fn report_progress(reporter: &Option<SyncProgressReporter>, update: JmapSyncProg
         reporter.report(SyncProgress {
             sync_id: String::new(),
             trigger: SyncTrigger::Manual,
-            started_at: String::new(),
+            started_at: Timestamp::UNIX_EPOCH,
             stage: update.stage,
             detail: update.detail.to_string(),
             mailbox_name: None,

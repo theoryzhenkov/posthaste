@@ -21,7 +21,7 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Labels\r\nMessage-ID: <gmail-labels@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(1278455344230334865)),
@@ -51,7 +51,7 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
         },
         vec![header],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);
@@ -95,7 +95,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Archived\r\nMessage-ID: <gmail-archived@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:01:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:01:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(998877)),
@@ -112,7 +112,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let starred_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -120,7 +120,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(13),
         modseq: Some(ImapModSeq(601)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail_location = ImapMessageLocation {
         message_id,
@@ -143,7 +143,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
         vec![inbox_location, starred_location, all_mail_location],
         Vec::new(),
         Vec::new(),
-        "2026-04-25T00:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:01:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);
@@ -178,7 +178,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Inbox\r\nMessage-ID: <gmail-inbox@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:01:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:01:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(887766)),
@@ -199,7 +199,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(88),
         modseq: Some(ImapModSeq(800)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_condstore_delta_sync_batch(
@@ -217,7 +217,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
         vec![inbox_location, all_mail_location],
         Vec::new(),
         Vec::new(),
-        "2026-04-25T00:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:01:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 1);
@@ -253,7 +253,7 @@ fn gmail_custom_label_without_discovered_mailbox_does_not_become_keyword() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Unknown Label\r\nMessage-ID: <gmail-unknown-label@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(556677)),
@@ -272,7 +272,7 @@ fn gmail_custom_label_without_discovered_mailbox_does_not_become_keyword() {
         },
         vec![header],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(

@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use posthaste_client_models::{DestroyMessageIntent, ReplaceMailboxesIntent, SetKeywordsIntent};
-use posthaste_domain_model::{now_iso8601, AccountId, Id, Keyword, MessageId};
+use posthaste_domain_model::{AccountId, Id, Keyword, MessageId, Timestamp};
 
 use super::command::finish_mail_command;
 use super::{offload_read, ApiFailure};
@@ -152,13 +152,7 @@ async fn record_step(
     let owned_account = account_id.clone();
     let owned_message = message_id.clone();
     let step_id = Id::generate().to_string();
-    let created_at = match now_iso8601() {
-        Ok(now) => now,
-        Err(error) => {
-            tracing::warn!(%error, "rev-log step skipped: clock failed");
-            return;
-        }
-    };
+    let created_at = Timestamp::now();
     let result = offload_read(move || {
         Ok(store.append_rev_log_step(
             &owned_account,
@@ -166,7 +160,7 @@ async fn record_step(
             owned_message.as_str(),
             owned_account.as_str(),
             &diff,
-            &created_at,
+            created_at,
         )?)
     })
     .await;

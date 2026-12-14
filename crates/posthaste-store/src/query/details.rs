@@ -39,7 +39,7 @@ pub(crate) fn query_message_detail_tx(
                     bcc: parse_recipient_column(row.get(19)?),
                     reply_to: parse_recipient_column(row.get(20)?),
                     preview: row.get(9)?,
-                    received_at: row.get(10)?,
+                    received_at: timestamp_column(row, 10)?,
                     has_attachment: row.get::<_, i64>(11)? != 0,
                     is_read: row.get::<_, i64>(12)? != 0,
                     is_flagged: row.get::<_, i64>(13)? != 0,
@@ -78,7 +78,7 @@ pub(crate) fn query_message_detail_tx(
                 let raw_sha256: Option<String> = row.get(3)?;
                 let raw_size: Option<i64> = row.get(4)?;
                 let raw_mime_type: Option<String> = row.get(5)?;
-                let fetched_at: Option<String> = row.get(6)?;
+                let fetched_at = optional_timestamp_column(row, 6)?;
                 Ok((
                     row.get::<_, Option<String>>(0)?,
                     row.get::<_, Option<String>>(1)?,
@@ -147,7 +147,7 @@ pub(crate) fn query_message_summary_tx(
                 bcc: parse_recipient_column(row.get(18)?),
                 reply_to: parse_recipient_column(row.get(19)?),
                 preview: row.get(9)?,
-                received_at: row.get(10)?,
+                received_at: timestamp_column(row, 10)?,
                 has_attachment: row.get::<_, i64>(11)? != 0,
                 is_read: row.get::<_, i64>(12)? != 0,
                 is_flagged: row.get::<_, i64>(13)? != 0,

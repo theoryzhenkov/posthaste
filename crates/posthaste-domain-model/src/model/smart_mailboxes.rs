@@ -42,8 +42,8 @@ pub struct SmartMailbox {
     pub role: Option<MailboxRole>,
     pub parent_id: Option<SmartMailboxId>,
     pub rule: MailQueryRule,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// Smart mailbox config with live unread/total counts from the store.
@@ -61,8 +61,8 @@ pub struct SmartMailboxSummary {
     pub parent_id: Option<SmartMailboxId>,
     pub unread_messages: i64,
     pub total_messages: i64,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// Canonical order of the built-in smart mailboxes by `default_key`. This is the

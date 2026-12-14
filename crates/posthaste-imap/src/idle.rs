@@ -33,7 +33,7 @@ use std::time::Duration;
 use async_stream::stream;
 use posthaste_call_policy::BackoffSchedule;
 use posthaste_domain_model::AccountId;
-use posthaste_domain_model::{now_iso8601, PushNotification};
+use posthaste_domain_model::{PushNotification, Timestamp};
 use posthaste_domain_service::{PushEventStream, PushStreamEvent};
 use posthaste_observability::{events, ph_debug, ph_warn};
 
@@ -116,20 +116,7 @@ async fn run_idle_task(
                             suspect_reject,
                             "IMAP IDLE returned"
                         );
-                        let received_at = match now_iso8601() {
-                            Ok(received_at) => received_at,
-                            Err(reason) => {
-                                let _ = send_event(
-                                    &events_tx,
-                                    PushStreamEvent::Disconnected {
-                                        transport: "imap-idle",
-                                        reason,
-                                    },
-                                )
-                                .await;
-                                return;
-                            }
-                        };
+                        let received_at = Timestamp::now();
                         if send_event(
                             &events_tx,
                             PushStreamEvent::Notification(imap_idle_notification(
@@ -218,7 +205,7 @@ fn rand_unit() -> f64 {
     ) / f64::from(1_000_000_000u32)
 }
 
-fn imap_idle_notification(account_id: AccountId, received_at: String) -> PushNotification {
+fn imap_idle_notification(account_id: AccountId, received_at: Timestamp) -> PushNotification {
     PushNotification {
         account_id,
         changed: Vec::new(),

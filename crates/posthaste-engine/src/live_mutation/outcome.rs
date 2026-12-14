@@ -1,6 +1,5 @@
 use posthaste_domain_model::{
-    now_iso8601 as domain_now_iso8601, GatewayError, MailboxId, MutationOutcome, SyncCursor,
-    SyncObject,
+    GatewayError, MailboxId, MutationOutcome, SyncCursor, SyncObject, Timestamp,
 };
 
 use crate::live::map_gateway_error;
@@ -83,7 +82,7 @@ fn sync_object_mutation_outcome(
         cursor: Some(SyncCursor {
             object_type,
             state,
-            updated_at: domain_now_iso8601().map_err(GatewayError::Rejected)?,
+            updated_at: Timestamp::now(),
         }),
         message: None,
     })

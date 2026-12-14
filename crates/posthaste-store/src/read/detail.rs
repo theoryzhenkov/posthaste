@@ -102,7 +102,7 @@ impl MessageDetailStore for DatabaseStore {
                     let raw_sha256: Option<String> = row.get(3)?;
                     let raw_size: Option<i64> = row.get(4)?;
                     let raw_mime_type: Option<String> = row.get(5)?;
-                    let fetched_at: Option<String> = row.get(6)?;
+                    let fetched_at = optional_timestamp_column(row, 6)?;
                     Ok((
                         row.get::<_, Option<String>>(0)?,
                         row.get::<_, Option<String>>(1)?,

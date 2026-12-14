@@ -202,12 +202,23 @@ pub(super) fn compile_text_field(
     }
 }
 
+/// Renders an absolute date bound in the stored form. `received_at` is
+/// compared as TEXT, so a bound is only comparable once it is the canonical
+/// fixed-width UTC string (an offset, or a different fraction width, would
+/// order wrongly). A value that is not RFC 3339 at all is kept verbatim: it
+/// was accepted before timestamps were typed (a bare date prefix compares
+/// textually), and the query layer has no error to raise for it here.
+fn canonical_date_bound(raw: &str) -> String {
+    raw.parse::<Timestamp>()
+        .map_or_else(|_| raw.to_string(), |instant| instant.to_string())
+}
+
 /// Compiles a date comparison condition (before/after/on-or-before/on-or-after).
 ///
 /// Accepts three value shapes, back-compatibly:
 /// - a legacy bare [`MailQueryValue::String`] — an absolute RFC3339 instant
-///   compared against the stored `received_at` literally (unchanged behavior);
-/// - [`DateValue::Absolute`] — the same literal comparison, but typed;
+///   compared against the stored `received_at`, in canonical form;
+/// - [`DateValue::Absolute`] — the same comparison, but typed;
 /// - [`DateValue::Relative`] — a *rolling* bound resolved at query time via
 ///   SQLite's `datetime('now', ?)`, so "in the last N days" keeps rolling with
 ///   the clock instead of freezing to a fixed instant at edit time.
@@ -232,11 +243,11 @@ pub(super) fn compile_date_field(
         // Legacy bare-string absolute date, and the typed absolute date, both
         // compare against the stored RFC3339 instant as-is.
         MailQueryValue::String(instant) => {
-            params.push(SqlValue::Text(instant.clone()));
+            params.push(SqlValue::Text(canonical_date_bound(instant)));
             Ok(format!("{column} {comparator} ?"))
         }
         MailQueryValue::Date(DateValue::Absolute { value }) => {
-            params.push(SqlValue::Text(value.clone()));
+            params.push(SqlValue::Text(canonical_date_bound(value)));
             Ok(format!("{column} {comparator} ?"))
         }
         // Rolling relative bound: emit `datetime(received_at) <cmp>

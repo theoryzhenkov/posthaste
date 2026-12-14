@@ -47,7 +47,7 @@ impl CacheStore for DatabaseStore {
     fn queue_stale_cache_rescore_candidates(
         &self,
         account_id: &AccountId,
-        stale_before: &str,
+        stale_before: Timestamp,
         limit: usize,
     ) -> Result<usize, StoreError> {
         query_ops::queue_stale_cache_rescore_candidates(self, account_id, stale_before, limit)

@@ -30,6 +30,11 @@ pub use paths::{free_loopback_port, stalwart_bin, temp_root, workspace_root};
 pub use secret::TestSecretStore;
 pub use stalwart::StalwartFixture;
 
+/// Builds a fixture timestamp from a literal that is valid RFC 3339.
+pub(crate) fn ts(raw: &str) -> posthaste_domain_model::Timestamp {
+    raw.parse().expect("fixture timestamps are RFC 3339")
+}
+
 /// Builds a fixture id from a value that is non-empty by construction.
 pub(crate) fn id<T>(raw: impl AsRef<str>) -> T
 where

@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 use std::borrow::Cow;
 
 use std::num::NonZeroU32;
@@ -386,7 +387,7 @@ async fn mock_gmail_imap_uid_fetch_decodes_x_gm_labels_through_real_client() {
         &[NonZeroU32::new(1).expect("uid")],
         true,
         true,
-        "2026-06-27T00:00:00Z".to_string(),
+        Timestamp::test("2026-06-27T00:00:00Z"),
     )
     .await
     .expect("fetch headers");

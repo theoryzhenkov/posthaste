@@ -194,7 +194,7 @@ fn migrate_legacy_message_fts(connection: &Connection) -> Result<(), StoreError>
 /// or TRANSFORMATIVE changes (drops, renames, data rewrites, trigger
 /// replacements) are numbered migrations below — run exactly once per
 /// database, each in its own transaction, in order.
-pub(crate) const SCHEMA_VERSION: i64 = 8;
+pub(crate) const SCHEMA_VERSION: i64 = 9;
 
 /// The full open-time schema flow (replaces bare `init_schema` at the open
 /// call site):
@@ -254,6 +254,7 @@ fn apply_migration(tx: &Connection, version: i64) -> Result<(), StoreError> {
         6 => v6_refresh_message_effective_view(tx),
         7 => v7_canonicalize_keywords(tx),
         8 => v8_null_unknown_mailbox_roles(tx),
+        9 => v9_canonicalize_timestamps(tx),
         other => Err(StoreError::Failure(format!(
             "unknown schema migration {other}"
         ))),
@@ -278,6 +279,153 @@ fn v8_null_unknown_mailbox_roles(tx: &Connection) -> Result<(), StoreError> {
     ))
     .map_err(sql_to_store_error)?;
     Ok(())
+}
+
+/// Every TEXT column that holds an instant, as `(table, column)`. The store
+/// compares and sorts these as TEXT, so each must hold the one canonical
+/// [`Timestamp`] form (`YYYY-MM-DDTHH:MM:SS.mmmZ`). INTEGER instants
+/// (`message_snooze.until`, `apply_ledger.created_at`/`settled_at`) are not
+/// listed: they are epoch numbers, not strings.
+const TIMESTAMP_COLUMNS: &[(&str, &str)] = &[
+    ("mailbox_role_override", "updated_at"),
+    ("message", "received_at"),
+    ("message_overlay", "received_at"),
+    ("conversation", "latest_received_at"),
+    ("message_body", "fetched_at"),
+    ("sync_cursor", "updated_at"),
+    ("imap_mailbox_sync_state", "updated_at"),
+    ("imap_message_location", "updated_at"),
+    ("event_log", "occurred_at"),
+    ("outbox_operation", "send_at"),
+    ("outbox_operation", "created_at"),
+    ("outbox_operation", "updated_at"),
+    ("automation_backfill_job", "queued_at"),
+    ("automation_backfill_job", "updated_at"),
+    ("address_book", "last_seen_at"),
+    ("cache_object", "last_scored_at"),
+    ("cache_object", "last_accessed_at"),
+    ("cache_object", "fetched_at"),
+    ("cache_message_signal", "last_search_seen_at"),
+    ("cache_message_signal", "dirty_at"),
+    ("store_maintenance_marker", "updated_at"),
+    ("cache_rescore_queue", "queued_at"),
+    ("rev_log", "created_at"),
+];
+
+/// SQLite `GLOB` for the canonical timestamp shape.
+const CANONICAL_TIMESTAMP_GLOB: &str =
+    "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z";
+
+/// SQLite `GLOB` for the whole-second UTC shape older builds wrote for
+/// `received_at` (both providers) and `send_at`.
+const WHOLE_SECOND_TIMESTAMP_GLOB: &str =
+    "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z";
+
+/// v9: every timestamp column holds the canonical fixed-width UTC form.
+/// Older builds wrote three shapes: whole-second `…:SSZ` (provider dates,
+/// send-later targets, the epoch default), `now()` stamps with one to nine
+/// fractional digits at whatever width the clock happened to need (trailing
+/// zeros trimmed, so widths varied from row to row), and, before v4, offsets
+/// such as `+02:00`. Mixed widths break TEXT ordering — `…:00.5Z` sorts before
+/// `…:00Z` — so ordering, range filters, and the send-later due check were only
+/// right by accident.
+///
+/// The common whole-second shape is a single set-based UPDATE (it is nearly
+/// every `message` row); the remainder is parsed with [`Timestamp`] row by
+/// row. A message-overlay tombstone carried `''` as a placeholder and becomes
+/// the epoch. A value that does not parse as RFC 3339 is left untouched
+/// (preservation over deletion) and logged; reading it later reports
+/// `Corruption`.
+fn v9_canonicalize_timestamps(tx: &Connection) -> Result<(), StoreError> {
+    if table_exists(tx, "message_overlay")? {
+        tx.execute(
+            "UPDATE message_overlay SET received_at = ?1 WHERE tombstone = 1 AND received_at = ''",
+            [Timestamp::UNIX_EPOCH.to_string()],
+        )
+        .map_err(sql_to_store_error)?;
+    }
+    canonicalize_timestamp_columns(tx, TIMESTAMP_COLUMNS)
+}
+
+/// The `outbox_operation` instants, for re-canonicalizing a salvaged op log
+/// that was read out of a quarantined file in whatever shape that build wrote.
+pub(crate) const OUTBOX_TIMESTAMP_COLUMNS: &[(&str, &str)] = &[
+    ("outbox_operation", "send_at"),
+    ("outbox_operation", "created_at"),
+    ("outbox_operation", "updated_at"),
+];
+
+/// Rewrites the given `(table, column)` instants to the canonical form (see
+/// [`v9_canonicalize_timestamps`]); tables or columns that do not exist yet are
+/// skipped.
+pub(crate) fn canonicalize_timestamp_columns(
+    tx: &Connection,
+    columns: &[(&str, &str)],
+) -> Result<(), StoreError> {
+    for &(table, column) in columns {
+        if !table_exists(tx, table)? || !column_exists(tx, table, column)? {
+            continue;
+        }
+        tx.execute_batch(&format!(
+            "UPDATE {table}
+             SET {column} = substr({column}, 1, 19) || '.000Z'
+             WHERE {column} GLOB '{WHOLE_SECOND_TIMESTAMP_GLOB}'"
+        ))
+        .map_err(sql_to_store_error)?;
+        let stale: Vec<(i64, String)> = {
+            let mut statement = tx
+                .prepare(&format!(
+                    "SELECT rowid, {column} FROM {table}
+                     WHERE {column} IS NOT NULL AND {column} NOT GLOB '{CANONICAL_TIMESTAMP_GLOB}'"
+                ))
+                .map_err(sql_to_store_error)?;
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(sql_to_store_error)?;
+            rows.collect::<Result<_, _>>().map_err(sql_to_store_error)?
+        };
+        let mut unparsable = 0_usize;
+        for (rowid, raw) in stale {
+            match raw.parse::<Timestamp>() {
+                Ok(canonical) => {
+                    tx.execute(
+                        &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"),
+                        params![canonical.to_string(), rowid],
+                    )
+                    .map_err(sql_to_store_error)?;
+                }
+                Err(_) => unparsable += 1,
+            }
+        }
+        if unparsable > 0 {
+            ph_warn!(
+                events::DATABASE_TIMESTAMP_UNPARSABLE,
+                table = table,
+                column = column,
+                rows = unparsable,
+                "left unparsable timestamps untouched during migration"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn table_exists(tx: &Connection, table: &str) -> Result<bool, StoreError> {
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [table],
+        |row| row.get(0),
+    )
+    .map_err(sql_to_store_error)
+}
+
+fn column_exists(tx: &Connection, table: &str, column: &str) -> Result<bool, StoreError> {
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+        [table, column],
+        |row| row.get(0),
+    )
+    .map_err(sql_to_store_error)
 }
 
 /// v1 (NS1 wave 3 → M84): the incremental mailbox-counter machinery is

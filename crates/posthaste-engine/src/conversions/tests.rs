@@ -14,7 +14,7 @@ fn message_record_prefers_sent_at_over_server_received_at() {
 
     assert_eq!(
         to_message_record(&email).unwrap().received_at,
-        "2026-03-01T12:34:56Z"
+        Timestamp::test("2026-03-01T12:34:56Z")
     );
 }
 
@@ -29,7 +29,7 @@ fn message_record_falls_back_to_received_at_when_sent_at_is_missing() {
 
     assert_eq!(
         to_message_record(&email).unwrap().received_at,
-        "2026-04-22T19:04:20Z"
+        Timestamp::test("2026-04-22T19:04:20Z")
     );
 }
 

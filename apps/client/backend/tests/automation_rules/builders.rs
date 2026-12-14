@@ -2,7 +2,7 @@ use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, AutomationAction,
     AutomationRule, AutomationTrigger, MailQueryCondition, MailQueryField, MailQueryGroup,
     MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue,
-    MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, ThreadId, RFC3339_EPOCH,
+    MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, ThreadId, Timestamp,
 };
 
 pub(super) fn account(id: &str, name: &str) -> AccountSettings {
@@ -16,8 +16,8 @@ pub(super) fn account(id: &str, name: &str) -> AccountSettings {
         enabled: true,
         appearance: None,
         transport: AccountTransportSettings::default(),
-        created_at: RFC3339_EPOCH.to_string(),
-        updated_at: RFC3339_EPOCH.to_string(),
+        created_at: Timestamp::UNIX_EPOCH,
+        updated_at: Timestamp::UNIX_EPOCH,
     }
 }
 
@@ -43,7 +43,7 @@ pub(super) fn message(
         from_name: Some(from_name.to_string()),
         from_email: Some(from_email.to_string()),
         preview: Some(format!("Preview {id}")),
-        received_at: "2026-03-31T10:00:00Z".to_string(),
+        received_at: Timestamp::test("2026-03-31T10:00:00Z"),
         size: 42,
         mailbox_ids: mailbox_ids.iter().map(|id| MailboxId::test(*id)).collect(),
         keywords: keywords

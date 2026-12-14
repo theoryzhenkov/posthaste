@@ -142,10 +142,10 @@ fn row_to_operation(row: &Row) -> rusqlite::Result<Result<Operation, StoreError>
             state: parse_operation_state(&state_str)?,
             attempts: attempts.max(0) as u32,
             last_error,
-            send_at,
+            send_at: send_at.as_deref().map(stored_timestamp).transpose()?,
             hold_until_mono,
-            created_at,
-            updated_at,
+            created_at: stored_timestamp(&created_at)?,
+            updated_at: stored_timestamp(&updated_at)?,
         })
     })())
 }
@@ -204,10 +204,10 @@ impl OperationOutboxStore for DatabaseStore {
                     operation_state_str(operation.state),
                     operation.attempts as i64,
                     operation.last_error,
-                    operation.send_at,
+                    operation.send_at.map(|send_at| send_at.to_string()),
                     operation.hold_until_mono,
-                    operation.created_at,
-                    operation.updated_at,
+                    operation.created_at.to_string(),
+                    operation.updated_at.to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -220,7 +220,7 @@ impl OperationOutboxStore for DatabaseStore {
     fn list_flushable_operations(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<Vec<Operation>, StoreError> {
         let connection = self.read_connection()?;
@@ -245,7 +245,7 @@ impl OperationOutboxStore for DatabaseStore {
             .query_map(
                 params![
                     account_id.as_str(),
-                    wall_now,
+                    wall_now.to_string(),
                     mono_now,
                     OUTBOX_FLUSH_BATCH_LIMIT
                 ],
@@ -262,7 +262,7 @@ impl OperationOutboxStore for DatabaseStore {
     fn count_due_scheduled_sends(
         &self,
         account_id: &AccountId,
-        wall_now: &str,
+        wall_now: Timestamp,
         mono_now: i64,
     ) -> Result<u64, StoreError> {
         let connection = self.read_connection()?;
@@ -279,9 +279,10 @@ impl OperationOutboxStore for DatabaseStore {
             )
             .map_err(sql_to_store_error)?;
         statement
-            .query_row(params![account_id.as_str(), wall_now, mono_now], |row| {
-                row.get::<_, i64>(0)
-            })
+            .query_row(
+                params![account_id.as_str(), wall_now.to_string(), mono_now],
+                |row| row.get::<_, i64>(0),
+            )
             .map(|count| count.max(0) as u64)
             .map_err(sql_to_store_error)
     }
@@ -360,7 +361,7 @@ impl OperationOutboxStore for DatabaseStore {
                     operation_state_str(state),
                     attempts as i64,
                     last_error,
-                    now_iso8601()?,
+                    Timestamp::now().to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -386,7 +387,7 @@ impl OperationOutboxStore for DatabaseStore {
                     "UPDATE outbox_operation
                      SET payload = ?2, attempts = 0, last_error = NULL, updated_at = ?3
                      WHERE id = ?1 AND state = 'pending'",
-                    params![id.as_str(), payload, now_iso8601()?],
+                    params![id.as_str(), payload, Timestamp::now().to_string()],
                 )
                 .map_err(sql_to_store_error)?;
             Ok(replaced > 0)
@@ -408,7 +409,7 @@ impl OperationOutboxStore for DatabaseStore {
                     account_id.as_str(),
                     from_entity_id,
                     to_entity_id,
-                    now_iso8601()?,
+                    Timestamp::now().to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -431,7 +432,12 @@ impl OperationOutboxStore for DatabaseStore {
                  SET state = 'applied', settled_at_mono = ?2, settled_watermark = ?3,
                      updated_at = ?4
                  WHERE id = ?1",
-                params![id.as_str(), settled_at_mono, watermark, now_iso8601()?],
+                params![
+                    id.as_str(),
+                    settled_at_mono,
+                    watermark,
+                    Timestamp::now().to_string()
+                ],
             )
             .map_err(sql_to_store_error)?;
             Ok(())
@@ -492,7 +498,7 @@ impl OperationOutboxStore for DatabaseStore {
                     "UPDATE outbox_operation
                      SET state = 'inflight', updated_at = ?2
                      WHERE id = ?1 AND state IN ('pending', 'inflight')",
-                    params![id.as_str(), now_iso8601()?],
+                    params![id.as_str(), Timestamp::now().to_string()],
                 )
                 .map_err(sql_to_store_error)?;
             Ok(claimed > 0)

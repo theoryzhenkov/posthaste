@@ -281,7 +281,7 @@ impl DatabaseStore {
     }
 
     fn record_derived_metadata_revision(&self) -> Result<(), StoreError> {
-        let updated_at = now_iso8601()?;
+        let updated_at = Timestamp::now();
         self.write_transaction(|tx| {
             tx.execute(
                 "INSERT INTO store_maintenance_marker (key, value, updated_at)
@@ -292,7 +292,7 @@ impl DatabaseStore {
                 params![
                     DERIVED_METADATA_MARKER,
                     DERIVED_METADATA_REVISION,
-                    updated_at
+                    updated_at.to_string()
                 ],
             )
             .map_err(sql_to_store_error)?;

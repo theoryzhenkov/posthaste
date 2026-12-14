@@ -1,7 +1,7 @@
 use std::fs;
 
 use posthaste_domain_model::{
-    AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId,
+    AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId, Timestamp,
 };
 use posthaste_domain_service::{ConfigDiff, ConfigRepository, ConfigSnapshot};
 
@@ -9,8 +9,8 @@ use crate::defaults::default_smart_mailboxes;
 use crate::schema::AppToml;
 
 use super::io::{
-    io_error, load_snapshot_from_disk, lock_error, now_iso8601, read_app_toml, validate_safe_id,
-    write_app_toml, write_smart_mailbox_toml, write_source_toml,
+    io_error, load_snapshot_from_disk, lock_error, read_app_toml, validate_safe_id, write_app_toml,
+    write_smart_mailbox_toml, write_source_toml,
 };
 use super::TomlConfigRepository;
 
@@ -259,10 +259,10 @@ impl ConfigRepository for TomlConfigRepository {
     /// @spec docs/L1-accounts#smart-mailbox-defaults
     fn reset_default_smart_mailboxes(&self) -> Result<Vec<SmartMailbox>, ConfigError> {
         let defaults = default_smart_mailboxes();
-        let now = now_iso8601();
+        let now = Timestamp::now();
         for mailbox in &defaults {
             let mut with_timestamp = mailbox.clone();
-            with_timestamp.updated_at.clone_from(&now);
+            with_timestamp.updated_at = now;
             write_smart_mailbox_toml(&self.config_root, &with_timestamp)?;
         }
 
@@ -274,10 +274,10 @@ impl ConfigRepository for TomlConfigRepository {
                 .find(|m| m.id == default.id)
             {
                 *existing = default.clone();
-                existing.updated_at.clone_from(&now);
+                existing.updated_at = now;
             } else {
                 let mut new = default.clone();
-                new.updated_at.clone_from(&now);
+                new.updated_at = now;
                 snapshot.smart_mailboxes.push(new);
             }
         }

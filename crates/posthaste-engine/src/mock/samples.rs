@@ -1,8 +1,13 @@
 use std::collections::BTreeSet;
 
 use posthaste_domain_model::{
-    Keyword, MailboxRecord, MailboxRole, MessageAttachment, MessageRecord,
+    Keyword, MailboxRecord, MailboxRole, MessageAttachment, MessageRecord, Timestamp,
 };
+
+/// Parses a sample timestamp; every caller passes an RFC 3339 literal.
+pub(super) fn sample_timestamp(raw: &str) -> Timestamp {
+    raw.parse().expect("mock timestamps are RFC 3339 literals")
+}
 
 /// Parses a sample id; every caller passes a non-empty literal or a prefixed
 /// formatted value.
@@ -54,7 +59,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             from_email: Some("alice@example.com".to_string()),
             to: Vec::new(),
             preview: Some("Roadmap draft attached.".to_string()),
-            received_at: "2026-03-31T09:00:00Z".to_string(),
+            received_at: sample_timestamp("2026-03-31T09:00:00Z"),
             has_attachment: true,
             size: 48120,
             mailbox_ids: vec![id("mb-inbox")],
@@ -80,7 +85,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             from_email: Some("marcus@example.com".to_string()),
             to: Vec::new(),
             preview: Some("Looks good; one question on staffing.".to_string()),
-            received_at: "2026-03-31T09:30:00Z".to_string(),
+            received_at: sample_timestamp("2026-03-31T09:30:00Z"),
             has_attachment: false,
             size: 4120,
             mailbox_ids: vec![id("mb-inbox"), id("mb-archive")],
@@ -106,7 +111,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             from_email: Some("billing@cloudflare.com".to_string()),
             to: Vec::new(),
             preview: Some("Your March invoice is ready.".to_string()),
-            received_at: "2026-03-30T15:00:00Z".to_string(),
+            received_at: sample_timestamp("2026-03-30T15:00:00Z"),
             has_attachment: true,
             size: 52010,
             mailbox_ids: vec![id("mb-inbox")],

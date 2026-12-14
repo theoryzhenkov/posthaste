@@ -35,8 +35,10 @@ pub struct SmartMailboxRow {
     pub unread_messages: i64,
     #[ts(type = "number")]
     pub total_messages: i64,
-    pub created_at: String,
-    pub updated_at: String,
+    #[ts(as = "String")]
+    pub created_at: domain::Timestamp,
+    #[ts(as = "String")]
+    pub updated_at: domain::Timestamp,
 }
 
 /// Every smart mailbox, in sidebar display order — the client renders the

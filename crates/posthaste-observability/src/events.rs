@@ -54,7 +54,9 @@ pub const CONFIG_DEFAULT_INITIALIZED: LogEvent = LogEvent::new("config.default_i
 pub const CONFIG_BOOTSTRAP_IMPORTED: LogEvent = LogEvent::new("config.bootstrap_imported");
 pub const CONFIG_SMART_MAILBOX_ROLE_UNKNOWN: LogEvent =
     LogEvent::new("config.smart_mailbox.role_unknown");
+pub const CONFIG_TIMESTAMP_INVALID: LogEvent = LogEvent::new("config.timestamp.invalid");
 pub const DATABASE_OPENED: LogEvent = LogEvent::new("database.opened");
+pub const DATABASE_TIMESTAMP_UNPARSABLE: LogEvent = LogEvent::new("database.timestamp.unparsable");
 pub const DATABASE_CORRUPT_REPAIRED: LogEvent = LogEvent::new("database.corrupt.repaired");
 pub const DESKTOP_BACKEND_STARTED: LogEvent = LogEvent::new("desktop.backend.started");
 pub const DESKTOP_BACKEND_START_FAILED: LogEvent = LogEvent::new("desktop.backend.start_failed");

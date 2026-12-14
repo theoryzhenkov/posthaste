@@ -7,11 +7,12 @@ use posthaste_client_models::{
 };
 use posthaste_domain_model::{
     validate_query, DomainEvent, Id, MailQueryRule, MailboxRole, SmartMailbox, SmartMailboxId,
-    SmartMailboxKind, EVENT_TOPIC_SMART_MAILBOX_CREATED, EVENT_TOPIC_SMART_MAILBOX_DELETED,
-    EVENT_TOPIC_SMART_MAILBOX_RESET, EVENT_TOPIC_SMART_MAILBOX_UPDATED,
+    SmartMailboxKind, Timestamp, EVENT_TOPIC_SMART_MAILBOX_CREATED,
+    EVENT_TOPIC_SMART_MAILBOX_DELETED, EVENT_TOPIC_SMART_MAILBOX_RESET,
+    EVENT_TOPIC_SMART_MAILBOX_UPDATED,
 };
 
-use super::{app_event_account_id, now_rfc3339, offload_read, ApiFailure};
+use super::{app_event_account_id, offload_read, ApiFailure};
 use crate::AppState;
 
 pub(crate) fn evaluate_smart_mailboxes(
@@ -53,7 +54,7 @@ pub(crate) async fn create_smart_mailbox(
         ));
     }
     validate_rule(&intent.rule)?;
-    let now = now_rfc3339();
+    let now = Timestamp::now();
     let smart_mailbox = SmartMailbox {
         id: SmartMailboxId::from(Id::generate()),
         name,
@@ -62,7 +63,7 @@ pub(crate) async fn create_smart_mailbox(
         role: assignable_view_role(intent.role)?,
         parent_id: None,
         rule: intent.rule,
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     // The config save is a synchronous filesystem write; offload it off the
@@ -101,7 +102,7 @@ pub(crate) async fn update_smart_mailbox(
     // The config read-modify-write is a synchronous filesystem round-trip;
     // offload it off the async worker (matching the read-path discipline).
     let service = app.service.clone();
-    let updated_at = now_rfc3339();
+    let updated_at = Timestamp::now();
     let saved_id = offload_read(move || {
         let mut smart_mailbox = service.get_smart_mailbox(&intent.smart_mailbox_id)?;
         if let Some(name) = intent.name {
@@ -194,7 +195,7 @@ fn publish_smart_mailbox_event(
         seq: 0,
         account_id: app_event_account_id(),
         topic: topic.to_string(),
-        occurred_at: now_rfc3339(),
+        occurred_at: Timestamp::now(),
         mailbox_id: None,
         message_id: None,
         payload: match smart_mailbox_id {

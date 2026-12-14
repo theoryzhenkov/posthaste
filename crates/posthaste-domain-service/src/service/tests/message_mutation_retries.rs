@@ -1,5 +1,6 @@
 use super::*;
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 
 #[tokio::test]
 async fn archive_mutation_folds_into_overlay() {
@@ -483,7 +484,7 @@ fn observe_batch(record: MessageRecord) -> SyncBatch {
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: "message-2".to_string(),
-            updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            updated_at: Timestamp::UNIX_EPOCH,
         }],
     }
 }

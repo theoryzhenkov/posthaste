@@ -4,7 +4,7 @@ use std::sync::Arc;
 use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, MailboxId, MailboxRecord,
-    MailboxRole, MessageRecord, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
+    MailboxRole, MessageRecord, SyncBatch, SyncCursor, SyncObject, Timestamp,
 };
 use posthaste_domain_service::SyncWriteStore;
 use posthaste_store::DatabaseStore;
@@ -70,8 +70,8 @@ impl Harness {
                 enabled: true,
                 appearance: None,
                 transport,
-                created_at: RFC3339_EPOCH.to_string(),
-                updated_at: RFC3339_EPOCH.to_string(),
+                created_at: Timestamp::UNIX_EPOCH,
+                updated_at: Timestamp::UNIX_EPOCH,
             })
             .expect("account should save");
     }
@@ -138,7 +138,7 @@ impl Harness {
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "testkit-seed".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: crate::ts("2026-03-31T10:00:00Z"),
             }],
         };
         self.store

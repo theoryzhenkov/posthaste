@@ -7,7 +7,7 @@ pub(super) fn upsert_cache_candidates(
     if candidates.is_empty() {
         return Ok(());
     }
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     store.write_transaction(|tx| {
         for candidate in candidates {
             tx.execute(
@@ -56,7 +56,7 @@ pub(super) fn record_cache_signal_updates(
     if updates.is_empty() {
         return Ok(());
     }
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     store.write_transaction(|tx| {
         for update in updates {
             let search_total_messages =
@@ -122,7 +122,7 @@ pub(super) fn update_cache_priorities(
     if updates.is_empty() {
         return Ok(());
     }
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     store.write_transaction(|tx| {
         for update in updates {
             tx.execute(
@@ -178,7 +178,7 @@ pub(super) fn mark_cache_object_state(
     state: CacheObjectState,
     error_code: Option<&str>,
 ) -> Result<(), StoreError> {
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     store.write_transaction(|tx| {
         tx.execute(
             "UPDATE cache_object

@@ -30,7 +30,7 @@ fn list_conversations_preserves_source_names_with_commas() -> Result<(), StoreEr
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "state".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     )?;

@@ -10,20 +10,14 @@ impl MailboxRoleOverrideStore for DatabaseStore {
         role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError> {
-        let updated_at = now_iso8601()?;
+        let updated_at = Timestamp::now();
         self.write_transaction(|tx| {
             if let Some(clear_role_from) = clear_role_from.filter(|id| *id != mailbox_id) {
-                upsert_mailbox_role_override_tx(
-                    tx,
-                    account_id,
-                    clear_role_from,
-                    None,
-                    &updated_at,
-                )?;
+                upsert_mailbox_role_override_tx(tx, account_id, clear_role_from, None, updated_at)?;
                 update_mailbox_role_tx(tx, account_id, clear_role_from, None)?;
             }
             ensure_mailbox_role_is_available_tx(tx, account_id, mailbox_id, role)?;
-            upsert_mailbox_role_override_tx(tx, account_id, mailbox_id, role, &updated_at)?;
+            upsert_mailbox_role_override_tx(tx, account_id, mailbox_id, role, updated_at)?;
             update_mailbox_role_tx(tx, account_id, mailbox_id, role)
         })
     }
@@ -128,7 +122,7 @@ fn upsert_mailbox_role_override_tx(
     account_id: &AccountId,
     mailbox_id: &MailboxId,
     role: Option<MailboxRole>,
-    updated_at: &str,
+    updated_at: Timestamp,
 ) -> Result<(), StoreError> {
     tx.execute(
         "INSERT INTO mailbox_role_override (account_id, mailbox_id, role, updated_at)
@@ -140,7 +134,7 @@ fn upsert_mailbox_role_override_tx(
             account_id.as_str(),
             mailbox_id.as_str(),
             role.map(MailboxRole::as_str),
-            updated_at,
+            updated_at.to_string(),
         ],
     )
     .map_err(sql_to_store_error)?;

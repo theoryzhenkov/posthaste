@@ -81,7 +81,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
                     uid_validity: ImapUidValidity(10),
                     uid: ImapUid(101),
                     modseq: Some(ImapModSeq(999)),
-                    updated_at: "2026-04-25T00:00:00Z".to_string(),
+                    updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
                 },
                 ImapMessageLocation {
                     message_id: imap_id.clone(),
@@ -89,7 +89,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
                     uid_validity: ImapUidValidity(10),
                     uid: ImapUid(102),
                     modseq: Some(ImapModSeq(1000)),
-                    updated_at: "2026-04-25T00:00:00Z".to_string(),
+                    updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
                 },
             ],
             deleted_imap_message_locations: Vec::new(),
@@ -130,7 +130,7 @@ fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreE
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(999)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let mailbox_state = ImapMailboxSyncState {
         mailbox_id: MailboxId::test("imap:inbox"),
@@ -139,7 +139,7 @@ fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreE
         highest_uid: Some(ImapUid(101)),
         highest_modseq: Some(ImapModSeq(999)),
         partial_initial_uid: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     store.apply_sync_batch(

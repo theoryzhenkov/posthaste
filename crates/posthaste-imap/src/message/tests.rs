@@ -23,7 +23,7 @@ fn maps_header_metadata_without_fetching_body() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nDate: Sat, 20 Nov 2021 14:22:01 -0800\r\nSubject: Hello\r\nMessage-ID: <m1@example.test>\r\nReferences: <root@example.test> <parent@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -42,7 +42,7 @@ fn maps_header_metadata_without_fetching_body() {
     // only chronological when every received_at shares the `…Z` shape.
     assert_eq!(
         mapped.message.received_at,
-        "2021-11-20T22:22:01Z".to_string()
+        Timestamp::test("2021-11-20T22:22:01Z")
     );
     assert_eq!(
         mapped.message.keywords,
@@ -74,7 +74,7 @@ fn maps_typed_gmail_identity_and_preserves_imap_location_addressability() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <unstable@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(1278455344230334865)),
@@ -123,7 +123,7 @@ fn malformed_headers_return_typed_error() {
             rfc822_size: 0,
             has_attachment: false,
             headers: Vec::new(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect_err("empty headers are invalid");
@@ -150,7 +150,7 @@ fn parses_the_draft_id_header_into_the_message_record() {
             rfc822_size: 128,
             has_attachment: false,
             headers: b"X-Posthaste-Draft-Id: draft-local-stable\r\nFrom: Alice <alice@example.test>\r\nSubject: WIP\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -180,7 +180,7 @@ fn no_draft_id_when_the_header_is_absent() {
             rfc822_size: 64,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hi\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");

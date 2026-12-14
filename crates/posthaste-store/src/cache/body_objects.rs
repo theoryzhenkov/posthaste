@@ -41,7 +41,7 @@ pub(crate) fn ensure_body_cache_object_tx(
     reason: &str,
     rescore_priority: f64,
 ) -> Result<(), StoreError> {
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     let body_cached = body_cached_hint || body_exists_tx(tx, account_id, message_id)?;
     let state = if body_cached {
         CacheObjectState::Cached
@@ -131,7 +131,7 @@ pub(crate) fn repair_missing_body_cache_objects(
 }
 
 pub(super) fn repair_missing_body_cache_objects_tx(tx: &Transaction<'_>) -> Result<(), StoreError> {
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     let pruned_queue = tx
         .execute(
             "DELETE FROM cache_rescore_queue

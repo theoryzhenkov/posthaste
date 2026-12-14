@@ -25,7 +25,7 @@ fn row_to_step(row: &Row) -> rusqlite::Result<RevLogStep> {
     let message_id: String = row.get(2)?;
     let source_id: String = row.get(3)?;
     let diff_str: String = row.get(4)?;
-    let created_at: String = row.get(5)?;
+    let created_at = timestamp_column(row, 5)?;
     let diff: Value = serde_json::from_str(&diff_str).unwrap_or(Value::Null);
     Ok(RevLogStep {
         step_id,
@@ -48,7 +48,7 @@ impl DatabaseStore {
         message_id: &str,
         source_id: &str,
         diff: &Value,
-        created_at: &str,
+        created_at: Timestamp,
     ) -> Result<u32, StoreError> {
         let diff_str = serde_json::to_string(diff)
             .map_err(|e| StoreError::Failure(format!("invalid rev_log diff: {e}")))?;
@@ -82,7 +82,7 @@ impl DatabaseStore {
                     message_id,
                     source_id,
                     diff_str,
-                    created_at,
+                    created_at.to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -240,7 +240,7 @@ impl RevLogStore for DatabaseStore {
         message_id: &str,
         source_id: &str,
         diff: &serde_json::Value,
-        created_at: &str,
+        created_at: Timestamp,
     ) -> Result<u32, StoreError> {
         self.append_rev_log_step(account_id, step_id, message_id, source_id, diff, created_at)
     }

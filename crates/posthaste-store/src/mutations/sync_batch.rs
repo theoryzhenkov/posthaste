@@ -208,7 +208,7 @@ pub(crate) fn apply_sync_batch_tx(
                     location.uid_validity.0,
                     location.uid.0,
                     location.modseq.map(|modseq| modseq.0.to_string()),
-                    location.updated_at,
+                    location.updated_at.to_string(),
                 ])
                 .map_err(sql_to_store_error)?;
         }
@@ -241,7 +241,7 @@ pub(crate) fn apply_sync_batch_tx(
                     state.highest_uid.map(|uid| uid.0),
                     state.highest_modseq.map(|modseq| modseq.0.to_string()),
                     state.partial_initial_uid.map(|uid| uid.0),
-                    state.updated_at,
+                    state.updated_at.to_string(),
                 ])
                 .map_err(sql_to_store_error)?;
         }

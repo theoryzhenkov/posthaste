@@ -3,8 +3,7 @@ use std::time::Instant;
 use jmap_client::client::Client;
 use jmap_client::email;
 use posthaste_domain_model::{
-    now_iso8601 as domain_now_iso8601, GatewayError, MessageId, MessageRecord, SyncBatch,
-    SyncCursor, SyncObject,
+    GatewayError, MessageId, MessageRecord, SyncBatch, SyncCursor, SyncObject, Timestamp,
 };
 use posthaste_domain_service::SyncChunkSink;
 use posthaste_observability::{events, ph_debug, ph_info, ph_warn};
@@ -195,7 +194,7 @@ async fn fetch_email_delta(
         cursor: SyncCursor {
             object_type: SyncObject::Message,
             state: encode_email_cursor_state(&current_state),
-            updated_at: domain_now_iso8601().map_err(GatewayError::Rejected)?,
+            updated_at: Timestamp::now(),
         },
     })
 }
@@ -316,7 +315,7 @@ async fn fetch_email_full_streamed(
         SyncCursor {
             object_type: SyncObject::Message,
             state: encode_email_cursor_state(&state_before),
-            updated_at: domain_now_iso8601().map_err(GatewayError::Rejected)?,
+            updated_at: Timestamp::now(),
         },
     ))
 }

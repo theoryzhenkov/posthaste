@@ -66,7 +66,7 @@ async fn sync_imap_account_streamed_with_client(
         fetch_modseq,
         fetch_gmail_metadata,
         account_full_message_snapshot,
-        updated_at: &updated_at,
+        updated_at,
         progress: &progress,
     };
 
@@ -104,7 +104,7 @@ async fn sync_imap_account_streamed_with_client(
     sink.emit(imap_mailbox_sync_batch(
         account_id,
         discovery.clone(),
-        updated_at.clone(),
+        updated_at,
     ))
     .await?;
 
@@ -135,7 +135,7 @@ async fn sync_imap_account_streamed_with_client(
             account_full_message_snapshot,
             requires_partial_delta_batch,
             has_full_mailbox_snapshot,
-            updated_at.clone(),
+            updated_at,
         );
         batch.mailboxes.clear();
         batch.replace_all_mailboxes = false;
@@ -305,7 +305,7 @@ async fn stream_initial_mailbox_snapshot(
 fn partial_state(
     selected: &ImapSelectedMailbox,
     checkpoint: Option<ImapUid>,
-    updated_at: &str,
+    updated_at: Timestamp,
 ) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
         mailbox_id: selected.mailbox_id.clone(),
@@ -314,7 +314,7 @@ fn partial_state(
         highest_uid: None,
         highest_modseq: None,
         partial_initial_uid: checkpoint,
-        updated_at: updated_at.to_string(),
+        updated_at,
     }
 }
 
@@ -326,7 +326,7 @@ fn finalized_state(
     selected: &ImapSelectedMailbox,
     highest_uid: Option<ImapUid>,
     highest_modseq_seen: Option<ImapModSeq>,
-    updated_at: &str,
+    updated_at: Timestamp,
 ) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
         mailbox_id: selected.mailbox_id.clone(),
@@ -335,6 +335,6 @@ fn finalized_state(
         highest_uid,
         highest_modseq: selected.highest_modseq.or(highest_modseq_seen),
         partial_initial_uid: None,
-        updated_at: updated_at.to_string(),
+        updated_at,
     }
 }

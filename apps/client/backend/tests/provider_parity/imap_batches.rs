@@ -1,3 +1,4 @@
+use posthaste_domain_model::Timestamp;
 use posthaste_domain_model::{AccountId, ProviderKind, ProviderProfile, SyncBatch};
 use posthaste_imap::{
     imap_condstore_delta_sync_batch, imap_full_sync_batch, imap_header_message_record,
@@ -31,7 +32,7 @@ pub(super) fn imap_sync_batch() -> SyncBatch {
             )
             .as_bytes()
             .to_vec(),
-            updated_at: "2026-04-25T12:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T12:00:00Z"),
         },
     )
     .expect("IMAP header should map");
@@ -49,9 +50,9 @@ pub(super) fn imap_sync_batch() -> SyncBatch {
         vec![mapped],
         vec![imap_mailbox_state_from_header_snapshot(
             &snapshot,
-            "2026-04-25T12:00:00Z".to_string(),
+            Timestamp::test("2026-04-25T12:00:00Z"),
         )],
-        "2026-04-25T12:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T12:00:00Z"),
     )
 }
 
@@ -100,14 +101,14 @@ pub(super) fn imap_gmail_label_sync_batch() -> SyncBatch {
         vec![
             imap_mailbox_state_from_header_snapshot(
                 &inbox_snapshot,
-                "2026-04-25T12:00:00Z".to_string(),
+                Timestamp::test("2026-04-25T12:00:00Z"),
             ),
             imap_mailbox_state_from_header_snapshot(
                 &archive_snapshot,
-                "2026-04-25T12:00:00Z".to_string(),
+                Timestamp::test("2026-04-25T12:00:00Z"),
             ),
         ],
-        "2026-04-25T12:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T12:00:00Z"),
     )
 }
 
@@ -149,12 +150,12 @@ pub(super) fn imap_gmail_flagged_delta_batch(
             highest_uid: Some(posthaste_domain_model::ImapUid(202)),
             highest_modseq: archive.highest_modseq,
             partial_initial_uid: None,
-            updated_at: "2026-04-25T12:01:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T12:01:00Z"),
         }],
         locations,
         Vec::new(),
         Vec::new(),
-        "2026-04-25T12:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T12:01:00Z"),
     )
 }
 
@@ -192,7 +193,7 @@ pub(super) fn imap_single_label_vanished_batch(
         locations,
         vec![vanished],
         Vec::new(),
-        "2026-04-25T12:01:00Z".to_string(),
+        Timestamp::test("2026-04-25T12:01:00Z"),
     )
 }
 
@@ -230,7 +231,7 @@ fn imap_label_header(
             )
             .as_bytes()
             .to_vec(),
-            updated_at: "2026-04-25T12:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T12:00:00Z"),
         },
     )
     .expect("IMAP label header should map")

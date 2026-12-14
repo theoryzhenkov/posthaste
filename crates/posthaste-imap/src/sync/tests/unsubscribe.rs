@@ -23,7 +23,7 @@ fn fetched_with_headers(headers: &[u8]) -> ImapFetchedHeader {
         rfc822_size: 512,
         has_attachment: false,
         headers: headers.to_vec(),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }
 

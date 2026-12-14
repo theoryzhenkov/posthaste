@@ -12,7 +12,7 @@ use posthaste_domain_model::{
     AccountId, ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapUid, ImapUidValidity,
     Keyword, MailboxId, MailboxRecord, MailboxRole, MessageId, MessagePage, MessageRecord,
     MessageSortField, MessageSummary, Recipient, SortDirection, SyncBatch, SyncCursor, SyncObject,
-    ThreadId,
+    ThreadId, Timestamp,
 };
 use posthaste_domain_service::{
     MessageDetailStore, MessageListStore, SmartMailboxStore, SourceProjectionStore, SyncWriteStore,
@@ -69,12 +69,12 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
                 bcc: Vec::new(),
                 reply_to: Vec::new(),
                 preview: Some(format!("Preview for {word} message {i}.")),
-                received_at: format!(
+                received_at: ts(format!(
                     "2026-{:02}-{:02}T{:02}:00:00Z",
                     (i % 12) + 1,
                     (i % 28) + 1,
                     i % 24
-                ),
+                )),
                 has_attachment: i % 7 == 0,
                 size: 1024 + (i as i64 % 4096),
                 mailbox_ids: vec![id::<MailboxId>(mailbox)],
@@ -137,7 +137,7 @@ pub fn sync_batch(messages: Vec<MessageRecord>) -> SyncBatch {
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: "state-1".to_string(),
-            updated_at: "2026-03-31T10:00:00Z".to_string(),
+            updated_at: ts("2026-03-31T10:00:00Z"),
         }],
     }
 }
@@ -336,12 +336,12 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
         message.preview = Some(format!(
             "Session round {round} updated preview for message {index}."
         ));
-        message.received_at = format!(
+        message.received_at = ts(format!(
             "2026-{:02}-{:02}T{:02}:30:00Z",
             (round % 12) + 1,
             (index % 28) + 1,
             index % 24
-        );
+        ));
         if offset % 5 == 0 {
             message.keywords = BTreeSet::from([Keyword::SEEN, Keyword::FLAGGED]);
         }
@@ -356,7 +356,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
             uid_validity: ImapUidValidity(42),
             uid: ImapUid((round * count + offset + 1) as u32),
             modseq: Some(ImapModSeq((round * count + offset + 1) as u64)),
-            updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
+            updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
         })
         .collect();
 
@@ -371,7 +371,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
                 highest_uid: Some(ImapUid((round * count + count) as u32)),
                 highest_modseq: Some(ImapModSeq((round * count + count) as u64)),
                 partial_initial_uid: None,
-                updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
+                updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
             },
             ImapMailboxSyncState {
                 mailbox_id: id::<MailboxId>("archive"),
@@ -380,7 +380,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
                 highest_uid: Some(ImapUid((round * count + count / 2) as u32)),
                 highest_modseq: Some(ImapModSeq((round * count + count / 2) as u64)),
                 partial_initial_uid: None,
-                updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
+                updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
             },
         ],
         imap_message_locations,
@@ -394,12 +394,20 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: format!("session-state-{round}"),
-            updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
+            updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
         }],
     }
 }
 
 /// Builds a fixture id from a value that is non-empty by construction.
+/// Parses a synthetic fixture timestamp; every caller formats a valid RFC 3339
+/// literal.
+fn ts(raw: impl AsRef<str>) -> Timestamp {
+    raw.as_ref()
+        .parse()
+        .expect("synthetic timestamps are RFC 3339")
+}
+
 fn id<T>(raw: impl AsRef<str>) -> T
 where
     T: for<'a> TryFrom<&'a str, Error = posthaste_domain_model::EmptyId>,

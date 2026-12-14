@@ -15,7 +15,8 @@ pub struct SnoozeIntent {
     #[ts(as = "crate::mirror::MessageId")]
     pub message_id: domain::MessageId,
     /// When the message returns to the inbox (RFC 3339, wall time).
-    pub until: String,
+    #[ts(as = "String")]
+    pub until: domain::Timestamp,
 }
 
 /// Target for [`crate::Command::Unsnooze`]: return the message to the inbox

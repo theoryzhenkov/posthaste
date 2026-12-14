@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Timestamp;
+
 const DEFAULT_SIZE_ALPHA: f64 = 0.7;
 const BYTES_PER_MIB: f64 = 1024.0 * 1024.0;
 

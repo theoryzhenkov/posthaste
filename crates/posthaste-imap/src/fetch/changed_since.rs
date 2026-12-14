@@ -16,7 +16,7 @@ pub(crate) async fn fetch_mailbox_changed_since_snapshot_with_client(
     since_modseq: ImapModSeq,
     include_vanished: bool,
     fetch_gmail_metadata: bool,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapChangedSinceSnapshot, ImapAdapterError> {
     let since_modseq =
         NonZeroU64::new(since_modseq.0).ok_or(ImapAdapterError::InvalidModSeq(since_modseq.0))?;
@@ -69,8 +69,7 @@ pub(crate) async fn fetch_mailbox_changed_since_snapshot_with_client(
     let mut headers = Vec::with_capacity(snapshot.headers.len());
     let mut vanished_uids = snapshot.vanished_uids;
     for items in snapshot.headers.into_values() {
-        let fetched =
-            fetched_header_from_items_with_metadata(&selected, items, updated_at.clone())?;
+        let fetched = fetched_header_from_items_with_metadata(&selected, items, updated_at)?;
         if imap_flags_include_deleted(&fetched.header.flags) {
             vanished_uids.push(fetched.header.uid);
             continue;
@@ -115,7 +114,7 @@ pub(crate) async fn fetch_mailbox_condstore_delta_snapshot_with_client(
     since_modseq: ImapModSeq,
     after_uid: Option<ImapUid>,
     fetch_gmail_metadata: bool,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapMailboxUidDeltaSnapshot, ImapAdapterError> {
     let since_modseq =
         NonZeroU64::new(since_modseq.0).ok_or(ImapAdapterError::InvalidModSeq(since_modseq.0))?;
@@ -157,8 +156,7 @@ pub(crate) async fn fetch_mailbox_condstore_delta_snapshot_with_client(
 
     let mut headers = Vec::with_capacity(snapshot.headers.len());
     for items in snapshot.headers.into_values() {
-        let fetched =
-            fetched_header_from_items_with_metadata(&selected, items, updated_at.clone())?;
+        let fetched = fetched_header_from_items_with_metadata(&selected, items, updated_at)?;
         if imap_flags_include_deleted(&fetched.header.flags) {
             // A \Deleted message is absent from the UNDELETED search above, so
             // the caller's UID reconciliation records its removal.

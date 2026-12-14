@@ -25,7 +25,8 @@ pub struct SenderAddressRow {
     pub email: String,
     /// When this address was last seen on a message (RFC 3339); drives
     /// autocomplete ranking.
-    pub last_used_at: String,
+    #[ts(as = "String")]
+    pub last_used_at: domain::Timestamp,
 }
 
 /// The corpus in scope, most recently used first.

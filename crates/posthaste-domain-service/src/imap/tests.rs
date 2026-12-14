@@ -1,5 +1,6 @@
 use super::*;
 use posthaste_domain_model::MailboxRole;
+use posthaste_domain_model::Timestamp;
 
 #[test]
 fn imap_message_id_includes_uid_validity_to_avoid_uid_reuse_aliasing() {
@@ -26,7 +27,7 @@ fn mailbox_sync_state_tracks_high_watermarks_monotonically() {
         MailboxId::test("Inbox"),
         "Inbox".to_string(),
         ImapUidValidity(7),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     state.record_seen_uid(ImapUid(20));
@@ -55,7 +56,7 @@ fn stored_state() -> ImapMailboxSyncState {
         MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     state.record_seen_uid(ImapUid(42));
     state.record_highest_modseq(ImapModSeq(300));
@@ -98,7 +99,7 @@ fn planner_resumes_initial_snapshot_from_partial_checkpoint() {
         MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     stored.partial_initial_uid = Some(ImapUid(256));
 
@@ -128,7 +129,7 @@ fn planner_restarts_full_snapshot_when_uidvalidity_changed_mid_initial_sync() {
         MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
     stored.partial_initial_uid = Some(ImapUid(256));
 

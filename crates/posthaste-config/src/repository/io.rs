@@ -1,9 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use posthaste_domain_model::{
-    now_iso8601 as domain_now_iso8601, AccountSettings, ConfigError, SmartMailbox, RFC3339_EPOCH,
-};
+use posthaste_domain_model::{AccountSettings, ConfigError, SmartMailbox};
 use posthaste_domain_service::{validate_snapshot, ConfigSnapshot};
 
 use crate::atomic::atomic_write;
@@ -241,11 +239,6 @@ pub(super) fn validate_filename_matches_id(path: &Path, id: &str) -> Result<(), 
         )));
     }
     Ok(())
-}
-
-/// Returns the current time as an ISO 8601 string, falling back to epoch.
-pub(super) fn now_iso8601() -> String {
-    domain_now_iso8601().unwrap_or_else(|_| RFC3339_EPOCH.to_string())
 }
 
 /// Wraps an I/O error into `ConfigError::Io`.

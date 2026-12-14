@@ -48,7 +48,7 @@ fn location_for(uid: u32) -> ImapMessageLocation {
         uid_validity: UID_VALIDITY,
         uid: ImapUid(uid),
         modseq: Some(ImapModSeq(u64::from(uid))),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }
 
@@ -60,7 +60,7 @@ fn partial_state(checkpoint: u32) -> ImapMailboxSyncState {
         highest_uid: None,
         highest_modseq: None,
         partial_initial_uid: Some(ImapUid(checkpoint)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }
 
@@ -72,7 +72,7 @@ fn finalized_state(highest_uid: u32) -> ImapMailboxSyncState {
         highest_uid: Some(ImapUid(highest_uid)),
         highest_modseq: Some(ImapModSeq(u64::from(highest_uid))),
         partial_initial_uid: None,
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }
 
@@ -138,7 +138,7 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
                 uid_validity: UID_VALIDITY,
                 uid: ImapUid(999),
                 modseq: Some(ImapModSeq(999)),
-                updated_at: "2026-04-25T00:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
             }],
             replace_all_mailboxes: true,
             replace_all_messages: false,

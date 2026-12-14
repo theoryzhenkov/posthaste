@@ -1,5 +1,6 @@
 use super::*;
 use posthaste_domain_model::MailboxRole;
+use posthaste_domain_model::Timestamp;
 
 impl SyncWriteStore for TestStore {
     fn apply_sync_batch(
@@ -128,7 +129,7 @@ impl crate::CacheStore for TestStore {
     fn queue_stale_cache_rescore_candidates(
         &self,
         account_id: &AccountId,
-        stale_before: &str,
+        stale_before: Timestamp,
         limit: usize,
     ) -> Result<usize, StoreError> {
         self.stale_cache_rescore_requests
@@ -357,7 +358,7 @@ impl MessageOverlayStore for TestStore {
             return Ok(None);
         }
         Ok(Some(MessageRecord {
-            received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            received_at: Timestamp::UNIX_EPOCH,
             mailbox_ids: state.mailbox_ids.clone(),
             ..MessageRecord::blank(
                 message_id.clone(),
@@ -394,7 +395,7 @@ impl MessageOverlayStore for TestStore {
                     None
                 } else {
                     Some(MessageRecord {
-                        received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+                        received_at: Timestamp::UNIX_EPOCH,
                         mailbox_ids: state.mailbox_ids.clone(),
                         ..MessageRecord::blank(
                             message_id.clone(),
@@ -516,7 +517,7 @@ impl MessageOverlayStore for TestStore {
                         None
                     } else {
                         Some(MessageRecord {
-                            received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+                            received_at: Timestamp::UNIX_EPOCH,
                             mailbox_ids: state.mailbox_ids.clone(),
                             ..MessageRecord::blank(
                                 row_id.clone(),

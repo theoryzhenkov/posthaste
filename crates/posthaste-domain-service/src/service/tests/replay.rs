@@ -4,6 +4,7 @@
 
 use super::*;
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 
 fn draft_request(subject: &str) -> SendMessageRequest {
     SendMessageRequest {
@@ -1061,7 +1062,7 @@ async fn jmap_watermark_truncates_when_state_chain_passes() {
         cursors: vec![SyncCursor {
             object_type: SyncObject::Message,
             state: "message-3".to_string(),
-            updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+            updated_at: Timestamp::UNIX_EPOCH,
         }],
         ..Default::default()
     };

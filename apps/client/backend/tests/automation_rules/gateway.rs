@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use posthaste_domain_model::{
     AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
     MailboxRole, MessageId, MessageRecord, MutationOutcome, ReplyContext, SendMessageRequest,
-    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
+    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject, Timestamp,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 
@@ -65,7 +65,7 @@ fn mutation_outcome(state: &mut GatewayState, object_type: SyncObject) -> Mutati
         cursor: Some(SyncCursor {
             object_type,
             state: format!("{}-{}", object_type.as_str(), state.revision),
-            updated_at: RFC3339_EPOCH.to_string(),
+            updated_at: Timestamp::UNIX_EPOCH,
         }),
         message: None,
     }
@@ -99,12 +99,12 @@ impl MailGateway for ScriptedGateway {
                 SyncCursor {
                     object_type: SyncObject::Mailbox,
                     state: format!("mailbox-{}", state.revision),
-                    updated_at: RFC3339_EPOCH.to_string(),
+                    updated_at: Timestamp::UNIX_EPOCH,
                 },
                 SyncCursor {
                     object_type: SyncObject::Message,
                     state: format!("message-{}", state.revision),
-                    updated_at: RFC3339_EPOCH.to_string(),
+                    updated_at: Timestamp::UNIX_EPOCH,
                 },
             ],
         })

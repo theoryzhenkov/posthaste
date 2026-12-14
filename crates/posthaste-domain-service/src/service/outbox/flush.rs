@@ -50,17 +50,16 @@ impl MailService {
         // (`hold_until_mono`) against the same monotonic anchor that stamped
         // them. Sampled once per pass; a send coming due mid-pass waits for
         // the next pass/tick, which only ever delays, never fires early.
-        let wall_now = super::schedule::wall_now_rfc3339()
-            .map_err(|error| ServiceError::from(GatewayError::Rejected(error)))?;
+        let wall_now = Timestamp::now();
         let mono_now = super::schedule::monotonic_now_secs();
         // D173 step 1: held sends' eager ensure-draft runs before the
         // readiness-gated drain (a held row is not flushable, but its draft
         // must reach the provider NOW for cross-device visibility).
-        self.ensure_drafts_for_held_sends(account_id, gateway, &wall_now, mono_now, events)
+        self.ensure_drafts_for_held_sends(account_id, gateway, wall_now, mono_now, events)
             .await?;
         let queued = self
             .outbox
-            .list_flushable_operations(account_id, &wall_now, mono_now)?;
+            .list_flushable_operations(account_id, wall_now, mono_now)?;
         for snapshot in queued {
             // Re-fetch fresh: an earlier op in this pass may have changed this
             // op's state (draft entity ids no longer rotate — M70: draft ops

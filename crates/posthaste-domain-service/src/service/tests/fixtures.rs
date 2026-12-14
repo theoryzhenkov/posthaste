@@ -1,4 +1,5 @@
 use posthaste_domain_model::Keyword;
+use posthaste_domain_model::Timestamp;
 
 use super::*;
 
@@ -22,8 +23,8 @@ pub(super) fn sample_smart_mailbox() -> SmartMailbox {
                 })],
             },
         },
-        created_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
-        updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+        created_at: Timestamp::UNIX_EPOCH,
+        updated_at: Timestamp::UNIX_EPOCH,
     }
 }
 
@@ -38,8 +39,8 @@ pub(super) fn sample_source() -> AccountSettings {
         enabled: true,
         appearance: None,
         transport: Default::default(),
-        created_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
-        updated_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+        created_at: Timestamp::UNIX_EPOCH,
+        updated_at: Timestamp::UNIX_EPOCH,
     }
 }
 
@@ -61,7 +62,7 @@ pub(super) fn sample_message_summary(
         bcc: Vec::new(),
         reply_to: Vec::new(),
         preview: None,
-        received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+        received_at: Timestamp::UNIX_EPOCH,
         has_attachment: false,
         is_read: false,
         is_flagged: false,
@@ -79,7 +80,7 @@ pub(super) fn sample_message_record(id: &str, size: i64, has_attachment: bool) -
         subject: Some("Hello".to_string()),
         from_name: Some("PostHaste Updates".to_string()),
         from_email: Some("hello@example.com".to_string()),
-        received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+        received_at: Timestamp::UNIX_EPOCH,
         has_attachment,
         size,
         mailbox_ids: vec![MailboxId::test("inbox")],
@@ -119,7 +120,7 @@ pub(super) fn sample_cache_rescore_candidate(message_id: &str) -> CacheRescoreCa
         priority: 1.0,
         message_size: 32 * 1024,
         has_attachment: false,
-        received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
+        received_at: Timestamp::UNIX_EPOCH,
         in_inbox: true,
         unread: true,
         flagged: false,

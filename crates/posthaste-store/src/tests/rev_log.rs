@@ -23,7 +23,7 @@ fn append_then_fetch_returns_the_step() -> Result<(), StoreError> {
         "msg-1",
         "source-1",
         &diff_json(),
-        "2026-06-28T00:00:00Z",
+        Timestamp::test("2026-06-28T00:00:00Z"),
     )?;
 
     assert_eq!(seq, 1);
@@ -43,11 +43,23 @@ fn append_is_idempotent_on_step_id() -> Result<(), StoreError> {
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
     let account = AccountId::test("primary");
 
-    let seq_a =
-        store.append_rev_log_step(&account, "step-1", "msg-1", "source-1", &diff_json(), "t1")?;
+    let seq_a = store.append_rev_log_step(
+        &account,
+        "step-1",
+        "msg-1",
+        "source-1",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:01.000Z"),
+    )?;
     // Re-deliver the same step_id (e.g. a retried forward action).
-    let seq_b =
-        store.append_rev_log_step(&account, "step-1", "msg-1", "source-1", &diff_json(), "t1")?;
+    let seq_b = store.append_rev_log_step(
+        &account,
+        "step-1",
+        "msg-1",
+        "source-1",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:01.000Z"),
+    )?;
 
     assert_eq!(seq_a, seq_b, "idempotent append returns the existing seq");
     let log = store.fetch_rev_log(&account, None, 100)?;
@@ -61,14 +73,42 @@ fn seq_is_per_account_monotonic() -> Result<(), StoreError> {
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
     let account = AccountId::test("primary");
 
-    let s1 = store.append_rev_log_step(&account, "a", "m", "s", &diff_json(), "t1")?;
-    let s2 = store.append_rev_log_step(&account, "b", "m", "s", &diff_json(), "t2")?;
-    let s3 = store.append_rev_log_step(&account, "c", "m", "s", &diff_json(), "t3")?;
+    let s1 = store.append_rev_log_step(
+        &account,
+        "a",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:01.000Z"),
+    )?;
+    let s2 = store.append_rev_log_step(
+        &account,
+        "b",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:02.000Z"),
+    )?;
+    let s3 = store.append_rev_log_step(
+        &account,
+        "c",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:03.000Z"),
+    )?;
 
     assert_eq!([s1, s2, s3], [1, 2, 3]);
     // Per-account: a second account starts at seq 1.
     let other = AccountId::test("secondary");
-    let so = store.append_rev_log_step(&other, "x", "m", "s", &diff_json(), "t4")?;
+    let so = store.append_rev_log_step(
+        &other,
+        "x",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:04.000Z"),
+    )?;
     assert_eq!(so, 1);
     Ok(())
 }
@@ -79,7 +119,14 @@ fn fetch_delta_since_seq() -> Result<(), StoreError> {
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
     let account = AccountId::test("primary");
     for id in ["a", "b", "c"] {
-        store.append_rev_log_step(&account, id, "m", "s", &diff_json(), "t")?;
+        store.append_rev_log_step(
+            &account,
+            id,
+            "m",
+            "s",
+            &diff_json(),
+            Timestamp::test("2026-06-28T00:00:00.000Z"),
+        )?;
     }
 
     let delta = store.fetch_rev_log(&account, Some(1), 100)?;
@@ -159,7 +206,14 @@ fn evict_oldest_caps_the_log() -> Result<(), StoreError> {
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
     let account = AccountId::test("primary");
     for id in ["a", "b", "c", "d", "e"] {
-        store.append_rev_log_step(&account, id, "m", "s", &diff_json(), "t")?;
+        store.append_rev_log_step(
+            &account,
+            id,
+            "m",
+            "s",
+            &diff_json(),
+            Timestamp::test("2026-06-28T00:00:00.000Z"),
+        )?;
     }
     assert_eq!(store.fetch_rev_log(&account, None, 100)?.len(), 5);
 
@@ -190,8 +244,22 @@ fn rev_log_snapshot_combines_log_and_cursor() -> Result<(), StoreError> {
     assert_eq!(snapshot.cursor, RevCursor::default());
 
     // Append two steps + set a cursor, then the snapshot mirrors both.
-    store.append_rev_log_step(&account, "a", "m", "s", &diff_json(), "t1")?;
-    store.append_rev_log_step(&account, "b", "m", "s", &diff_json(), "t2")?;
+    store.append_rev_log_step(
+        &account,
+        "a",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:01.000Z"),
+    )?;
+    store.append_rev_log_step(
+        &account,
+        "b",
+        "m",
+        "s",
+        &diff_json(),
+        Timestamp::test("2026-06-28T00:00:02.000Z"),
+    )?;
     store.set_rev_cursor(&account, Some("a"), &["b".to_string()])?;
 
     let snapshot = store.rev_log_snapshot(&account)?;

@@ -206,9 +206,7 @@ async fn create_jmap_account(server: &LiveServer, stalwart: &StalwartFixture) ->
         .save(&secret_ref, &stalwart.password)
         .expect("store the account password");
 
-    let now = time::OffsetDateTime::now_utc()
-        .format(&time::format_description::well_known::Rfc3339)
-        .expect("format timestamp");
+    let now = posthaste_domain_model::Timestamp::now();
     let settings = AccountSettings {
         id: AccountId::test("jmap-live"),
         name: "jmap-live".to_string(),
@@ -219,7 +217,7 @@ async fn create_jmap_account(server: &LiveServer, stalwart: &StalwartFixture) ->
         enabled: true,
         appearance: None,
         transport,
-        created_at: now.clone(),
+        created_at: now,
         updated_at: now,
     };
     server

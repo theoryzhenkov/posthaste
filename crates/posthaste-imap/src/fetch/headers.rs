@@ -38,7 +38,7 @@ pub(crate) async fn fetch_header_chunk(
     chunk: &[NonZeroU32],
     fetch_modseq: bool,
     fetch_gmail_metadata: bool,
-    updated_at: &str,
+    updated_at: Timestamp,
 ) -> Result<Vec<ImapMappedHeader>, ImapAdapterError> {
     let sequence_set = SequenceSet::try_from(chunk)
         .map_err(|error| ImapAdapterError::InvalidUidSequence(error.to_string()))?;
@@ -53,8 +53,7 @@ pub(crate) async fn fetch_header_chunk(
 
     let mut records = Vec::with_capacity(responses.len());
     for items in responses.into_values() {
-        let fetched =
-            fetched_header_from_items_with_metadata(selected, items, updated_at.to_string())?;
+        let fetched = fetched_header_from_items_with_metadata(selected, items, updated_at)?;
         records.push(imap_header_message_record_with_gmail_metadata(
             selected,
             fetched.header,
@@ -74,7 +73,7 @@ pub(crate) async fn fetch_mailbox_header_snapshot_with_client(
     mailbox_name: &str,
     fetch_modseq: bool,
     fetch_gmail_metadata: bool,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapMailboxHeaderSnapshot, ImapAdapterError> {
     let (selected, uids) = search_undeleted_uids(client, mailbox_name, fetch_modseq).await?;
 
@@ -105,7 +104,7 @@ pub(crate) async fn fetch_mailbox_headers_after_uid_with_client(
     after_uid: ImapUid,
     fetch_modseq: bool,
     fetch_gmail_metadata: bool,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<ImapMailboxUidDeltaSnapshot, ImapAdapterError> {
     let (selected, uids) = search_undeleted_uids(client, mailbox_name, fetch_modseq).await?;
     let current_uids = uids
@@ -146,7 +145,7 @@ pub(crate) async fn fetch_selected_mailbox_headers(
     uids: &[NonZeroU32],
     fetch_modseq: bool,
     fetch_gmail_metadata: bool,
-    updated_at: String,
+    updated_at: Timestamp,
 ) -> Result<Vec<ImapMappedHeader>, ImapAdapterError> {
     let mut records = Vec::new();
     let chunk_count = uids.len().div_ceil(UID_FETCH_CHUNK_SIZE);
@@ -157,7 +156,7 @@ pub(crate) async fn fetch_selected_mailbox_headers(
             chunk,
             fetch_modseq,
             fetch_gmail_metadata,
-            &updated_at,
+            updated_at,
         )
         .await?;
         records.extend(chunk_records);

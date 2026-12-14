@@ -23,7 +23,7 @@ fn header_snapshot_state_uses_select_highestmodseq_for_an_empty_mailbox() {
     };
 
     let state =
-        imap_mailbox_state_from_header_snapshot(&snapshot, "2026-06-29T00:00:00Z".to_string());
+        imap_mailbox_state_from_header_snapshot(&snapshot, Timestamp::test("2026-06-29T00:00:00Z"));
 
     assert_eq!(
         state.highest_modseq,
@@ -53,7 +53,7 @@ fn header_snapshot_state_falls_back_to_per_message_modseq() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hi\r\n\r\n".to_vec(),
-            updated_at: "2026-06-29T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-06-29T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -63,7 +63,7 @@ fn header_snapshot_state_falls_back_to_per_message_modseq() {
     };
 
     let state =
-        imap_mailbox_state_from_header_snapshot(&snapshot, "2026-06-29T00:00:00Z".to_string());
+        imap_mailbox_state_from_header_snapshot(&snapshot, Timestamp::test("2026-06-29T00:00:00Z"));
 
     assert_eq!(state.highest_modseq, Some(ImapModSeq(900)));
 }

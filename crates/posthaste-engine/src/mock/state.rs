@@ -2,6 +2,7 @@ use posthaste_domain_model::{
     GatewayError, MailboxRole, MessageId, MessageReadback, MutationOutcome, SyncCursor, SyncObject,
 };
 
+use super::samples::sample_timestamp;
 use super::MockState;
 
 /// Test hook: if `message_id` is marked for rejection, return `MutationRejected`
@@ -32,7 +33,7 @@ pub(super) fn mutation_outcome(state: &MockState, object_type: SyncObject) -> Mu
         cursor: Some(SyncCursor {
             object_type,
             state: format!("{prefix}-{}", state.revision),
-            updated_at: "2026-03-31T10:00:00Z".to_string(),
+            updated_at: sample_timestamp("2026-03-31T10:00:00Z"),
         }),
         message: None,
     }

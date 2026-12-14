@@ -10,8 +10,11 @@ fn stale_rescore_priority_stays_below_local_signal_work() -> Result<(), StoreErr
     store.upsert_cache_candidates(&[candidate("stale-high", 500.0, 4096)])?;
     set_last_scored_at(&store, "stale-high", "2026-04-20T00:00:00Z")?;
 
-    let queued =
-        store.queue_stale_cache_rescore_candidates(&account, "2026-04-22T00:00:00Z", 10)?;
+    let queued = store.queue_stale_cache_rescore_candidates(
+        &account,
+        Timestamp::test("2026-04-22T00:00:00Z"),
+        10,
+    )?;
     assert_eq!(queued, 1);
 
     store.record_cache_signal_updates(&[CacheSignalUpdate {
@@ -96,7 +99,11 @@ fn stale_cache_objects_are_queued_for_rescore_in_bounded_oldest_first_batches(
     set_last_scored_at(&store, "middle", "2026-04-21T00:00:00Z")?;
     set_last_scored_at(&store, "fresh", "2026-04-27T00:00:00Z")?;
 
-    let queued = store.queue_stale_cache_rescore_candidates(&account, "2026-04-22T00:00:00Z", 1)?;
+    let queued = store.queue_stale_cache_rescore_candidates(
+        &account,
+        Timestamp::test("2026-04-22T00:00:00Z"),
+        1,
+    )?;
     let candidates = store.list_cache_rescore_candidates(&account, 10)?;
 
     assert_eq!(queued, 1);
@@ -142,8 +149,11 @@ fn stale_rescore_queue_skips_already_queued_and_fetching_objects() -> Result<(),
         None,
     )?;
 
-    let queued =
-        store.queue_stale_cache_rescore_candidates(&account, "2026-04-22T00:00:00Z", 10)?;
+    let queued = store.queue_stale_cache_rescore_candidates(
+        &account,
+        Timestamp::test("2026-04-22T00:00:00Z"),
+        10,
+    )?;
     let mut candidates = store
         .list_cache_rescore_candidates(&account, 10)?
         .into_iter()

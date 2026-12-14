@@ -12,15 +12,15 @@ use crate::{
     SourceProjectionStore, SyncStateStore, SyncWriteStore, TagReadStore,
 };
 use posthaste_domain_model::{
-    now_iso8601, AccountId, AccountSettings, AppSettings, CommandResult, ConversationCursor,
-    ConversationId, ConversationPage, ConversationSortField, ConversationView, DomainEvent,
-    DraftContent, DraftContentResult, GatewayError, Id, Identity, Keyword, MailQueryRule,
-    MailboxId, MailboxRole, MailboxSummary, MessageCursor, MessageDetail, MessageId, MessagePage,
-    MessageSortField, MessageSummary, Operation, OperationEntity, OperationEntityKind, OperationId,
-    OperationKind, OperationOutcome, OperationSettlement, OperationState, Recipient,
-    SendMessageRequest, ServiceError, SetKeywordsCommand, SmartMailbox, SmartMailboxId,
-    SmartMailboxSummary, SortDirection, StoreError, SyncMode, SyncObject, SyncTrigger, TagSummary,
-    ThreadId, ThreadView, EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_UPDATED,
+    AccountId, AccountSettings, AppSettings, CommandResult, ConversationCursor, ConversationId,
+    ConversationPage, ConversationSortField, ConversationView, DomainEvent, DraftContent,
+    DraftContentResult, GatewayError, Id, Identity, Keyword, MailQueryRule, MailboxId, MailboxRole,
+    MailboxSummary, MessageCursor, MessageDetail, MessageId, MessagePage, MessageSortField,
+    MessageSummary, Operation, OperationEntity, OperationEntityKind, OperationId, OperationKind,
+    OperationOutcome, OperationSettlement, OperationState, Recipient, SendMessageRequest,
+    ServiceError, SetKeywordsCommand, SmartMailbox, SmartMailboxId, SmartMailboxSummary,
+    SortDirection, StoreError, SyncMode, SyncObject, SyncTrigger, TagSummary, ThreadId, ThreadView,
+    Timestamp, EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_UPDATED,
     EVENT_TOPIC_OPERATION_SETTLED, EVENT_TOPIC_SYNC_COMPLETED, EVENT_TOPIC_SYNC_FAILED,
 };
 

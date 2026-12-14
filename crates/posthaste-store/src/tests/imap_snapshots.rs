@@ -35,7 +35,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(90)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let starred_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -43,7 +43,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(91)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let canonical_message = MessageRecord {
         id: message_id.clone(),
@@ -121,7 +121,7 @@ fn partial_imap_location_delete_removes_only_that_mailbox_membership() -> Result
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(90)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -129,7 +129,7 @@ fn partial_imap_location_delete_removes_only_that_mailbox_membership() -> Result
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(91)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let message = MessageRecord {
         id: message_id.clone(),
@@ -246,7 +246,7 @@ fn imap_inbox_location(message_id: &MessageId, uid: u32) -> ImapMessageLocation 
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(uid),
         modseq: Some(ImapModSeq(u64::from(90 + uid))),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     }
 }
 

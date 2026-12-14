@@ -12,7 +12,7 @@ use posthaste_domain_model::{
     Recipient, ReplyContext, RevLogSnapshot, SecretRef, SecretStoreError, SendFiling,
     SendMessageRequest, SetKeywordsCommand, SettledOperation, SortDirection, SyncBatch, SyncCursor,
     SyncObject, SyncOutcome, SyncProgress, SyncReconciliation, SyncTrigger, TagSummary, ThreadId,
-    ThreadView,
+    ThreadView, Timestamp,
 };
 use posthaste_domain_model::{DomainEvent, EventLogBounds, GatewayError, ServiceError, StoreError};
 

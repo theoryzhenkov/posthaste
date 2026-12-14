@@ -38,9 +38,12 @@ pub struct PendingOperationRow {
     /// everything else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub send_at: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
+    #[ts(as = "Option<String>")]
+    pub send_at: Option<domain::Timestamp>,
+    #[ts(as = "String")]
+    pub created_at: domain::Timestamp,
+    #[ts(as = "String")]
+    pub updated_at: domain::Timestamp,
 }
 
 /// The outbox in scope, newest first.

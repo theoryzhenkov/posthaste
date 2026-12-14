@@ -37,7 +37,7 @@ fn smart_mailbox_queries_messages_across_enabled_sources() -> Result<(), StoreEr
                 cursors: vec![SyncCursor {
                     object_type: SyncObject::Message,
                     state: "state".to_string(),
-                    updated_at: "2026-03-31T10:00:00Z".to_string(),
+                    updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
                 }],
             },
         )?;
@@ -98,13 +98,13 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             ],
             messages: vec![
                 MessageRecord {
-                    received_at: "2026-03-31T11:00:00Z".to_string(),
+                    received_at: Timestamp::test("2026-03-31T11:00:00Z"),
                     mailbox_ids: vec![MailboxId::test("inbox")],
                     keywords: Keyword::test_set(["$flagged", "zeta"]),
                     ..sample_message("newer", "inbox", Some("mime-newer"))
                 },
                 MessageRecord {
-                    received_at: "2026-03-31T10:00:00Z".to_string(),
+                    received_at: Timestamp::test("2026-03-31T10:00:00Z"),
                     mailbox_ids: vec![MailboxId::test("archive"), MailboxId::test("inbox")],
                     keywords: Keyword::test_set(["$seen", "alpha"]),
                     ..sample_message("shared-id", "inbox", Some("mime-a"))
@@ -122,7 +122,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "state-a".to_string(),
-                updated_at: "2026-03-31T11:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T11:00:00Z"),
             }],
         },
     )?;
@@ -154,7 +154,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             cursors: vec![SyncCursor {
                 object_type: SyncObject::Message,
                 state: "state-b".to_string(),
-                updated_at: "2026-03-31T10:00:00Z".to_string(),
+                updated_at: Timestamp::test("2026-03-31T10:00:00Z"),
             }],
         },
     )?;
@@ -476,7 +476,7 @@ fn text_match_operators_begins_ends_regex() -> Result<(), StoreError> {
 /// Computes an RFC3339 timestamp offset from the real clock, using SQLite's own
 /// `strftime`/`datetime` so the seeded messages sit at a known distance from
 /// the `now` the compiler's `datetime('now', ...)` bound will use.
-fn now_offset_rfc3339(store: &DatabaseStore, modifier: &str) -> Result<String, StoreError> {
+fn now_offset_rfc3339(store: &DatabaseStore, modifier: &str) -> Result<Timestamp, StoreError> {
     let connection = store.read_connection()?;
     let value: String = connection
         .query_row(
@@ -485,7 +485,7 @@ fn now_offset_rfc3339(store: &DatabaseStore, modifier: &str) -> Result<String, S
             |row| row.get(0),
         )
         .map_err(sql_to_store_error)?;
-    Ok(value)
+    Ok(Timestamp::test(&value))
 }
 
 #[test]
@@ -572,11 +572,11 @@ fn date_field_accepts_legacy_string_and_typed_absolute() -> Result<(), StoreErro
         &account,
         vec![
             MessageRecord {
-                received_at: "2026-01-01T00:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-01-01T00:00:00Z"),
                 ..sample_message("jan", "inbox", Some("mime-jan"))
             },
             MessageRecord {
-                received_at: "2026-06-01T00:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-06-01T00:00:00Z"),
                 ..sample_message("jun", "inbox", Some("mime-jun"))
             },
         ],

@@ -221,7 +221,7 @@ fn subject_hits_rank_above_body_only_hits() -> Result<(), StoreError> {
                 preview: Some("look up".to_string()),
                 body_text: Some("clear skies expected".to_string()),
                 body_html: None,
-                received_at: "2026-03-01T10:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-03-01T10:00:00Z"),
                 ..sample_message("m-subject-hit", "inbox", Some("a"))
             },
             MessageRecord {
@@ -229,7 +229,7 @@ fn subject_hits_rank_above_body_only_hits() -> Result<(), StoreError> {
                 preview: Some("this month in space".to_string()),
                 body_text: Some("a meteor was photographed over the bay".to_string()),
                 body_html: None,
-                received_at: "2026-03-20T10:00:00Z".to_string(),
+                received_at: Timestamp::test("2026-03-20T10:00:00Z"),
                 ..sample_message("m-body-hit", "inbox", Some("b"))
             },
         ],

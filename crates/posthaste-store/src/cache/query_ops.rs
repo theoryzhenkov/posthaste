@@ -126,7 +126,7 @@ pub(super) fn list_cache_rescore_candidates(
                     priority: row.get(8)?,
                     message_size: row.get(9)?,
                     has_attachment: row.get::<_, i64>(10)? != 0,
-                    received_at: row.get(11)?,
+                    received_at: timestamp_column(row, 11)?,
                     in_inbox: row.get::<_, i64>(12)? != 0,
                     unread: row.get::<_, i64>(13)? == 0,
                     flagged: row.get::<_, i64>(14)? != 0,
@@ -148,13 +148,13 @@ pub(super) fn list_cache_rescore_candidates(
 pub(super) fn queue_stale_cache_rescore_candidates(
     store: &DatabaseStore,
     account_id: &AccountId,
-    stale_before: &str,
+    stale_before: Timestamp,
     limit: usize,
 ) -> Result<usize, StoreError> {
     if limit == 0 {
         return Ok(0);
     }
-    let now = now_iso8601()?;
+    let now = Timestamp::now().to_string();
     store.write_transaction(|tx| {
         let queued = tx
             .execute(
@@ -194,7 +194,7 @@ pub(super) fn queue_stale_cache_rescore_candidates(
                  FROM stale",
                 params![
                     account_id.as_str(),
-                    stale_before,
+                    stale_before.to_string(),
                     limit as i64,
                     now.as_str(),
                     BACKGROUND_RESCORE_PRIORITY_CEILING,

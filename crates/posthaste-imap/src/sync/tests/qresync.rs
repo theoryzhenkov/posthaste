@@ -19,7 +19,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("mapped header");
@@ -29,7 +29,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
         uid_validity: selected.uid_validity,
         uid: ImapUid(41),
         modseq: Some(ImapModSeq(700)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let vanished_location = ImapMessageLocation {
         message_id: MessageId::test("imap:9:40:696d61703a6d61696c626f783a34393465343234663538"),
@@ -37,7 +37,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
         uid_validity: selected.uid_validity,
         uid: ImapUid(40),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_condstore_delta_sync_batch(
@@ -54,7 +54,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
             highest_uid: Some(ImapUid(42)),
             highest_modseq: Some(ImapModSeq(900)),
             partial_initial_uid: None,
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         }],
         vec![unchanged_location.clone(), vanished_location.clone()],
         vec![(
@@ -63,7 +63,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
             vanished_location.uid,
         )],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert!(!batch.replace_all_messages);
@@ -91,7 +91,7 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail_location = ImapMessageLocation {
         message_id: message_id.clone(),
@@ -99,7 +99,7 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(601)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_condstore_delta_sync_batch(
@@ -127,7 +127,7 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
             ),
         ],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(
@@ -147,7 +147,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
     let all_mail_location = ImapMessageLocation {
         message_id,
@@ -155,7 +155,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(601)),
-        updated_at: "2026-04-25T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
     };
 
     let batch = imap_condstore_delta_sync_batch(
@@ -176,7 +176,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
             inbox_location.uid,
         )],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(
@@ -202,7 +202,7 @@ fn changed_since_snapshot_state_preserves_stored_uid_and_advances_modseq() {
         highest_uid: Some(ImapUid(100)),
         highest_modseq: Some(ImapModSeq(700)),
         partial_initial_uid: None,
-        updated_at: "2026-04-24T00:00:00Z".to_string(),
+        updated_at: Timestamp::test("2026-04-24T00:00:00Z"),
     };
     let snapshot = ImapChangedSinceSnapshot {
         selected,
@@ -214,7 +214,7 @@ fn changed_since_snapshot_state_preserves_stored_uid_and_advances_modseq() {
     let state = imap_mailbox_state_from_changed_since_snapshot(
         &stored,
         &snapshot,
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(state.highest_uid, Some(ImapUid(100)));

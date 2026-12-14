@@ -247,7 +247,7 @@ impl MailService {
         entity: OperationEntity,
         kind: OperationKind,
         payload: serde_json::Value,
-        send_at: Option<String>,
+        send_at: Option<Timestamp>,
         hold_until_mono: Option<i64>,
     ) -> Result<Operation, ServiceError> {
         self.queue_operation_with_id(
@@ -273,7 +273,7 @@ impl MailService {
         entity: OperationEntity,
         kind: OperationKind,
         mut payload: serde_json::Value,
-        send_at: Option<String>,
+        send_at: Option<Timestamp>,
         hold_until_mono: Option<i64>,
     ) -> Result<Operation, ServiceError> {
         if kind.is_state_assertion() {
@@ -282,8 +282,7 @@ impl MailService {
             // the outbox holds the latest desired state per (entity, kind).
             self.coalesce_pending_assertions(account_id, &entity, kind, &mut payload)?;
         }
-        let now =
-            now_iso8601().map_err(|error| ServiceError::from(GatewayError::Rejected(error)))?;
+        let now = Timestamp::now();
         let operation = Operation {
             id: operation_id.unwrap_or_else(|| {
                 OperationId::new(Id::generate()).expect("a generated id is never empty")
@@ -298,7 +297,7 @@ impl MailService {
             last_error: None,
             send_at,
             hold_until_mono,
-            created_at: now.clone(),
+            created_at: now,
             updated_at: now,
         };
         self.enqueue_operation(operation)
@@ -408,8 +407,8 @@ impl MailService {
             ),
             None => (
                 raw_send_at
-                    .map(|raw| {
-                        super::schedule::normalize_send_at(&raw)
+                    .map(|requested| {
+                        super::schedule::normalize_send_at(requested)
                             .map_err(|error| ServiceError::from(GatewayError::Rejected(error)))
                     })
                     .transpose()?,
@@ -564,12 +563,11 @@ impl MailService {
     /// poll window. Uses the same monotonic-anchored clock the flush gate
     /// compares against, so probe and gate can never disagree on due-ness.
     pub fn has_due_scheduled_sends(&self, account_id: &AccountId) -> Result<bool, ServiceError> {
-        let wall_now = super::schedule::wall_now_rfc3339()
-            .map_err(|error| ServiceError::from(GatewayError::Rejected(error)))?;
+        let wall_now = Timestamp::now();
         let mono_now = super::schedule::monotonic_now_secs();
         Ok(self
             .outbox
-            .count_due_scheduled_sends(account_id, &wall_now, mono_now)?
+            .count_due_scheduled_sends(account_id, wall_now, mono_now)?
             > 0)
     }
 }

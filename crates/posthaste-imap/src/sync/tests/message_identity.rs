@@ -26,7 +26,7 @@ fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <bad-duplicate@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(111)),
@@ -46,7 +46,7 @@ fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <bad-duplicate@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
         ImapGmailMetadata {
             message_id: Some(GmailMessageId(222)),
@@ -68,7 +68,7 @@ fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
         },
         vec![first, second],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 2);
@@ -103,7 +103,7 @@ fn generic_imap_keeps_mailbox_uid_identity_even_with_shared_rfc_message_id() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <copied@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("inbox header");
@@ -117,7 +117,7 @@ fn generic_imap_keeps_mailbox_uid_identity_even_with_shared_rfc_message_id() {
             rfc822_size: 512,
             has_attachment: false,
             headers: b"From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <copied@example.test>\r\n\r\n".to_vec(),
-            updated_at: "2026-04-25T00:00:00Z".to_string(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
         },
     )
     .expect("archive header");
@@ -133,7 +133,7 @@ fn generic_imap_keeps_mailbox_uid_identity_even_with_shared_rfc_message_id() {
         },
         vec![inbox_header, archive_header],
         Vec::new(),
-        "2026-04-25T00:00:00Z".to_string(),
+        Timestamp::test("2026-04-25T00:00:00Z"),
     );
 
     assert_eq!(batch.messages.len(), 2);

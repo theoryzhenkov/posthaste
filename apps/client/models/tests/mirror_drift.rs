@@ -8,6 +8,7 @@
 
 use posthaste_client_models::mirror;
 use posthaste_domain_model as domain;
+use posthaste_domain_model::Timestamp;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
@@ -43,7 +44,7 @@ fn message_summary() -> domain::MessageSummary {
         bcc: vec![recipient()],
         reply_to: vec![recipient()],
         preview: Some("preview".into()),
-        received_at: "2026-01-01T00:00:00Z".into(),
+        received_at: Timestamp::test("2026-01-01T00:00:00Z"),
         has_attachment: true,
         is_read: false,
         is_flagged: true,
@@ -66,7 +67,7 @@ fn structs_decode_strictly_from_domain_serialization() {
         &domain::SyncProgress {
             sync_id: "sync-1".into(),
             trigger: domain::SyncTrigger::Poll,
-            started_at: "2026-07-30T08:00:00Z".into(),
+            started_at: Timestamp::test("2026-07-30T08:00:00Z"),
             stage: domain::SyncProgressStage::Fetching,
             detail: "Fetching mailbox".into(),
             mailbox_name: Some("Inbox".into()),
@@ -81,7 +82,7 @@ fn structs_decode_strictly_from_domain_serialization() {
         &domain::SyncProgress {
             sync_id: "sync-2".into(),
             trigger: domain::SyncTrigger::Push,
-            started_at: "2026-07-30T08:00:00Z".into(),
+            started_at: Timestamp::test("2026-07-30T08:00:00Z"),
             stage: domain::SyncProgressStage::Discovering,
             detail: "Checking for changes".into(),
             mailbox_name: None,
@@ -174,7 +175,7 @@ fn structs_decode_strictly_from_domain_serialization() {
                 content_base64: "aGk=".into(),
             }],
             draft_id: Some("d1".into()),
-            send_at: Some("2026-01-01T00:00:00Z".into()),
+            send_at: Some(Timestamp::test("2026-01-01T00:00:00Z")),
             undo_window_seconds: Some(30),
         },
     );
@@ -446,7 +447,7 @@ fn rev_log_mirrors_decode_domain_values() {
             message_id: "m1".into(),
             source_id: "a1".into(),
             diff: json!({ "keywords": { "added": ["$seen"], "removed": [] } }),
-            created_at: "2026-01-01T00:00:00Z".into(),
+            created_at: Timestamp::test("2026-01-01T00:00:00Z"),
         },
     );
     assert_mirrors::<mirror::RevCursor>(

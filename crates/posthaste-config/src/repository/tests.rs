@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Timestamp;
 use std::fs;
 
 use posthaste_domain_model::{AccountId, AccountSettings, AppSettings};
@@ -17,8 +18,8 @@ fn mock_source(id: &str, name: &str) -> AccountSettings {
         enabled: true,
         appearance: None,
         transport: Default::default(),
-        created_at: "2026-03-31T00:00:00Z".to_string(),
-        updated_at: "2026-03-31T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-03-31T00:00:00Z"),
+        updated_at: Timestamp::test("2026-03-31T00:00:00Z"),
     }
 }
 
@@ -62,8 +63,8 @@ fn source_crud_round_trips() {
         enabled: true,
         appearance: None,
         transport: Default::default(),
-        created_at: "2026-03-31T00:00:00Z".to_string(),
-        updated_at: "2026-03-31T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-03-31T00:00:00Z"),
+        updated_at: Timestamp::test("2026-03-31T00:00:00Z"),
     };
 
     repo.save_source(&source).unwrap();
@@ -92,8 +93,8 @@ fn insert_source_rejects_duplicate_without_overwriting() {
         enabled: true,
         appearance: None,
         transport: Default::default(),
-        created_at: "2026-03-31T00:00:00Z".to_string(),
-        updated_at: "2026-03-31T00:00:00Z".to_string(),
+        created_at: Timestamp::test("2026-03-31T00:00:00Z"),
+        updated_at: Timestamp::test("2026-03-31T00:00:00Z"),
     };
     repo.insert_source(&source).unwrap();
 
@@ -407,5 +408,45 @@ fn unknown_mailbox_role_rule_value_loads_with_a_warning() {
     assert!(
         output.contains("config.smart_mailbox.role_unknown") && output.contains("important"),
         "expected a role warning, got: {output}"
+    );
+}
+
+#[test]
+fn invalid_smart_mailbox_timestamp_loads_as_epoch_with_a_warning() {
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let root = temp_root();
+    let repo = TomlConfigRepository::open(&*root).unwrap();
+    repo.initialize_defaults().unwrap();
+    fs::write(
+        root.join("smart-mailboxes/bad-stamp.toml"),
+        "id = \"bad-stamp\"\nname = \"Stamp\"\ncreated_at = \"yesterday\"\n\
+         updated_at = \"2026-03-31T02:00:00+02:00\"\n\n[rule]\n",
+    )
+    .unwrap();
+
+    let logs = LogBuffer::default();
+    let guard = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .finish()
+        .set_default();
+    let snapshot = TomlConfigRepository::open(&*root)
+        .expect("an invalid timestamp must not fail config load")
+        .load_snapshot()
+        .unwrap();
+    drop(guard);
+
+    let stamped = snapshot
+        .smart_mailboxes
+        .iter()
+        .find(|mailbox| mailbox.id.as_str() == "bad-stamp")
+        .expect("the file still loads");
+    assert_eq!(stamped.created_at, Timestamp::UNIX_EPOCH);
+    assert_eq!(stamped.updated_at.to_string(), "2026-03-31T00:00:00.000Z");
+    let output = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains("config.timestamp.invalid") && output.contains("yesterday"),
+        "expected a timestamp warning, got: {output}"
     );
 }
