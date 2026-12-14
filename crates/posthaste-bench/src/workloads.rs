@@ -62,6 +62,9 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
                     name: Some("Inbox Owner".to_string()),
                     email: "owner@example.test".to_string(),
                 }],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                reply_to: Vec::new(),
                 preview: Some(format!("Preview for {word} message {i}.")),
                 received_at: format!(
                     "2026-{:02}-{:02}T{:02}:00:00Z",
