@@ -1,6 +1,7 @@
 mod outcome;
 mod requests;
 
+use jmap_client::mailbox;
 use posthaste_domain_model::{
     GatewayError, MailboxId, MailboxRole, MessageId, MessageReadback, MutationOutcome,
     SetKeywordsCommand,
@@ -82,6 +83,11 @@ async fn message_rejected(
 /// first and then assigns the role using the returned mailbox state. This
 /// ordering matches servers that validate role uniqueness during each update.
 ///
+/// Refuses (before any write) when a mailbox it would touch carries a server
+/// role outside [`MailboxRole`] (`important`, `all`, ...): the user cannot see
+/// that role, so assigning or clearing here would silently destroy it. Also
+/// refuses the Posthaste-local `snooze` role, which no server accepts.
+///
 /// @spec docs/L1-jmap#methods-used
 /// @spec docs/L1-sync#conflict-model
 pub(crate) async fn set_mailbox_role(
@@ -91,8 +97,19 @@ pub(crate) async fn set_mailbox_role(
     role: Option<MailboxRole>,
     clear_role_from: Option<&MailboxId>,
 ) -> Result<MutationOutcome, GatewayError> {
+    if let Some(role) = role.filter(|role| !role.is_provider_role()) {
+        return Err(GatewayError::Rejected(format!(
+            "the '{}' role is local to Posthaste and cannot be set on a JMAP server",
+            role.as_str()
+        )));
+    }
+    let clear_role_from = clear_role_from.filter(|id| *id != mailbox_id);
+    ensure_server_role_is_writable(gateway, mailbox_id).await?;
+    if let Some(clear_role_from) = clear_role_from {
+        ensure_server_role_is_writable(gateway, clear_role_from).await?;
+    }
     let mut assignment_expected_state = expected_state.map(str::to_string);
-    if let Some(clear_role_from) = clear_role_from.filter(|id| *id != mailbox_id) {
+    if let Some(clear_role_from) = clear_role_from {
         let request = set_mailbox_role_request_body(
             gateway.server_account_id(),
             assignment_expected_state.as_deref(),
@@ -118,6 +135,51 @@ pub(crate) async fn set_mailbox_role(
         .unwrap_set_mailbox()
         .map_err(map_gateway_error)?;
     mailbox_mutation_outcome(response, mailbox_id)
+}
+
+/// Reads the mailbox's current server role and refuses when it is one Posthaste
+/// cannot represent. Posthaste reads such roles as "no role", so a write here
+/// would overwrite or null a role the user never saw.
+async fn ensure_server_role_is_writable(
+    gateway: &LiveJmapGateway,
+    mailbox_id: &MailboxId,
+) -> Result<(), GatewayError> {
+    let mut request = gateway.client().build();
+    request
+        .get_mailbox()
+        .ids([mailbox_id.as_str()])
+        .properties([mailbox::Property::Id, mailbox::Property::Role]);
+    let mut response = gateway.send_request(request).await?;
+    let mut mailboxes = required_method_response(response.pop_method_response(), "Mailbox/get")?
+        .unwrap_get_mailbox()
+        .map_err(map_gateway_error)?
+        .take_list();
+    let mailbox = mailboxes.pop().ok_or_else(|| {
+        GatewayError::Rejected(format!("mailbox {mailbox_id} was not found on the server"))
+    })?;
+    match unrepresentable_server_role(&mailbox.role()) {
+        Some(role) => Err(GatewayError::Rejected(format!(
+            "mailbox {mailbox_id} has the server role '{role}', which Posthaste does not manage; \
+             changing its role here would overwrite it"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The server role's name when it lies outside [`MailboxRole`]'s provider
+/// vocabulary; `None` for no role or one Posthaste models.
+fn unrepresentable_server_role(role: &mailbox::Role) -> Option<String> {
+    match role {
+        mailbox::Role::None
+        | mailbox::Role::Inbox
+        | mailbox::Role::Drafts
+        | mailbox::Role::Sent
+        | mailbox::Role::Trash
+        | mailbox::Role::Junk
+        | mailbox::Role::Archive => None,
+        mailbox::Role::Important => Some("important".to_string()),
+        mailbox::Role::Other(name) => Some(name.clone()),
+    }
 }
 
 /// Create a new top-level mailbox via a hand-rolled `Mailbox/set` create.

@@ -194,7 +194,7 @@ fn migrate_legacy_message_fts(connection: &Connection) -> Result<(), StoreError>
 /// or TRANSFORMATIVE changes (drops, renames, data rewrites, trigger
 /// replacements) are numbered migrations below — run exactly once per
 /// database, each in its own transaction, in order.
-pub(crate) const SCHEMA_VERSION: i64 = 7;
+pub(crate) const SCHEMA_VERSION: i64 = 8;
 
 /// The full open-time schema flow (replaces bare `init_schema` at the open
 /// call site):
@@ -253,10 +253,31 @@ fn apply_migration(tx: &Connection, version: i64) -> Result<(), StoreError> {
         5 => v5_reconcile_pre_slice3_debris(tx),
         6 => v6_refresh_message_effective_view(tx),
         7 => v7_canonicalize_keywords(tx),
+        8 => v8_null_unknown_mailbox_roles(tx),
         other => Err(StoreError::Failure(format!(
             "unknown schema migration {other}"
         ))),
     }
+}
+
+/// v8: mailbox roles outside the [`MailboxRole`] vocabulary become NULL. Older
+/// builds stored whatever role the provider sent (`important`, `all`,
+/// `other("all")`, ...); typed reads already see those as "no role", but JMAP
+/// mailbox sync is delta-only, so such rows would otherwise linger and keep
+/// matching `in:<role>` queries until the mailbox next changes. The accepted
+/// list is generated from [`MailboxRole::ALL`] so it cannot drift from the enum.
+fn v8_null_unknown_mailbox_roles(tx: &Connection) -> Result<(), StoreError> {
+    let known = MailboxRole::ALL
+        .iter()
+        .map(|role| format!("'{}'", role.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    tx.execute_batch(&format!(
+        "UPDATE mailbox SET role = NULL
+         WHERE role IS NOT NULL AND role NOT IN ({known})"
+    ))
+    .map_err(sql_to_store_error)?;
+    Ok(())
 }
 
 /// v1 (NS1 wave 3 → M84): the incremental mailbox-counter machinery is

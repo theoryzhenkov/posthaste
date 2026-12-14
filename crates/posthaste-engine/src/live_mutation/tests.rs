@@ -277,3 +277,224 @@ fn message_mutation_outcome_wraps_message_cursor() {
     );
     assert!(!cursor.updated_at.is_empty());
 }
+
+mod live_role_writes {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    use axum::extract::State;
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+    use posthaste_domain_model::{GatewayError, MailboxId, MailboxRole};
+    use serde_json::{json, Value};
+    use tokio::net::TcpListener;
+
+    use crate::live::{connect_jmap_client, LiveJmapGateway};
+    use crate::live_mutation::set_mailbox_role;
+
+    /// A JMAP server double: `roles` are the roles `Mailbox/get` reports, and
+    /// `calls` records every method invoked, in order.
+    struct Server {
+        base_url: String,
+        roles: HashMap<String, Option<&'static str>>,
+        calls: Mutex<Vec<(String, Value)>>,
+    }
+
+    async fn session(State(state): State<Arc<Server>>) -> Json<Value> {
+        Json(json!({
+            "capabilities": {
+                "urn:ietf:params:jmap:core": {
+                    "maxSizeUpload": 50000000, "maxConcurrentUpload": 4,
+                    "maxSizeRequest": 5000000, "maxConcurrentRequests": 4,
+                    "maxCallsInRequest": 16, "maxObjectsInGet": 500,
+                    "maxObjectsInSet": 500, "collationAlgorithms": ["i;ascii-casemap"]
+                },
+                "urn:ietf:params:jmap:mail": {}
+            },
+            "accounts": { "acc1": { "name": "Dev", "isPersonal": true, "isReadOnly": false,
+                "accountCapabilities": { "urn:ietf:params:jmap:mail": {} } } },
+            "primaryAccounts": { "urn:ietf:params:jmap:mail": "acc1" },
+            "username": "dev",
+            "apiUrl": format!("{}/api", state.base_url),
+            "downloadUrl": format!("{}/download/{{accountId}}/{{blobId}}/{{name}}", state.base_url),
+            "uploadUrl": format!("{}/upload/{{accountId}}", state.base_url),
+            "eventSourceUrl": format!("{}/event", state.base_url),
+            "state": "session-1"
+        }))
+    }
+
+    async fn api(State(state): State<Arc<Server>>, Json(body): Json<Value>) -> Json<Value> {
+        let call = &body["methodCalls"][0];
+        let method = call[0].as_str().expect("method name").to_string();
+        state
+            .calls
+            .lock()
+            .unwrap()
+            .push((method.clone(), call[1].clone()));
+        let response = match method.as_str() {
+            "Mailbox/get" => {
+                let list: Vec<Value> = call[1]["ids"]
+                    .as_array()
+                    .expect("ids")
+                    .iter()
+                    .filter_map(|id| {
+                        let id = id.as_str()?;
+                        let role = state.roles.get(id)?;
+                        Some(json!({ "id": id, "role": role }))
+                    })
+                    .collect();
+                json!({ "accountId": "acc1", "state": "s1", "list": list, "notFound": [] })
+            }
+            "Mailbox/set" => {
+                let updated: serde_json::Map<String, Value> = call[1]["update"]
+                    .as_object()
+                    .expect("update")
+                    .keys()
+                    .map(|id| (id.clone(), Value::Null))
+                    .collect();
+                json!({ "accountId": "acc1", "oldState": "s1", "newState": "s2",
+                        "updated": updated })
+            }
+            other => panic!("unexpected method {other}"),
+        };
+        Json(json!({
+            "methodResponses": [[method, response, "s0"]],
+            "sessionState": "session-1"
+        }))
+    }
+
+    async fn start(roles: &[(&str, Option<&'static str>)]) -> (LiveJmapGateway, Arc<Server>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let state = Arc::new(Server {
+            base_url: format!("http://{addr}"),
+            roles: roles
+                .iter()
+                .map(|(id, role)| (id.to_string(), *role))
+                .collect(),
+            calls: Mutex::new(Vec::new()),
+        });
+        let app = Router::new()
+            .route("/.well-known/jmap", get(session))
+            .route("/api", post(api))
+            .with_state(state.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+        let client = connect_jmap_client(&format!("http://{addr}"), Some("dev"), "devpass")
+            .await
+            .expect("connect");
+        (LiveJmapGateway::from_client(client), state)
+    }
+
+    fn methods(state: &Server) -> Vec<String> {
+        state
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(method, _)| method.clone())
+            .collect()
+    }
+
+    fn rejected(result: Result<posthaste_domain_model::MutationOutcome, GatewayError>) -> String {
+        match result {
+            Err(GatewayError::Rejected(message)) => message,
+            other => panic!("expected Rejected, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn assigning_over_an_unmanaged_server_role_is_rejected_before_any_write() {
+        let (gateway, server) = start(&[("mb-1", Some("important"))]).await;
+
+        let message = rejected(
+            set_mailbox_role(
+                &gateway,
+                &MailboxId::test("mb-1"),
+                None,
+                Some(MailboxRole::Archive),
+                None,
+            )
+            .await,
+        );
+
+        assert!(message.contains("important"), "{message}");
+        assert_eq!(methods(&server), ["Mailbox/get"]);
+    }
+
+    #[tokio::test]
+    async fn clearing_an_unmanaged_server_role_is_rejected_before_any_write() {
+        let (gateway, server) = start(&[("mb-1", Some("all"))]).await;
+
+        let message =
+            rejected(set_mailbox_role(&gateway, &MailboxId::test("mb-1"), None, None, None).await);
+
+        assert!(message.contains("all"), "{message}");
+        assert_eq!(methods(&server), ["Mailbox/get"]);
+    }
+
+    #[tokio::test]
+    async fn an_unmanaged_role_on_the_previous_owner_is_rejected_before_any_write() {
+        let (gateway, server) = start(&[("mb-1", None), ("mb-2", Some("flagged"))]).await;
+
+        let message = rejected(
+            set_mailbox_role(
+                &gateway,
+                &MailboxId::test("mb-1"),
+                None,
+                Some(MailboxRole::Archive),
+                Some(&MailboxId::test("mb-2")),
+            )
+            .await,
+        );
+
+        assert!(message.contains("flagged"), "{message}");
+        assert!(!methods(&server).contains(&"Mailbox/set".to_string()));
+    }
+
+    #[tokio::test]
+    async fn a_role_less_or_managed_mailbox_is_written() {
+        let (gateway, server) = start(&[("mb-1", None), ("mb-2", Some("trash"))]).await;
+
+        set_mailbox_role(
+            &gateway,
+            &MailboxId::test("mb-1"),
+            None,
+            Some(MailboxRole::Trash),
+            Some(&MailboxId::test("mb-2")),
+        )
+        .await
+        .expect("a managed role may be moved");
+        set_mailbox_role(&gateway, &MailboxId::test("mb-2"), None, None, None)
+            .await
+            .expect("a managed role may be cleared");
+
+        assert_eq!(
+            methods(&server)
+                .iter()
+                .filter(|method| *method == "Mailbox/set")
+                .count(),
+            3
+        );
+    }
+
+    #[tokio::test]
+    async fn snooze_is_rejected_and_never_serialised() {
+        let (gateway, server) = start(&[("mb-1", None)]).await;
+
+        let message = rejected(
+            set_mailbox_role(
+                &gateway,
+                &MailboxId::test("mb-1"),
+                None,
+                Some(MailboxRole::Snooze),
+                None,
+            )
+            .await,
+        );
+
+        assert!(message.contains("snooze"), "{message}");
+        assert!(methods(&server).is_empty(), "nothing may reach the server");
+    }
+}

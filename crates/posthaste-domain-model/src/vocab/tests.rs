@@ -210,3 +210,14 @@ fn a_keyword_set_serializes_as_a_sorted_json_array() {
         "[\"$answered\",\"$junk\",\"$seen\"]"
     );
 }
+
+#[test]
+fn only_snooze_is_not_a_provider_role() {
+    for role in MailboxRole::ALL {
+        assert_eq!(
+            role.is_provider_role(),
+            role != MailboxRole::Snooze,
+            "{role:?}"
+        );
+    }
+}

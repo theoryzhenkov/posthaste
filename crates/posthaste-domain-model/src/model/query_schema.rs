@@ -26,7 +26,7 @@ use super::mail_query::{
     DateValue, MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryOperator,
     MailQueryRule, MailQueryRuleNode, MailQueryValue,
 };
-use super::Keyword;
+use super::{Keyword, MailboxRole};
 
 use MailQueryOperator::{BeginsWith, Contains, EndsWith, Equals, Ge, Gt, In, Le, Lt, Regex};
 
@@ -221,6 +221,11 @@ pub enum QueryValidationReason {
     /// (RFC 8621 §4.1.1). Stored keywords are canonical, so such a value could
     /// never match; it is rejected on submit instead of silently matching nothing.
     InvalidKeyword,
+    /// A `mailboxRole` condition carried a value outside the
+    /// [`MailboxRole`] vocabulary. Stored roles are canonical, so such a value
+    /// could never match; it is rejected on submit instead of silently matching
+    /// nothing.
+    InvalidMailboxRole,
 }
 
 impl QueryValidationReason {
@@ -231,6 +236,7 @@ impl QueryValidationReason {
             Self::ValueTypeMismatch => "value_type_mismatch",
             Self::InvalidRegex => "invalid_regex",
             Self::InvalidKeyword => "invalid_keyword",
+            Self::InvalidMailboxRole => "invalid_mailbox_role",
         }
     }
 }
@@ -270,6 +276,11 @@ impl std::fmt::Display for QueryValidationError {
             QueryValidationReason::InvalidKeyword => {
                 write!(f, "value is not a valid keyword for field {:?}", self.field)
             }
+            QueryValidationReason::InvalidMailboxRole => write!(
+                f,
+                "value is not a known mailbox role for field {:?}",
+                self.field
+            ),
         }
     }
 }
@@ -331,6 +342,22 @@ pub fn validate_condition(condition: &MailQueryCondition) -> Result<(), QueryVal
                 field: condition.field,
                 operator: condition.operator,
                 reason: QueryValidationReason::InvalidKeyword,
+            });
+        }
+    }
+    if condition.field == MailQueryField::MailboxRole {
+        let valid = match &condition.value {
+            MailQueryValue::String(value) => MailboxRole::parse(value).is_some(),
+            MailQueryValue::Strings(values) => {
+                values.iter().all(|v| MailboxRole::parse(v).is_some())
+            }
+            _ => true,
+        };
+        if !valid {
+            return Err(QueryValidationError {
+                field: condition.field,
+                operator: condition.operator,
+                reason: QueryValidationReason::InvalidMailboxRole,
             });
         }
     }
@@ -548,6 +575,29 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.reason, QueryValidationReason::InvalidKeyword);
+    }
+
+    #[test]
+    fn a_mailbox_role_value_must_be_a_known_role() {
+        let role = |value: MailQueryValue, operator| {
+            validate_condition(&condition(MailQueryField::MailboxRole, operator, value))
+        };
+        for known in MailboxRole::ALL {
+            assert_eq!(
+                role(MailQueryValue::String(known.as_str().to_string()), Equals),
+                Ok(())
+            );
+        }
+        for unknown in ["important", "Inbox", ""] {
+            let err = role(MailQueryValue::String(unknown.to_string()), Equals).unwrap_err();
+            assert_eq!(err.reason, QueryValidationReason::InvalidMailboxRole);
+        }
+        let err = role(
+            MailQueryValue::Strings(vec!["inbox".to_string(), "all".to_string()]),
+            In,
+        )
+        .unwrap_err();
+        assert_eq!(err.reason, QueryValidationReason::InvalidMailboxRole);
     }
 
     #[test]

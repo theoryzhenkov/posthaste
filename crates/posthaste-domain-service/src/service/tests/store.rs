@@ -8,6 +8,10 @@ pub(super) type SettledMarkers = std::collections::HashMap<String, (Option<i64>,
 pub(super) struct TestStore {
     pub(super) smart_mailbox_counts_error: Option<String>,
     pub(super) list_mailboxes_error: Option<String>,
+    /// Adds a `later` mailbox holding the local `snooze` role to `list_mailboxes`.
+    pub(super) snooze_mailbox: bool,
+    /// Every `set_mailbox_role_override` call: (mailbox, role).
+    pub(super) role_overrides: Mutex<Vec<(MailboxId, Option<posthaste_domain_model::MailboxRole>)>>,
     pub(super) messages_error: Option<String>,
     pub(super) projection_calls: Mutex<Vec<String>>,
     pub(super) projection_deletes: Mutex<Vec<String>>,
@@ -62,6 +66,8 @@ impl Default for TestStore {
         Self {
             smart_mailbox_counts_error: None,
             list_mailboxes_error: None,
+            snooze_mailbox: false,
+            role_overrides: Mutex::new(Vec::new()),
             messages_error: None,
             projection_calls: Mutex::new(Vec::new()),
             projection_deletes: Mutex::new(Vec::new()),

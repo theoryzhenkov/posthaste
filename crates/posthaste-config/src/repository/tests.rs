@@ -369,3 +369,43 @@ fn unknown_smart_mailbox_role_loads_as_none_with_a_warning() {
         "expected a role warning, got: {output}"
     );
 }
+
+#[test]
+fn unknown_mailbox_role_rule_value_loads_with_a_warning() {
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let root = temp_root();
+    let repo = TomlConfigRepository::open(&*root).unwrap();
+    repo.initialize_defaults().unwrap();
+    fs::write(
+        root.join("smart-mailboxes/legacy-rule.toml"),
+        "id = \"legacy-rule\"\nname = \"Legacy\"\n\n[rule]\n\n[[rule.nodes]]\n\
+         type = \"condition\"\nfield = \"mailbox_role\"\noperator = \"equals\"\n\
+         value = \"important\"\n",
+    )
+    .unwrap();
+
+    let logs = LogBuffer::default();
+    let guard = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .finish()
+        .set_default();
+    let snapshot = TomlConfigRepository::open(&*root)
+        .expect("an unknown role value must not fail config load")
+        .load_snapshot()
+        .unwrap();
+    drop(guard);
+
+    let legacy = snapshot
+        .smart_mailboxes
+        .iter()
+        .find(|mailbox| mailbox.id.as_str() == "legacy-rule")
+        .expect("the file still loads");
+    assert_eq!(legacy.rule.root.nodes.len(), 1, "the condition is kept");
+    let output = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains("config.smart_mailbox.role_unknown") && output.contains("important"),
+        "expected a role warning, got: {output}"
+    );
+}

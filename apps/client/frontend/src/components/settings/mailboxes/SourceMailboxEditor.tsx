@@ -8,7 +8,7 @@ import type {
   KnownMailboxRole,
   Mailbox,
 } from '../../../data/transport/api/index'
-import { parseMailboxRole, renderMailboxRoleIcon } from '../../../domain/role'
+import { renderMailboxRoleIcon } from '../../../domain/role'
 import { MAILBOX_ROLES } from '../../../domain/vocabulary'
 import { accentColor } from '@/lib/design'
 import { hueGradient } from '../appearance/constants'
@@ -68,9 +68,6 @@ export function SourceMailboxEditor({
         : [...without, { sourceId: account.id, mailboxId: mailbox.id, hue }],
     )
   }
-  const hasUnknownRole = Boolean(
-    mailbox.role && !parseMailboxRole(mailbox.role),
-  )
   const selectValue = mailbox.role || '__none__'
 
   return (
@@ -99,7 +96,12 @@ export function SourceMailboxEditor({
             value={selectValue}
             onValueChange={(value) =>
               roleMutation.mutate(
-                value === '__none__' ? null : (value as KnownMailboxRole),
+                mailboxRoleOptions
+                  .map((option) => option.value)
+                  .find(
+                    (role): role is KnownMailboxRole =>
+                      role !== '__none__' && role === value,
+                  ) ?? null,
               )
             }
           >
@@ -107,11 +109,6 @@ export function SourceMailboxEditor({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {hasUnknownRole && mailbox.role && (
-                <SelectItem value={mailbox.role}>
-                  Unknown: {mailbox.role}
-                </SelectItem>
-              )}
               {mailboxRoleOptions.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}

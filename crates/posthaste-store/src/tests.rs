@@ -186,6 +186,7 @@ mod recipient_columns;
 mod reconcile;
 mod repair;
 mod rev_log;
+mod role_migration;
 mod schema_migrations;
 mod smart_mailboxes;
 mod snooze;

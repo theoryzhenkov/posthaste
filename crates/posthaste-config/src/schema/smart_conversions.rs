@@ -6,6 +6,9 @@ impl SmartMailboxToml {
     /// Converts this TOML struct to the domain `SmartMailbox`, recursively
     /// converting the rule tree.
     ///
+    /// An unknown TOML `role` is read as `None` here and so dropped on the next
+    /// save — deliberately: load is lenient, save is strict.
+    ///
     /// @spec docs/L1-accounts#toml-schema
     pub fn to_smart_mailbox(&self) -> Result<SmartMailbox, String> {
         Ok(SmartMailbox {
@@ -71,6 +74,30 @@ fn lenient_view_role(smart_mailbox_id: &str, raw: Option<&str>) -> Option<Mailbo
     role
 }
 
+/// Config load keeps a `mailbox_role` condition whose value is outside the
+/// vocabulary (it simply matches nothing) and warns; the API save path rejects
+/// the same value with a 400, so only a hand edit or an older file reaches here.
+fn warn_on_unknown_role_values(field: MailQueryField, value: &MailQueryValue) {
+    if field != MailQueryField::MailboxRole {
+        return;
+    }
+    let values: &[String] = match value {
+        MailQueryValue::String(value) => std::slice::from_ref(value),
+        MailQueryValue::Strings(values) => values,
+        _ => return,
+    };
+    for raw in values
+        .iter()
+        .filter(|raw| MailboxRole::parse(raw).is_none())
+    {
+        ph_warn!(
+            events::CONFIG_SMART_MAILBOX_ROLE_UNKNOWN,
+            role = %raw,
+            "keeping smart mailbox rule with an unknown mailbox_role value"
+        );
+    }
+}
+
 /// Recursively converts a TOML rule group to the domain representation.
 pub(crate) fn convert_rule_group(group: &RuleGroupToml) -> Result<MailQueryGroup, String> {
     let operator = group.operator.to_domain();
@@ -102,6 +129,7 @@ pub(crate) fn convert_condition(condition: &ConditionToml) -> Result<MailQueryCo
     let field = condition.field.to_domain();
     let operator = condition.operator.to_domain();
     let value = convert_toml_value(&condition.value)?;
+    warn_on_unknown_role_values(field, &value);
     Ok(MailQueryCondition {
         field,
         operator,

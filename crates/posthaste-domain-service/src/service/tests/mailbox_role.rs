@@ -30,6 +30,50 @@ async fn local_only_role_skips_the_gateway() {
 }
 
 #[tokio::test]
+async fn clearing_a_local_snooze_role_stays_local() {
+    let store = Arc::new(TestStore {
+        snooze_mailbox: true,
+        ..TestStore::default()
+    });
+    let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
+    // The gateway rejects `set_mailbox_role`, so Ok proves no `role: null` was
+    // sent to the server for a role the server never had.
+    let gateway = MutationGateway::with_revision(1);
+    let account = AccountId::test("primary");
+    let later = MailboxId::test("later");
+
+    service
+        .set_mailbox_role(&account, &later, None, &gateway)
+        .await
+        .expect("clearing the snooze override is local-only");
+
+    assert_eq!(
+        *store.role_overrides.lock().unwrap(),
+        vec![(later, None)],
+        "the override itself is cleared"
+    );
+}
+
+#[tokio::test]
+async fn clearing_a_provider_role_still_uses_the_gateway() {
+    let store = Arc::new(TestStore::default());
+    let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
+    let gateway = MutationGateway::with_revision(1);
+
+    let result = service
+        .set_mailbox_role(
+            &AccountId::test("primary"),
+            &MailboxId::test("archive"),
+            None,
+            &gateway,
+        )
+        .await;
+
+    assert!(result.is_err(), "the gateway (which rejects here) is used");
+    assert!(store.role_overrides.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn standard_role_still_uses_the_gateway() {
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));

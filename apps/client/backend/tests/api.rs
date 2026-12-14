@@ -559,6 +559,87 @@ fn subject_contains_rule(text: &str) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn smart_mailbox_rule_with_an_unknown_mailbox_role_is_a_400() {
+    let server = TestServer::spawn().await;
+    let rule = |value: serde_json::Value| {
+        serde_json::json!({ "root": { "operator": "all", "negated": false, "nodes": [
+            { "type": "condition", "field": "mailboxRole", "operator": "equals",
+              "negated": false, "value": value }
+        ]}})
+    };
+
+    for (id, value) in [
+        ("cmd-rule-role-unknown", serde_json::json!("important")),
+        ("cmd-rule-role-list", serde_json::json!(["inbox", "all"])),
+    ] {
+        let operator = if value.is_array() { "in" } else { "equals" };
+        let mut bad = rule(value);
+        bad["root"]["nodes"][0]["operator"] = operator.into();
+        let response = server
+            .post_json(
+                "/command",
+                serde_json::json!({
+                    "id": id,
+                    "command": { "createSmartMailbox": { "name": "Bad", "rule": bad } }
+                }),
+            )
+            .await;
+        assert_eq!(response.status(), 400, "{id}");
+        let body = json_body(response).await;
+        assert_eq!(body["kind"], "malformedRequest", "{body}");
+        assert!(
+            body["message"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("mailbox role"),
+            "{body}"
+        );
+    }
+
+    // A known role is accepted.
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-rule-role-ok",
+                "command": { "createSmartMailbox": {
+                    "name": "Good", "rule": rule(serde_json::json!("inbox"))
+                } }
+            }),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn set_mailbox_role_with_an_unknown_or_empty_role_is_a_400() {
+    let server = TestServer::spawn().await;
+
+    // Rejected while decoding the command, before any account or provider is
+    // consulted — an unknown role and the old "empty clears" spelling alike.
+    for (id, role) in [("cmd-role-shoebox", "shoebox"), ("cmd-role-empty", "")] {
+        let response = server
+            .post_json(
+                "/command",
+                serde_json::json!({
+                    "id": id,
+                    "command": { "setMailboxRole": {
+                        "accountId": "m1", "mailboxId": "mb-1", "role": role
+                    } }
+                }),
+            )
+            .await;
+        assert_eq!(response.status(), 400, "{id}");
+        let body = json_body(response).await;
+        assert_eq!(body["kind"], "malformedRequest", "{body}");
+    }
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn smart_mailbox_crud_drives_the_list_and_scopes_the_mail_list() {
     let server = TestServer::spawn().await;
 

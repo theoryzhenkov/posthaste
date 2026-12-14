@@ -24,7 +24,7 @@ impl MailboxReadStore for TestStore {
         let (archive_unread, archive_total) = counts("archive");
         let (drafts_unread, drafts_total) = counts("drafts");
         let (sent_unread, sent_total) = counts("sent");
-        Ok(vec![
+        let mut mailboxes = vec![
             MailboxSummary {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
@@ -56,7 +56,17 @@ impl MailboxReadStore for TestStore {
                 unread_emails: sent_unread,
                 total_emails: sent_total,
             },
-        ])
+        ];
+        if self.snooze_mailbox {
+            mailboxes.push(MailboxSummary {
+                id: MailboxId::test("later"),
+                name: "Later".to_string(),
+                role: Some(MailboxRole::Snooze),
+                unread_emails: 0,
+                total_emails: 0,
+            });
+        }
+        Ok(mailboxes)
     }
 }
 
@@ -64,10 +74,14 @@ impl MailboxRoleOverrideStore for TestStore {
     fn set_mailbox_role_override(
         &self,
         _account_id: &AccountId,
-        _mailbox_id: &MailboxId,
-        _role: Option<MailboxRole>,
+        mailbox_id: &MailboxId,
+        role: Option<MailboxRole>,
         _clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError> {
+        self.role_overrides
+            .lock()
+            .expect("role overrides lock poisoned")
+            .push((mailbox_id.clone(), role));
         Ok(())
     }
 }

@@ -57,16 +57,24 @@ impl MailService {
         let expected_state = self
             .sync_state
             .get_cursor(account_id, SyncObject::Mailbox)?;
-        let clear_role_from = match role {
-            Some(role) => self
-                .mailbox_reader
-                .list_mailboxes(account_id)?
-                .into_iter()
+        let mailboxes = self.mailbox_reader.list_mailboxes(account_id)?;
+        let clear_role_from = role.and_then(|role| {
+            mailboxes
+                .iter()
                 .find(|mailbox| mailbox.id != *mailbox_id && mailbox.role == Some(role))
-                .map(|mailbox| mailbox.id),
-            None => None,
+                .map(|mailbox| mailbox.id.clone())
+        });
+        // Local-only: assigning a role no provider accepts, or clearing the
+        // local snooze override (the server never had a role to clear).
+        let current_role = mailboxes
+            .iter()
+            .find(|mailbox| mailbox.id == *mailbox_id)
+            .and_then(|mailbox| mailbox.role);
+        let local_only = match role {
+            Some(role) => !role.is_provider_role(),
+            None => current_role.is_some_and(|role| !role.is_provider_role()),
         };
-        if is_local_only_role(role) {
+        if local_only {
             // Posthaste-specific roles (e.g. "snooze") have no provider
             // equivalent — JMAP/IMAP reject them as a mailbox `role`. Write the
             // local override (which updates `mailbox.role` directly) + skip the
@@ -238,12 +246,4 @@ impl MailService {
         );
         Ok(events)
     }
-}
-
-/// Whether `role` is Posthaste-local (no provider equivalent, e.g. "snooze") —
-/// the gateway round-trip is skipped + the local override is written instead.
-/// `None` (clearing) is NOT local-only: clearing a provider role still goes
-/// through the gateway.
-fn is_local_only_role(role: Option<MailboxRole>) -> bool {
-    role == Some(MailboxRole::Snooze)
 }

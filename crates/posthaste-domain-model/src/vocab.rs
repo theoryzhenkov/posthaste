@@ -53,6 +53,13 @@ impl MailboxRole {
         }
     }
 
+    /// Whether a provider (JMAP/IMAP) accepts this as a mailbox role.
+    /// `Snooze` is Posthaste-local: it lives only as a local override and must
+    /// never be written to a server.
+    pub fn is_provider_role(self) -> bool {
+        self != Self::Snooze
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "inbox" => Some(Self::Inbox),
