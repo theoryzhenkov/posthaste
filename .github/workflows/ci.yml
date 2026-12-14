@@ -33,6 +33,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets --exclude posthaste-bench -- -D warnings
       - run: cargo test --workspace --exclude posthaste-bench
 
+  # The same clippy + test gate on macOS. Linux-only CI let three macOS
+  # breakages (a cfg-gated clippy lint, a /var vs /private/var path test, an
+  # uncompiled bench) sit unnoticed for months.
+  rust-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-rust-macos
+          cache-on-failure: true
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
   # HARD send-path gate (RFC send-path-gate): a live-Stalwart end-to-end proof
   # that a send FILES INTO SENT and NOT DRAFTS — the beta-blocking regression
   # class (onSuccessUpdateEmail mis-keyed → every send stuck in Drafts,
