@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, integrated-model]
+    branches: [main, integrated-model, 'kernel/**']
 
 permissions:
   contents: read
