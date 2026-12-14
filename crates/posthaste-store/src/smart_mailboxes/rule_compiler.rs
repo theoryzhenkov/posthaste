@@ -49,13 +49,17 @@ fn compile_mail_query_group(
     })
 }
 
-/// Keywords are stored in canonical (lowercase) form, so the queried value is
-/// canonicalized the same way before it is compared against `mk.keyword`.
+/// Keywords are stored in canonical form, so the queried value is parsed into
+/// one before it is compared against `mk.keyword`. A value that is not a valid
+/// keyword (rejected when the rule is saved) is left as is: it matches no row.
 fn canonical_keyword_condition(condition: &MailQueryCondition) -> MailQueryCondition {
+    let canonical = |value: &String| {
+        Keyword::new(value).map_or_else(|_| value.clone(), |keyword| keyword.to_string())
+    };
     let value = match &condition.value {
-        MailQueryValue::String(value) => MailQueryValue::String(value.to_ascii_lowercase()),
+        MailQueryValue::String(value) => MailQueryValue::String(canonical(value)),
         MailQueryValue::Strings(values) => {
-            MailQueryValue::Strings(values.iter().map(|v| v.to_ascii_lowercase()).collect())
+            MailQueryValue::Strings(values.iter().map(canonical).collect())
         }
         other => other.clone(),
     };

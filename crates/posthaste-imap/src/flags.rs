@@ -18,6 +18,10 @@ use posthaste_observability::{events, ph_warn};
 
 use crate::ImapAdapterError;
 
+/// The IANA-registered spelling of the forwarded keyword flag, as sent.
+const IMAP_KEYWORD_FORWARDED: &str = "$Forwarded";
+
+/// Legacy inbound spelling of `$Forwarded`.
 pub(crate) const IMAP_FLAG_FORWARDED: &str = "\\Forwarded";
 
 /// Map fetched IMAP flags into the keyword set Posthaste stores.
@@ -74,6 +78,11 @@ pub fn imap_flags_for_keywords(
 fn imap_flag_for_keyword(keyword: &Keyword) -> Result<Flag<'static>, ImapAdapterError> {
     match keyword {
         Keyword::System(system) => Ok(imap_flag_for_system_keyword(*system)),
+        // A valid `Keyword` is always a valid IMAP atom (the RFC 8621 and RFC
+        // 3501 forbidden sets coincide), so the error arm below should be
+        // unreachable. It is kept, rather than `expect`ed, so that a future
+        // divergence between the two grammars surfaces as a typed adapter error
+        // instead of a panic on a provider-facing path.
         Keyword::Other(other) => Ok(Flag::try_from(other.as_str())
             .map_err(|error| ImapAdapterError::InvalidKeywordFlag {
                 keyword: other.as_str().to_string(),
@@ -89,8 +98,10 @@ fn imap_flag_for_system_keyword(keyword: SystemKeyword) -> Flag<'static> {
         SystemKeyword::Flagged => Flag::Flagged,
         SystemKeyword::Answered => Flag::Answered,
         SystemKeyword::Draft => Flag::Draft,
+        // Out as the registered `$Forwarded` keyword flag; `\Forwarded` is only
+        // accepted inbound (a legacy spelling some servers/earlier builds use).
         SystemKeyword::Forwarded => {
-            Flag::try_from(IMAP_FLAG_FORWARDED).expect("static IMAP flag is valid")
+            Flag::try_from(IMAP_KEYWORD_FORWARDED).expect("static IMAP flag is valid")
         }
     }
 }

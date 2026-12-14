@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 
 import type { TagAppearance } from '@/gen'
 import { useAppSettings } from '@/data'
+import { sameTagName } from '@/domain/vocabulary'
 
 /**
  * Reactive lookup of per-tag appearance overrides (`settings.tags` on the
@@ -16,7 +17,7 @@ export function useTagAppearanceLookup(): (
   const { data } = useAppSettings()
   const tags = data?.settings.tags
   return useCallback(
-    (name: string) => tags?.find((entry) => entry.name === name),
+    (name: string) => tags?.find((entry) => sameTagName(entry.name, name)),
     [tags],
   )
 }

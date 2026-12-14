@@ -1,6 +1,7 @@
 use super::helpers::automation_query_rule;
 use super::*;
-use posthaste_domain_model::{ConfigError, Keyword};
+use posthaste_domain_model::Keyword;
+use posthaste_observability::{events, ph_warn};
 use std::collections::BTreeSet;
 
 impl MailService {
@@ -50,7 +51,7 @@ impl MailService {
         Ok(events)
     }
 
-    pub(super) async fn apply_automation_action(
+    pub(in crate::service) async fn apply_automation_action(
         &self,
         account_id: &AccountId,
         message: &MessageSummary,
@@ -58,7 +59,9 @@ impl MailService {
     ) -> Result<CommandAck, ServiceError> {
         match action {
             AutomationAction::ApplyTag { tag } => {
-                let tag = automation_tag_keyword(tag)?;
+                let Some(tag) = automation_tag_keyword(tag) else {
+                    return Ok(CommandAck { events: Vec::new() });
+                };
                 if message.keywords.contains(&tag) {
                     return Ok(CommandAck { events: Vec::new() });
                 }
@@ -73,7 +76,9 @@ impl MailService {
                 .await
             }
             AutomationAction::RemoveTag { tag } => {
-                let tag = automation_tag_keyword(tag)?;
+                let Some(tag) = automation_tag_keyword(tag) else {
+                    return Ok(CommandAck { events: Vec::new() });
+                };
                 if !message.keywords.contains(&tag) {
                     return Ok(CommandAck { events: Vec::new() });
                 }
@@ -165,13 +170,21 @@ impl MailService {
     }
 }
 
-/// An automation tag is user config; it is parsed here, at the point it becomes
-/// a keyword. Rule validation rejects bad tags on write, so a failure means a
-/// rule that predates the check.
-fn automation_tag_keyword(tag: &str) -> Result<Keyword, ServiceError> {
-    Keyword::new(tag).map_err(|error| {
-        ServiceError::Config(ConfigError::Validation(format!(
-            "automation tag {tag:?}: {error}"
-        )))
-    })
+/// An automation tag is user config, parsed here where it becomes a keyword.
+/// Rule save validates tags, but a rule loaded from config written before that
+/// check may carry one that is not a keyword: its action is skipped with a
+/// warning rather than failing the whole run.
+fn automation_tag_keyword(tag: &str) -> Option<Keyword> {
+    match Keyword::new(tag) {
+        Ok(keyword) => Some(keyword),
+        Err(error) => {
+            ph_warn!(
+                events::DOMAIN_AUTOMATION_TAG_SKIPPED,
+                tag = %tag,
+                error = %error,
+                "skipping automation action: tag is not a valid keyword"
+            );
+            None
+        }
+    }
 }

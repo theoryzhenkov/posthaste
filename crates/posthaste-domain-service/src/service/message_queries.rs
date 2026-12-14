@@ -552,6 +552,7 @@ pub(crate) fn intent_fold_effect(
 /// store write.
 ///
 /// @spec docs/eph/DESIGN-L2-optimistic-projection#3-the-runtime-write-through-mechanics
+// The kernel removes these `String` round-trips with `replica-core`'s fold input.
 pub(crate) fn project_record(
     mut record: posthaste_domain_model::MessageRecord,
     remaining_ops: &[Operation],

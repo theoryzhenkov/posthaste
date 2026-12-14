@@ -110,7 +110,7 @@ fn keywords_map_to_imap_system_flags_and_back() {
             Flag::Answered,
             Flag::Draft,
             Flag::Flagged,
-            Flag::try_from(IMAP_FLAG_FORWARDED).expect("forwarded flag"),
+            Flag::try_from("$Forwarded").expect("forwarded keyword flag"),
             Flag::Seen,
         ]
     );

@@ -28,6 +28,24 @@ fn set_keywords_request_uses_null_to_remove_seen() {
 }
 
 #[test]
+fn set_keywords_request_escapes_json_pointer_tokens_in_keywords() {
+    let request = set_keywords_request_body(
+        "account-1",
+        None,
+        &MessageId::test("message-1"),
+        &SetKeywordsCommand {
+            add: Keyword::test_set(["work/2026"]),
+            remove: Keyword::test_set(["a~b"]),
+        },
+    );
+
+    let patch = &request["methodCalls"][0][1]["update"]["message-1"];
+    assert_eq!(patch["keywords/work~12026"], Value::Bool(true));
+    assert_eq!(patch["keywords/a~0b"], Value::Null);
+    assert_eq!(patch.as_object().expect("patch object").len(), 2);
+}
+
+#[test]
 fn set_mailbox_role_request_uses_null_to_clear_role() {
     let request = set_mailbox_role_request_body(
         "account-1",

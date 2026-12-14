@@ -170,6 +170,7 @@ mod fts_search;
 mod imap_resume;
 mod imap_snapshots;
 mod imap_state_locations;
+mod keyword_migration;
 mod mailbox_role_overrides;
 mod mailbox_snapshots;
 mod message_queries;

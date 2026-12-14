@@ -201,3 +201,27 @@ async fn automation_backfill_processes_one_bounded_batch() {
         "a blind settlement keeps the folded overlay entry until base confirms",
     );
 }
+
+#[tokio::test]
+async fn an_automation_tag_that_is_not_a_keyword_skips_the_action() {
+    let account_id = AccountId::test("primary");
+    let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
+    let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
+    let message = sample_message_summary("message-1", Vec::new());
+
+    for action in [
+        AutomationAction::ApplyTag {
+            tag: "Project X".to_string(),
+        },
+        AutomationAction::RemoveTag {
+            tag: "Project X".to_string(),
+        },
+    ] {
+        let ack = service
+            .apply_automation_action(&account_id, &message, &action)
+            .await
+            .expect("an invalid tag skips the action, it does not fail the run");
+
+        assert!(ack.events.is_empty());
+    }
+}

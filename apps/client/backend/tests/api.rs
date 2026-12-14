@@ -342,6 +342,40 @@ async fn an_invalid_keyword_in_a_request_is_a_400_malformed_request() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_set_keywords_command_with_overlapping_add_and_remove_is_a_400() {
+    let server = TestServer::spawn().await;
+    let account_id = create_plain_account(&server, "cmd-account-overlap", "Ada").await;
+
+    // `$Seen` and `$seen` canonicalize to the same keyword, so they overlap.
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-overlap",
+                "command": { "setKeywords": {
+                    "accountId": account_id.as_str(),
+                    "messageId": "m-1",
+                    "change": { "add": ["$Seen"], "remove": ["$seen"] }
+                } }
+            }),
+        )
+        .await;
+
+    assert_eq!(response.status(), 400);
+    let body = json_body(response).await;
+    assert_eq!(body["kind"], "malformedRequest");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("both add and remove"),
+        "{body}"
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn replaying_a_command_id_returns_the_original_outcome_without_reapplying() {
     let server = TestServer::spawn().await;
 

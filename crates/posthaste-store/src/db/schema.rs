@@ -194,7 +194,7 @@ fn migrate_legacy_message_fts(connection: &Connection) -> Result<(), StoreError>
 /// or TRANSFORMATIVE changes (drops, renames, data rewrites, trigger
 /// replacements) are numbered migrations below — run exactly once per
 /// database, each in its own transaction, in order.
-pub(crate) const SCHEMA_VERSION: i64 = 6;
+pub(crate) const SCHEMA_VERSION: i64 = 7;
 
 /// The full open-time schema flow (replaces bare `init_schema` at the open
 /// call site):
@@ -252,6 +252,7 @@ fn apply_migration(tx: &Connection, version: i64) -> Result<(), StoreError> {
         4 => v4_normalize_received_at_to_utc(tx),
         5 => v5_reconcile_pre_slice3_debris(tx),
         6 => v6_refresh_message_effective_view(tx),
+        7 => v7_canonicalize_keywords(tx),
         other => Err(StoreError::Failure(format!(
             "unknown schema migration {other}"
         ))),
@@ -528,6 +529,113 @@ fn v5_reconcile_pre_slice3_debris(tx: &Connection) -> Result<(), StoreError> {
 fn v6_refresh_message_effective_view(tx: &Connection) -> Result<(), StoreError> {
     tx.execute_batch("DROP VIEW IF EXISTS message_effective")
         .map_err(sql_to_store_error)
+}
+
+/// v7: keywords become closed, canonical [`Keyword`] values (lowercase, RFC 8621
+/// §4.1.1 charset). Rows written before that — mixed-case IMAP flags, blank or
+/// space-bearing tags — are rewritten once so every reader can decode the
+/// column without a lenient path:
+///
+/// - a value that fails [`Keyword::new`] is deleted;
+/// - any other non-canonical value is lowercased, merging into an existing
+///   row when the lowercase form is already present;
+/// - `is_read`/`is_flagged` of each touched message are recomputed from its
+///   canonical keywords (a deleted `$Seen`-like row must not leave a stale flag).
+///
+/// Runs over both the base (`message_keyword`) and the overlay plane.
+fn v7_canonicalize_keywords(tx: &Connection) -> Result<(), StoreError> {
+    for (keywords, messages, id_column) in [
+        ("message_keyword", "message", "id"),
+        ("message_keyword_overlay", "message_overlay", "id"),
+    ] {
+        canonicalize_keyword_table(tx, keywords, messages, id_column)?;
+    }
+    Ok(())
+}
+
+fn canonicalize_keyword_table(
+    tx: &Connection,
+    keywords: &str,
+    messages: &str,
+    id_column: &str,
+) -> Result<(), StoreError> {
+    let present: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)
+             AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?2)",
+            [keywords, messages],
+            |row| row.get(0),
+        )
+        .map_err(sql_to_store_error)?;
+    if !present {
+        return Ok(()); // Predates the table; init_schema creates it empty.
+    }
+    let distinct = tx
+        .prepare(&format!("SELECT DISTINCT keyword FROM {keywords}"))
+        .map_err(sql_to_store_error)?
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(sql_to_store_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_to_store_error)?;
+    tx.execute_batch(
+        "DROP TABLE IF EXISTS temp.keyword_migration_touched;
+         CREATE TEMP TABLE keyword_migration_touched (
+             account_id TEXT NOT NULL,
+             message_id TEXT NOT NULL,
+             PRIMARY KEY (account_id, message_id)
+         );",
+    )
+    .map_err(sql_to_store_error)?;
+    for raw in distinct {
+        let canonical = Keyword::new(&raw).ok();
+        if canonical.as_ref().is_some_and(|k| k.as_str() == raw) {
+            continue;
+        }
+        tx.execute(
+            &format!(
+                "INSERT OR IGNORE INTO temp.keyword_migration_touched
+                 SELECT account_id, message_id FROM {keywords} WHERE keyword = ?1"
+            ),
+            [&raw],
+        )
+        .map_err(sql_to_store_error)?;
+        if let Some(canonical) = canonical {
+            tx.execute(
+                &format!(
+                    "INSERT OR IGNORE INTO {keywords} (account_id, message_id, keyword)
+                     SELECT account_id, message_id, ?2 FROM {keywords} WHERE keyword = ?1"
+                ),
+                [raw.as_str(), canonical.as_str()],
+            )
+            .map_err(sql_to_store_error)?;
+        }
+        tx.execute(
+            &format!("DELETE FROM {keywords} WHERE keyword = ?1"),
+            [&raw],
+        )
+        .map_err(sql_to_store_error)?;
+    }
+    let has_keyword = |keyword: Keyword| {
+        format!(
+            "EXISTS(SELECT 1 FROM {keywords} k
+                     WHERE k.account_id = {messages}.account_id
+                       AND k.message_id = {messages}.{id_column}
+                       AND k.keyword = '{}')",
+            keyword.as_str()
+        )
+    };
+    tx.execute_batch(&format!(
+        "UPDATE {messages}
+            SET is_read = {}, is_flagged = {}
+          WHERE EXISTS(SELECT 1 FROM temp.keyword_migration_touched t
+                        WHERE t.account_id = {messages}.account_id
+                          AND t.message_id = {messages}.{id_column});
+         DROP TABLE temp.keyword_migration_touched;",
+        has_keyword(Keyword::SEEN),
+        has_keyword(Keyword::FLAGGED),
+    ))
+    .map_err(sql_to_store_error)?;
+    Ok(())
 }
 
 /// DROP predicate: a still-live op in the log resolves to this pin's row id —

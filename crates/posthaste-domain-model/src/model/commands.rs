@@ -11,6 +11,15 @@ pub struct SetKeywordsCommand {
     pub remove: BTreeSet<Keyword>,
 }
 
+impl SetKeywordsCommand {
+    /// A keyword named by both `add` and `remove`: the command is
+    /// self-contradictory and must be rejected at the boundary, not resolved
+    /// by whichever side a consumer happens to apply last.
+    pub fn conflicting_keyword(&self) -> Option<&Keyword> {
+        self.add.intersection(&self.remove).next()
+    }
+}
+
 /// Command to atomically replace all mailbox memberships for a message.
 ///
 /// @spec docs/L1-api#message-commands

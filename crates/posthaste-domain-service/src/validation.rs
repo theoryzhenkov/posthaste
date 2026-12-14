@@ -23,8 +23,11 @@ pub fn validate_snapshot(snapshot: &ConfigSnapshot) -> Result<(), Vec<Validation
     for source in &snapshot.sources {
         errors.extend(account_settings_errors(source));
     }
+    // Lenient on load: a tag that predates keyword validation must not stop
+    // the backend from starting. The strict check runs on save.
     errors.extend(automation_rule_errors(
         &snapshot.app_settings.automation_rules,
+        TagCheck::Lenient,
     ));
     errors.extend(automation_draft_errors(
         &snapshot.app_settings.automation_rules,
@@ -58,8 +61,10 @@ pub fn validate_account_settings(account: &AccountSettings) -> Result<(), Valida
         .map_or(Ok(()), Err)
 }
 
+/// Strict validation for rules submitted through the API: every tag must also
+/// be a valid [`Keyword`].
 pub fn validate_automation_rules(rules: &[AutomationRule]) -> Result<(), ValidationError> {
-    automation_rule_errors(rules)
+    automation_rule_errors(rules, TagCheck::Strict)
         .into_iter()
         .next()
         .map_or(Ok(()), Err)
@@ -242,7 +247,16 @@ fn is_concrete_email_pattern(pattern: &str) -> bool {
         .is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty())
 }
 
-fn automation_rule_errors(rules: &[AutomationRule]) -> Vec<ValidationError> {
+/// How strictly an automation tag is checked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TagCheck {
+    /// Non-blank and not `$`-prefixed: what config load has always required.
+    Lenient,
+    /// Lenient, plus a valid [`Keyword`]: required when a rule is saved.
+    Strict,
+}
+
+fn automation_rule_errors(rules: &[AutomationRule], tag_check: TagCheck) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     let mut ids = BTreeSet::new();
     for rule in rules {
@@ -273,11 +287,20 @@ fn automation_rule_errors(rules: &[AutomationRule]) -> Vec<ValidationError> {
         for action in &rule.actions {
             match action {
                 AutomationAction::ApplyTag { tag } | AutomationAction::RemoveTag { tag }
-                    if tag.starts_with('$') || Keyword::new(tag).is_err() =>
+                    if tag.trim().is_empty() || tag.starts_with('$') =>
                 {
                     errors.push(ValidationError::InvalidAccount(
                         "automation tag must be a non-system keyword".to_string(),
                     ));
+                }
+                AutomationAction::ApplyTag { tag } | AutomationAction::RemoveTag { tag }
+                    if tag_check == TagCheck::Strict && Keyword::new(tag).is_err() =>
+                {
+                    let reason = Keyword::new(tag).err().map(|e| e.to_string());
+                    errors.push(ValidationError::InvalidAccount(format!(
+                        "automation tag {tag:?} is not a valid keyword: {}",
+                        reason.unwrap_or_default()
+                    )));
                 }
                 AutomationAction::MoveToMailbox { mailbox_id }
                     if mailbox_id.as_str().trim().is_empty() =>
@@ -472,6 +495,42 @@ mod tests {
         });
 
         assert_eq!(validate_account_settings(&account), Ok(()));
+    }
+
+    fn tag_rule(tag: &str) -> AutomationRule {
+        AutomationRule {
+            id: "rule".to_string(),
+            name: "Tag".to_string(),
+            enabled: true,
+            triggers: vec![posthaste_domain_model::AutomationTrigger::MessageArrived],
+            condition: empty_rule(),
+            actions: vec![AutomationAction::ApplyTag {
+                tag: tag.to_string(),
+            }],
+            backfill: false,
+        }
+    }
+
+    #[test]
+    fn snapshot_load_accepts_a_legacy_tag_that_is_not_a_keyword() {
+        let mut snapshot = valid_snapshot();
+        snapshot.app_settings.automation_rules = vec![tag_rule("Project X")];
+
+        assert_eq!(validate_snapshot(&snapshot), Ok(()));
+    }
+
+    #[test]
+    fn saving_a_rule_with_a_tag_that_is_not_a_keyword_is_rejected() {
+        let error = validate_automation_rules(&[tag_rule("Project X")]).unwrap_err();
+
+        let ValidationError::InvalidAccount(message) = error else {
+            panic!("unexpected error {error:?}");
+        };
+        assert!(
+            message.contains("\"Project X\" is not a valid keyword"),
+            "{message}"
+        );
+        assert_eq!(validate_automation_rules(&[tag_rule("Project-X")]), Ok(()));
     }
 
     #[test]

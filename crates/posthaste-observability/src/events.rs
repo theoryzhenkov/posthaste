@@ -317,6 +317,7 @@ pub const SUPERVISOR_OAUTH_TOKEN_REFRESHED: LogEvent =
 /// lifecycle, not this per-arm backstop).
 pub const SUPERVISOR_ARM_TIMEOUT: LogEvent = LogEvent::new("supervisor.arm.timeout");
 
+pub const DOMAIN_AUTOMATION_TAG_SKIPPED: LogEvent = LogEvent::new("domain.automation.tag_skipped");
 pub const DOMAIN_AUTOMATION_POST_SYNC_FAILED: LogEvent =
     LogEvent::new("domain.automation.post_sync_failed");
 pub const DOMAIN_CACHE_CANDIDATE_POST_SYNC_FAILED: LogEvent =

@@ -117,13 +117,32 @@ const SORT_DIRECTION = {
 export type SortDirection =
   (typeof SORT_DIRECTION)[keyof typeof SORT_DIRECTION]
 
+/** Characters RFC 8621 §4.1.1 forbids in a keyword: anything outside
+ *  %x21-7E, plus `( ) { ] % * " \`. */
+const KEYWORD_FORBIDDEN_CHARS = /[^\x21-\x7e]|[(){\]%*"\\]/
+const KEYWORD_MAX_LENGTH = 255
+
 /** Parse a user-facing tag name (R3 — parse, don't validate): trims and
- *  collapses whitespace; rejects empty, system ('$'-prefixed), and
- *  hierarchical ('/') names. The one gate for tag creation and rename. */
+ *  lowercases (keywords are case-insensitive, and the backend stores them
+ *  lowercase), then rejects empty, system ('$'-prefixed), hierarchical ('/'),
+ *  over-long, and non-keyword names (RFC 8621 §4.1.1: no spaces, no
+ *  `( ) { ] % * " \`). The one gate for tag creation and rename. */
 export function parseTagName(value: string): string | null {
-  const normalized = value.trim().replace(/\s+/g, ' ')
-  if (!normalized || normalized.startsWith('$') || normalized.includes('/')) {
+  const normalized = value.trim().toLowerCase()
+  if (
+    !normalized ||
+    normalized.length > KEYWORD_MAX_LENGTH ||
+    normalized.startsWith('$') ||
+    normalized.includes('/') ||
+    KEYWORD_FORBIDDEN_CHARS.test(normalized)
+  ) {
     return null
   }
   return normalized
+}
+
+/** Whether two tag names are the same tag. Keywords are case-insensitive;
+ *  appearance entries saved before names were canonicalized may be mixed-case. */
+export function sameTagName(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase()
 }

@@ -189,21 +189,10 @@ impl Keyword {
         })
     }
 
-    pub fn parse(value: &str) -> Result<Self, InvalidKeyword> {
-        Self::new(value)
-    }
-
     pub fn as_str(&self) -> &str {
         match self {
             Self::System(system) => system.as_str(),
             Self::Other(other) => other.as_str(),
-        }
-    }
-
-    pub fn system(&self) -> Option<SystemKeyword> {
-        match self {
-            Self::System(system) => Some(*system),
-            Self::Other(_) => None,
         }
     }
 

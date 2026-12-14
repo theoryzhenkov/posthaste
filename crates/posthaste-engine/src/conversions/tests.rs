@@ -160,3 +160,28 @@ fn mailbox_record_rejects_a_missing_id() {
 
     assert_rejected(to_mailbox_record(&mailbox));
 }
+
+#[test]
+fn message_record_canonicalizes_keywords_and_drops_invalid_ones() {
+    let email: jmap_client::email::Email = serde_json::from_value(json!({
+        "id": "message-1",
+        "threadId": "thread-1",
+        "receivedAt": "2026-04-22T19:04:20Z",
+        "keywords": {
+            "$Seen": true,
+            "$junk": true,
+            "Work": true,
+            "has space": true,
+            "bad(paren": true
+        }
+    }))
+    .expect("deserialize JMAP email");
+
+    // The record is kept; only the two invalid keywords are dropped.
+    let keywords = to_message_record(&email).unwrap().keywords;
+
+    assert_eq!(
+        keywords,
+        posthaste_domain_model::Keyword::test_set(["$seen", "$junk", "work"])
+    );
+}

@@ -22,6 +22,11 @@ pub(crate) async fn set_keywords(
     app: &AppState,
     intent: SetKeywordsIntent,
 ) -> Result<u64, ApiFailure> {
+    if let Some(keyword) = intent.change.conflicting_keyword() {
+        return Err(ApiFailure::malformed(format!(
+            "keyword {keyword} is in both add and remove"
+        )));
+    }
     // Snapshot BEFORE the apply: the recorded delta is the EFFECTIVE change
     // (adding a keyword the message already carries must not undo to a
     // removal), so it is computed against the pre-apply state. An implicit

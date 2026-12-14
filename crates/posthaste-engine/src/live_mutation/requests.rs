@@ -4,6 +4,13 @@ use serde_json::{json, Map, Value};
 
 use crate::live::{map_provider_error, LiveJmapGateway};
 
+/// The JMAP patch path for one keyword. A keyword may contain `/` and `~`
+/// (both valid per RFC 8621 §4.1.1), which are escaped as JSON Pointer
+/// reference tokens (RFC 6901 §3) so they do not split or alter the path.
+fn keyword_patch_path(keyword: &str) -> String {
+    format!("keywords/{}", keyword.replace('~', "~0").replace('/', "~1"))
+}
+
 /// Build an `Email/set` request for keyword patches.
 ///
 /// JMAP keyword values are presence-only and must be `true`; removing a keyword
@@ -16,10 +23,10 @@ pub(crate) fn set_keywords_request_body(
 ) -> Value {
     let mut patch = Map::new();
     for keyword in &command.add {
-        patch.insert(format!("keywords/{keyword}"), Value::Bool(true));
+        patch.insert(keyword_patch_path(keyword.as_str()), Value::Bool(true));
     }
     for keyword in &command.remove {
-        patch.insert(format!("keywords/{keyword}"), Value::Null);
+        patch.insert(keyword_patch_path(keyword.as_str()), Value::Null);
     }
 
     let mut arguments = Map::new();

@@ -39,6 +39,7 @@ export function TagEditor({
   onManageTags,
 }: TagEditorProps) {
   const [draft, setDraft] = useState('')
+  const [invalid, setInvalid] = useState(false)
   const tags = useMemo(() => userTags(message.keywords), [message.keywords])
   const suggestions = useMemo(
     () =>
@@ -67,7 +68,14 @@ export function TagEditor({
 
   function addTag(value: string) {
     const tag = parseTagName(value)
-    if (!tag || hasTag(tags, tag)) {
+    if (!tag) {
+      // Not a valid keyword: keep the draft so it can be corrected, and send
+      // nothing.
+      setInvalid(value.trim() !== '')
+      return
+    }
+    setInvalid(false)
+    if (hasTag(tags, tag)) {
       setDraft('')
       return
     }
@@ -107,11 +115,21 @@ export function TagEditor({
           <input
             autoFocus
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setInvalid(false)
+            }}
+            aria-invalid={invalid}
             placeholder="Add tag"
             className="ph-focus-ring h-9 w-full rounded-[6px] border border-border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground"
           />
         </form>
+        {invalid && (
+          <p role="alert" className="mt-1.5 px-1 text-xs text-destructive">
+            Tags can&apos;t contain spaces, slashes, a leading $, or ( ) {'{'} ]
+            % * &quot; \
+          </p>
+        )}
 
         <div className="mt-3 flex min-h-7 flex-wrap gap-1.5">
           {tags.length === 0 ? (

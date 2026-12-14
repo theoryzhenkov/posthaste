@@ -6,7 +6,7 @@
  * {@link ./useTagMaintenance}).
  *
  */
-import { parseTagName } from '@/domain/vocabulary'
+import { parseTagName, sameTagName } from '@/domain/vocabulary'
 import { Check, Loader2, Pencil, Tags, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
@@ -63,20 +63,26 @@ export function TagsPane({ settings }: { settings: AppSettings | null }) {
   // Every tag that exists (carried by a message) or that has a saved override
   // (so a renamed-away tag's config is still reachable to clear), sorted.
   const names = useMemo(() => {
-    const set = new Set<string>()
-    for (const tag of discovered) set.add(tag.name)
-    for (const tag of configured) set.add(tag.name)
-    return [...set].sort((a, b) => a.localeCompare(b))
+    // Keywords are case-insensitive: an appearance entry saved under an older
+    // mixed-case name folds into the (canonical) discovered tag it styles.
+    const byKey = new Map<string, string>()
+    for (const tag of discovered) byKey.set(tag.name.toLowerCase(), tag.name)
+    for (const tag of configured) {
+      if (!byKey.has(tag.name.toLowerCase())) {
+        byKey.set(tag.name.toLowerCase(), tag.name)
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b))
   }, [discovered, configured])
 
   const countFor = (name: string) =>
-    discovered.find((tag) => tag.name === name)?.totalMessages ?? 0
+    discovered.find((tag) => sameTagName(tag.name, name))?.totalMessages ?? 0
 
   const overrideFor = (name: string) =>
-    configured.find((entry) => entry.name === name)
+    configured.find((entry) => sameTagName(entry.name, name))
 
   function upsert(name: string, patch: IconPatch) {
-    const rest = configured.filter((entry) => entry.name !== name)
+    const rest = configured.filter((entry) => !sameTagName(entry.name, name))
     const merged = mergeSparsePatch<TagAppearanceOverlay>(
       TAG_APPEARANCE_FIELDS,
       overrideFor(name) ?? {},

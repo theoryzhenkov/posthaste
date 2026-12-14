@@ -26,6 +26,7 @@ use super::mail_query::{
     DateValue, MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryOperator,
     MailQueryRule, MailQueryRuleNode, MailQueryValue,
 };
+use super::Keyword;
 
 use MailQueryOperator::{BeginsWith, Contains, EndsWith, Equals, Ge, Gt, In, Le, Lt, Regex};
 
@@ -216,6 +217,10 @@ pub enum QueryValidationReason {
     /// crate the store's `regexp` SQL scalar uses, so validation agrees with
     /// evaluation.
     InvalidRegex,
+    /// A `keyword` condition carried a value that is not a valid keyword
+    /// (RFC 8621 §4.1.1). Stored keywords are canonical, so such a value could
+    /// never match; it is rejected on submit instead of silently matching nothing.
+    InvalidKeyword,
 }
 
 impl QueryValidationReason {
@@ -225,6 +230,7 @@ impl QueryValidationReason {
             Self::OperatorNotAllowed => "operator_not_allowed",
             Self::ValueTypeMismatch => "value_type_mismatch",
             Self::InvalidRegex => "invalid_regex",
+            Self::InvalidKeyword => "invalid_keyword",
         }
     }
 }
@@ -261,6 +267,9 @@ impl std::fmt::Display for QueryValidationError {
                 "value is not a valid regular expression for field {:?}",
                 self.field
             ),
+            QueryValidationReason::InvalidKeyword => {
+                write!(f, "value is not a valid keyword for field {:?}", self.field)
+            }
         }
     }
 }
@@ -310,6 +319,20 @@ pub fn validate_condition(condition: &MailQueryCondition) -> Result<(), QueryVal
             operator: condition.operator,
             reason: QueryValidationReason::ValueTypeMismatch,
         });
+    }
+    if condition.field == MailQueryField::Keyword {
+        let valid = match &condition.value {
+            MailQueryValue::String(value) => Keyword::new(value).is_ok(),
+            MailQueryValue::Strings(values) => values.iter().all(|v| Keyword::new(v).is_ok()),
+            _ => true,
+        };
+        if !valid {
+            return Err(QueryValidationError {
+                field: condition.field,
+                operator: condition.operator,
+                reason: QueryValidationReason::InvalidKeyword,
+            });
+        }
     }
     // A `regex` operator's value must be a single, compilable pattern. A list
     // (`Strings`) has no scalar pattern to compile, and a pattern that does not
@@ -506,6 +529,25 @@ mod tests {
         ] {
             assert_eq!(validate_condition(&cond), Ok(()), "condition {cond:?}");
         }
+    }
+
+    #[test]
+    fn a_keyword_value_must_be_a_valid_keyword() {
+        let keyword = |value: MailQueryValue, operator| {
+            validate_condition(&condition(MailQueryField::Keyword, operator, value))
+        };
+        assert_eq!(
+            keyword(MailQueryValue::String("$Seen".to_string()), Equals),
+            Ok(())
+        );
+        let err = keyword(MailQueryValue::String("Project X".to_string()), Equals).unwrap_err();
+        assert_eq!(err.reason, QueryValidationReason::InvalidKeyword);
+        let err = keyword(
+            MailQueryValue::Strings(vec!["ok".to_string(), String::new()]),
+            In,
+        )
+        .unwrap_err();
+        assert_eq!(err.reason, QueryValidationReason::InvalidKeyword);
     }
 
     #[test]

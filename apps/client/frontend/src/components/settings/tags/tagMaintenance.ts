@@ -16,6 +16,7 @@
  * residual — swap the pool worker for one call.
  */
 import type { TagAppearance } from '@/gen'
+import { sameTagName } from '@/domain/vocabulary'
 
 interface TagCarrier {
   sourceId: string
@@ -183,14 +184,14 @@ export function migrateTagAppearance(
   oldName: string,
   newName: string,
 ): TagAppearance[] | null {
-  const oldEntry = configured.find((entry) => entry.name === oldName)
+  const oldEntry = configured.find((entry) => sameTagName(entry.name, oldName))
   if (!oldEntry) return null
-  const destinationHasEntry = configured.some((entry) => entry.name === newName)
+  const destinationHasEntry = configured.some((entry) => sameTagName(entry.name, newName))
   if (destinationHasEntry) {
-    return configured.filter((entry) => entry.name !== oldName)
+    return configured.filter((entry) => !sameTagName(entry.name, oldName))
   }
   return configured.map((entry) =>
-    entry.name === oldName ? { ...entry, name: newName } : entry,
+    sameTagName(entry.name, oldName) ? { ...entry, name: newName } : entry,
   )
 }
 
@@ -199,6 +200,6 @@ export function dropTagAppearance(
   configured: readonly TagAppearance[],
   name: string,
 ): TagAppearance[] | null {
-  if (!configured.some((entry) => entry.name === name)) return null
-  return configured.filter((entry) => entry.name !== name)
+  if (!configured.some((entry) => sameTagName(entry.name, name))) return null
+  return configured.filter((entry) => !sameTagName(entry.name, name))
 }

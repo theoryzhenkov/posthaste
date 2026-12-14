@@ -275,3 +275,34 @@ fn save_source_preserves_user_comments_across_a_resave() {
     let loaded = repo.get_source(&AccountId::test("acct")).unwrap().unwrap();
     assert_eq!(loaded.name, "Renamed");
 }
+
+#[test]
+fn open_accepts_a_legacy_automation_tag_that_is_not_a_keyword() {
+    // A tag written before keywords were validated ("Project X" has a space)
+    // must not stop the backend from starting; the strict check is on save.
+    let root = temp_root();
+    fs::write(
+        root.join("app.toml"),
+        r#"
+schema_version = 1
+
+[[automations]]
+id = "legacy-tag"
+name = "Legacy tag"
+triggers = ["message_arrived"]
+
+[automations.condition]
+operator = "all"
+
+[[automations.actions]]
+kind = "apply_tag"
+tag = "Project X"
+"#,
+    )
+    .unwrap();
+
+    let repo = TomlConfigRepository::open(&*root).expect("a legacy tag must not fail open");
+
+    let rules = repo.load_snapshot().unwrap().app_settings.automation_rules;
+    assert_eq!(rules.len(), 1);
+}

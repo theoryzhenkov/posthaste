@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import type { MessageDetailResult, MessageSummary } from '@/gen'
 import {
   MAILBOX_ROLES,
+  parseTagName,
   SYSTEM_KEYWORD_PREFIX,
   SYSTEM_KEYWORDS,
   type KnownMailboxRole,
@@ -111,18 +112,6 @@ function resolveKeywordState(
   return deriveKeywordState(synthesizeKeywords(message))
 }
 
-function normalizeUserTag(tag: string): string | null {
-  const normalized = tag.trim().replace(/\s+/g, ' ')
-  if (
-    !normalized ||
-    normalized.startsWith(SYSTEM_KEYWORD_PREFIX) ||
-    normalized.includes('/')
-  ) {
-    return null
-  }
-  return normalized
-}
-
 function userTagsFromKeywords(keywords: string[]): string[] {
   return keywords.filter(
     (keyword) => !keyword.startsWith(SYSTEM_KEYWORD_PREFIX),
@@ -133,7 +122,7 @@ function uniqueUserTags(tags: string[]): string[] {
   const seen = new Set<string>()
   const unique: string[] = []
   for (const tag of tags) {
-    const normalized = normalizeUserTag(tag)
+    const normalized = parseTagName(tag)
     if (!normalized) {
       continue
     }
