@@ -93,7 +93,7 @@ impl TestServer {
 async fn spawn_mock_account(server: &TestServer, id: &str) {
     let now = now_iso8601().expect("clock");
     let account = AccountSettings {
-        id: id.into(),
+        id: AccountId::test(id),
         name: format!("Mock {id}"),
         full_name: None,
         signature: None,
@@ -116,7 +116,7 @@ async fn spawn_mock_account(server: &TestServer, id: &str) {
         .sync_source_projections()
         .expect("project sources");
     server.state.supervisor.start_account(&account).await;
-    let account_id = AccountId::from(id);
+    let account_id = AccountId::test(id);
     for _ in 0..200 {
         let status = server
             .state
@@ -270,6 +270,40 @@ async fn query_round_trip_stamps_the_generation_observed_before_evaluation() {
     assert_eq!(response.status(), 400);
     let body = json_body(response).await;
     assert_eq!(body["kind"], "malformedRequest");
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_id_in_a_request_is_a_400_malformed_request() {
+    let server = TestServer::spawn().await;
+    let account_id = create_plain_account(&server, "cmd-account-empty-id", "Ada").await;
+
+    // The wire shape is valid; only the draft id is empty, so the rejection
+    // comes from the closed id type, not from request deserialization.
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-discard-empty",
+                "command": { "discardDraft": {
+                    "accountId": account_id.as_str(),
+                    "draftId": ""
+                } }
+            }),
+        )
+        .await;
+
+    assert_eq!(response.status(), 400);
+    let body = json_body(response).await;
+    assert_eq!(body["kind"], "malformedRequest");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("empty MessageId id"),
+        "{body}"
+    );
 
     server.shutdown().await;
 }
@@ -1816,7 +1850,7 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
 
     let now = now_iso8601().expect("clock");
     let account = AccountSettings {
-        id: "oauth-stale".into(),
+        id: AccountId::test("oauth-stale"),
         name: "OAuth Stale".to_string(),
         full_name: None,
         signature: None,
@@ -1922,12 +1956,12 @@ async fn create_plain_account(server: &TestServer, command_id: &str, name: &str)
         .service
         .sync_source_projections()
         .expect("project sources");
-    AccountId::from(id.as_str())
+    AccountId::test(id.as_str())
 }
 
 fn mailbox_record(id: &str, name: &str, role: Option<&str>) -> MailboxRecord {
     MailboxRecord {
-        id: MailboxId::from(id),
+        id: MailboxId::test(id),
         name: name.to_string(),
         role: role.map(str::to_string),
         unread_emails: 0,
@@ -1937,13 +1971,11 @@ fn mailbox_record(id: &str, name: &str, role: Option<&str>) -> MailboxRecord {
 
 fn message_record(id: &str, from_email: &str, received_at: &str, mailbox: &str) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(id),
-        source_thread_id: ThreadId::from(id),
         subject: Some(format!("Subject {id}")),
         from_email: Some(from_email.to_string()),
         received_at: received_at.to_string(),
-        mailbox_ids: vec![MailboxId::from(mailbox)],
-        ..MessageRecord::default()
+        mailbox_ids: vec![MailboxId::test(mailbox)],
+        ..MessageRecord::blank(MessageId::test(id), ThreadId::test(id))
     }
 }
 
@@ -2608,7 +2640,7 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         .state
         .store
         .update_operation_state(
-            &OperationId::from(operation_id.as_str()),
+            &OperationId::test(operation_id.as_str()),
             OperationState::Failed,
             1,
             Some("provider said no"),
@@ -3283,7 +3315,7 @@ async fn sync_now_reports_steps_then_returns_to_ready() {
 
     let server = TestServer::spawn().await;
     spawn_mock_account(&server, "m-sync-status").await;
-    let account_id = AccountId::from("m-sync-status");
+    let account_id = AccountId::test("m-sync-status");
 
     posthaste_engine::MockJmapGateway::set_sync_delay_for_tests(400);
     let _guard = DelayGuard;
@@ -3378,7 +3410,7 @@ async fn failed_sync_settles_into_an_error_status_not_syncing() {
     let server = TestServer::spawn().await;
     let now = now_iso8601().expect("clock");
     let account = AccountSettings {
-        id: "m-sync-fail".into(),
+        id: AccountId::test("m-sync-fail"),
         name: "Broken".to_string(),
         full_name: None,
         signature: None,
@@ -3404,7 +3436,7 @@ async fn failed_sync_settles_into_an_error_status_not_syncing() {
         .expect("project sources");
     server.state.supervisor.start_account(&account).await;
 
-    let account_id = AccountId::from("m-sync-fail");
+    let account_id = AccountId::test("m-sync-fail");
     let mut settled = None;
     for _ in 0..400 {
         let overview = server.state.supervisor.runtime_overview(&account_id).await;

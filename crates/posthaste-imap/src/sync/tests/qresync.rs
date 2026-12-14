@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -24,7 +24,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
     )
     .expect("mapped header");
     let unchanged_location = ImapMessageLocation {
-        message_id: MessageId::from("imap:9:41:696d61703a6d61696c626f783a34393465343234663538"),
+        message_id: MessageId::test("imap:9:41:696d61703a6d61696c626f783a34393465343234663538"),
         mailbox_id: selected.mailbox_id.clone(),
         uid_validity: selected.uid_validity,
         uid: ImapUid(41),
@@ -32,7 +32,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
         updated_at: "2026-04-25T00:00:00Z".to_string(),
     };
     let vanished_location = ImapMessageLocation {
-        message_id: MessageId::from("imap:9:40:696d61703a6d61696c626f783a34393465343234663538"),
+        message_id: MessageId::test("imap:9:40:696d61703a6d61696c626f783a34393465343234663538"),
         mailbox_id: selected.mailbox_id.clone(),
         uid_validity: selected.uid_validity,
         uid: ImapUid(40),
@@ -41,7 +41,7 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::default(),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],
@@ -84,10 +84,10 @@ fn condstore_delta_sync_batch_only_deletes_vanished_local_locations() {
 // spec: docs/L0-testing#provider-observation-contracts
 #[test]
 fn qresync_vanished_deduplicates_canonical_message_deletions() {
-    let message_id = MessageId::from("imap:gmail:rfc822msgid:676d61696c2d31");
+    let message_id = MessageId::test("imap:gmail:rfc822msgid:676d61696c2d31");
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
@@ -95,7 +95,7 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
     };
     let all_mail_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(601)),
@@ -103,7 +103,7 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC"]),
             mailboxes: vec![
@@ -140,10 +140,10 @@ fn qresync_vanished_deduplicates_canonical_message_deletions() {
 // spec: docs/L0-testing#provider-observation-contracts
 #[test]
 fn qresync_single_location_vanish_preserves_canonical_message() {
-    let message_id = MessageId::from("imap:gmail:rfc822msgid:676d61696c2d31");
+    let message_id = MessageId::test("imap:gmail:rfc822msgid:676d61696c2d31");
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
@@ -151,7 +151,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
     };
     let all_mail_location = ImapMessageLocation {
         message_id,
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(44),
         modseq: Some(ImapModSeq(601)),
@@ -159,7 +159,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC"]),
             mailboxes: vec![
@@ -189,7 +189,7 @@ fn qresync_single_location_vanish_preserves_canonical_message() {
 #[test]
 fn changed_since_snapshot_state_preserves_stored_uid_and_advances_modseq() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,

@@ -30,6 +30,7 @@ dhat = "0.3"
 tempfile = "3"
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 criterion = { version = "0.8", features = ["html_reports"] }
 iai-callgrind = "0.16"
 

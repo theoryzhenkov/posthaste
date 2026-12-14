@@ -34,7 +34,7 @@ fn inbox_subjects(harness: &Harness, account: &AccountId) -> Vec<String> {
 async fn gmail_imap_sync_lands_inbox_message_in_the_projection() {
     let gmail = GmailImapFixture::start().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-imap");
+    let account = AccountId::test("gmail-imap");
 
     // Save + connect + initial sync (full-snapshot fetch).
     let _gateway = connect_account(&harness, &gmail, "gmail-imap").await;
@@ -72,7 +72,7 @@ async fn gmail_imap_qresync_delta_replaces_vanished_message_in_the_projection() 
 
     let gmail = GmailImapFixture::start().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-imap-delta");
+    let account = AccountId::test("gmail-imap-delta");
 
     // Baseline: the seeded message is synced and visible.
     let gateway = connect_account(&harness, &gmail, "gmail-imap-delta").await;
@@ -133,7 +133,7 @@ async fn gmail_imap_qresync_delta_replaces_vanished_message_in_the_projection() 
 async fn condstore_only_second_sync_with_no_changes_fetches_zero_headers() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-condstore-nochange");
+    let account = AccountId::test("gmail-condstore-nochange");
 
     let gateway = connect_account(&harness, &gmail, "gmail-condstore-nochange").await;
     let baseline_headers = gmail.header_fetch_count();
@@ -170,7 +170,7 @@ async fn condstore_only_delta_fetches_only_the_changed_messages() {
     // lands both and the later delta has unchanged messages to NOT re-fetch.
     gmail.deliver_additional(SECOND_SUBJECT);
     let harness = Harness::new();
-    let account = AccountId::from("gmail-condstore-delta");
+    let account = AccountId::test("gmail-condstore-delta");
 
     let gateway = connect_account(&harness, &gmail, "gmail-condstore-delta").await;
     let baseline_headers = gmail.header_fetch_count();
@@ -220,7 +220,7 @@ async fn condstore_only_delta_fetches_only_the_changed_messages() {
 async fn condstore_only_delta_detects_an_expunged_message_as_deleted() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-condstore-expunge");
+    let account = AccountId::test("gmail-condstore-expunge");
 
     let gateway = connect_account(&harness, &gmail, "gmail-condstore-expunge").await;
     let baseline = inbox_subjects(&harness, &account);

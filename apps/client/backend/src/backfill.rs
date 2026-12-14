@@ -279,7 +279,7 @@ mod tests {
     fn seed_batch(message_count: usize) -> SyncBatch {
         SyncBatch {
             mailboxes: vec![MailboxRecord {
-                id: MailboxId::from("mb-inbox"),
+                id: MailboxId::test("mb-inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -287,14 +287,15 @@ mod tests {
             }],
             messages: (0..message_count)
                 .map(|index| MessageRecord {
-                    id: MessageId::from(format!("bulk-{index}").as_str()),
-                    source_thread_id: ThreadId::from(format!("th-bulk-{index}").as_str()),
                     subject: Some(format!("Bulk offer {index}")),
                     from_name: Some("Bulk Sender".to_string()),
                     from_email: Some("offers@bulk.example.com".to_string()),
                     received_at: format!("2026-01-01T00:00:{:02}Z", index % 60),
-                    mailbox_ids: vec![MailboxId::from("mb-inbox")],
-                    ..Default::default()
+                    mailbox_ids: vec![MailboxId::test("mb-inbox")],
+                    ..MessageRecord::blank(
+                        MessageId::test(format!("bulk-{index}").as_str()),
+                        ThreadId::test(format!("th-bulk-{index}").as_str()),
+                    )
                 })
                 .collect(),
             ..Default::default()
@@ -359,7 +360,7 @@ mod tests {
         root: &Path,
         message_count: usize,
     ) -> (Arc<MailService>, Arc<DatabaseStore>, AccountId, TestGateway) {
-        let account_id = AccountId::from("primary");
+        let account_id = AccountId::test("primary");
         let (service, store) = open_service(root);
         service.save_source(&account(&account_id)).expect("saves");
         service.sync_source_projections().expect("projects");
@@ -471,7 +472,7 @@ mod tests {
 
         // "Restart": a fresh service over the same store and config resumes
         // the same durable job where it stopped.
-        let account_id = AccountId::from("primary");
+        let account_id = AccountId::test("primary");
         let (service, _store) = open_service(dir.path());
         let gateway = TestGateway::empty();
         let job = service

@@ -6,26 +6,26 @@ use super::*;
 fn message_page_sorts_and_paginates() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
         &account,
         vec![
             MessageRecord {
-                id: MessageId::from("message-c"),
+                id: MessageId::test("message-c"),
                 subject: Some("Charlie".to_string()),
                 received_at: "2026-04-03T10:00:00Z".to_string(),
                 ..sample_message("message-c", "inbox", Some("mime-c"))
             },
             MessageRecord {
-                id: MessageId::from("message-a"),
+                id: MessageId::test("message-a"),
                 subject: Some("Alpha".to_string()),
                 received_at: "2026-04-01T10:00:00Z".to_string(),
                 ..sample_message("message-a", "inbox", Some("mime-a"))
             },
             MessageRecord {
-                id: MessageId::from("message-b"),
+                id: MessageId::test("message-b"),
                 subject: Some("Bravo".to_string()),
                 received_at: "2026-04-02T10:00:00Z".to_string(),
                 ..sample_message("message-b", "inbox", Some("mime-b"))
@@ -79,19 +79,19 @@ fn message_page_sorts_and_paginates() -> Result<(), StoreError> {
 fn message_page_paginates_empty_sort_values() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
         &account,
         vec![
             MessageRecord {
-                id: MessageId::from("blank-subject"),
+                id: MessageId::test("blank-subject"),
                 subject: None,
                 ..sample_message("blank-subject", "inbox", Some("mime-blank"))
             },
             MessageRecord {
-                id: MessageId::from("alpha-subject"),
+                id: MessageId::test("alpha-subject"),
                 subject: Some("Alpha".to_string()),
                 ..sample_message("alpha-subject", "inbox", Some("mime-alpha"))
             },
@@ -134,8 +134,8 @@ fn message_page_paginates_empty_sort_values() -> Result<(), StoreError> {
 fn message_page_rule_query_filters_source_mailbox_and_text() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let primary = AccountId::from("primary");
-    let secondary = AccountId::from("secondary");
+    let primary = AccountId::test("primary");
+    let secondary = AccountId::test("secondary");
     setup_source(&store, &primary, "Primary")?;
     setup_source(&store, &secondary, "Secondary")?;
     seed_messages(
@@ -143,15 +143,15 @@ fn message_page_rule_query_filters_source_mailbox_and_text() -> Result<(), Store
         &primary,
         vec![
             MessageRecord {
-                id: MessageId::from("match"),
+                id: MessageId::test("match"),
                 subject: Some("Posthaste account created".to_string()),
-                mailbox_ids: vec![MailboxId::from("inbox")],
+                mailbox_ids: vec![MailboxId::test("inbox")],
                 ..sample_message("match", "inbox", Some("mime-match"))
             },
             MessageRecord {
-                id: MessageId::from("wrong-mailbox"),
+                id: MessageId::test("wrong-mailbox"),
                 subject: Some("Posthaste account created".to_string()),
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
                 ..sample_message("wrong-mailbox", "archive", Some("mime-archive"))
             },
         ],
@@ -161,9 +161,9 @@ fn message_page_rule_query_filters_source_mailbox_and_text() -> Result<(), Store
         &store,
         &secondary,
         vec![MessageRecord {
-            id: MessageId::from("wrong-source"),
+            id: MessageId::test("wrong-source"),
             subject: Some("Posthaste account created".to_string()),
-            mailbox_ids: vec![MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("inbox")],
             ..sample_message("wrong-source", "inbox", Some("mime-source"))
         }],
         "secondary-state",
@@ -196,7 +196,7 @@ fn message_page_rule_query_filters_source_mailbox_and_text() -> Result<(), Store
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].id.as_str(), "match");
     assert_eq!(page.items[0].source_id, primary);
-    assert_eq!(page.items[0].mailbox_ids, vec![MailboxId::from("inbox")]);
+    assert_eq!(page.items[0].mailbox_ids, vec![MailboxId::test("inbox")]);
     assert!(page.next_cursor.is_none());
     Ok(())
 }
@@ -205,25 +205,25 @@ fn message_page_rule_query_filters_source_mailbox_and_text() -> Result<(), Store
 fn parsed_message_query_executes_richer_filters() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary Account")?;
     seed_messages(
         &store,
         &account,
         vec![
             MessageRecord {
-                id: MessageId::from("match"),
-                source_thread_id: ThreadId::from("thread-match"),
+                id: MessageId::test("match"),
+                source_thread_id: ThreadId::test("thread-match"),
                 subject: Some("Posthaste account created".to_string()),
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
                 keywords: Vec::new(),
                 ..sample_message("match", "archive", Some("mime-match"))
             },
             MessageRecord {
-                id: MessageId::from("read-message"),
-                source_thread_id: ThreadId::from("thread-match"),
+                id: MessageId::test("read-message"),
+                source_thread_id: ThreadId::test("thread-match"),
                 subject: Some("Posthaste account created".to_string()),
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
                 keywords: vec!["$seen".to_string()],
                 ..sample_message("read-message", "archive", Some("mime-read"))
             },
@@ -257,7 +257,7 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
     // recompute depends on (write-through -> indexed read).
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -269,14 +269,14 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
     // A keyword write is reflected in the indexed read.
     store.set_keywords(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         None,
         &SetKeywordsCommand {
             add: vec!["$flagged".to_string()],
             remove: Vec::new(),
         },
     )?;
-    let inbox = store.list_messages(&account, Some(&MailboxId::from("inbox")))?;
+    let inbox = store.list_messages(&account, Some(&MailboxId::test("inbox")))?;
     assert_eq!(inbox.len(), 1);
     assert!(
         inbox[0].is_flagged,
@@ -287,21 +287,21 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
     // mailbox counts.
     store.replace_mailboxes(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         None,
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("archive")],
+            mailbox_ids: vec![MailboxId::test("archive")],
         },
     )?;
     assert!(
         store
-            .list_messages(&account, Some(&MailboxId::from("inbox")))?
+            .list_messages(&account, Some(&MailboxId::test("inbox")))?
             .is_empty(),
         "the move is reflected: gone from inbox",
     );
     assert_eq!(
         store
-            .list_messages(&account, Some(&MailboxId::from("archive")))?
+            .list_messages(&account, Some(&MailboxId::test("archive")))?
             .len(),
         1,
         "the move is reflected: present in archive",
@@ -311,7 +311,7 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
     let total = |id: &str| {
         mailboxes
             .iter()
-            .find(|mailbox| mailbox.id == MailboxId::from(id))
+            .find(|mailbox| mailbox.id == MailboxId::test(id))
             .map_or(-1, |mailbox| mailbox.total_emails)
     };
     assert_eq!(

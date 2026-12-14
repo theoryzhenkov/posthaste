@@ -217,8 +217,8 @@ impl DatabaseStore {
         let rows = statement
             .query_map(params![cursor.0, cursor.1, limit as i64], |row| {
                 Ok(CachedRawBody {
-                    account_id: AccountId(row.get(0)?),
-                    message_id: MessageId(row.get(1)?),
+                    account_id: id_column::<AccountId>(row, 0)?,
+                    message_id: id_column::<MessageId>(row, 1)?,
                     raw_path: row.get(2)?,
                 })
             })

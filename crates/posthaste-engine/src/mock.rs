@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use posthaste_domain_model::{
     AccountId, BlobId, FetchedBody, GatewayError, Identity, MailboxId, MailboxRecord, MessageId,
     MessageReadback, MessageRecord, MutationOutcome, Recipient, ReplyContext, SendMessageRequest,
-    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject, ThreadId,
+    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 use tokio::sync::Notify;
@@ -545,7 +545,7 @@ impl MailGateway for MockJmapGateway {
             .state
             .lock()
             .map_err(|_| GatewayError::Rejected("mock state poisoned".to_string()))?;
-        let id = MailboxId::from(format!("mb-{name}").as_str());
+        let id: MailboxId = samples::id(format!("mb-{name}").as_str());
         state.mailboxes.push(MailboxRecord {
             id: id.clone(),
             name: name.to_string(),
@@ -674,13 +674,13 @@ impl MailGateway for MockJmapGateway {
             state.messages.retain(|message| &message.id != replace);
         }
         bump_revision(&mut state);
-        let new_id = MessageId::from(format!("draft-created-{}", state.revision));
+        let new_id: MessageId = samples::id(format!("draft-created-{}", state.revision).as_str());
         state.messages.push(MessageRecord {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
             id: new_id.clone(),
-            source_thread_id: ThreadId::from(new_id.as_str()),
+            source_thread_id: samples::id(new_id.as_str()),
             remote_blob_id: None,
             subject: Some(request.subject.clone()),
             from_name: request.from.as_ref().and_then(|from| from.name.clone()),

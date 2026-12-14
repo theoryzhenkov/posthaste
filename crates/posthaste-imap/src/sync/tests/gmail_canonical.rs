@@ -3,21 +3,21 @@ use super::*;
 #[test]
 fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
     let sent = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:sent"),
+        mailbox_id: MailboxId::test("imap:mailbox:sent"),
         mailbox_name: "[Gmail]/Sent Mail".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
         highest_modseq: None,
     };
     let starred = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:starred"),
+        mailbox_id: MailboxId::test("imap:mailbox:starred"),
         mailbox_name: "[Gmail]/Starred".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
         highest_modseq: None,
     };
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -67,7 +67,7 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
     .expect("all mail header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -89,9 +89,9 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
     assert_eq!(
         batch.messages[0].mailbox_ids,
         vec![
-            MailboxId::from("imap:mailbox:all"),
-            MailboxId::from("imap:mailbox:sent"),
-            MailboxId::from("imap:mailbox:starred")
+            MailboxId::test("imap:mailbox:all"),
+            MailboxId::test("imap:mailbox:sent"),
+            MailboxId::test("imap:mailbox:starred")
         ]
     );
     assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
@@ -105,14 +105,14 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
 #[test]
 fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
     let inbox = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
         highest_modseq: None,
     };
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -161,7 +161,7 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
     .expect("all mail header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -186,8 +186,8 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
     assert_eq!(
         batch.messages[0].mailbox_ids,
         vec![
-            MailboxId::from("imap:mailbox:all"),
-            MailboxId::from("imap:mailbox:inbox")
+            MailboxId::test("imap:mailbox:all"),
+            MailboxId::test("imap:mailbox:inbox")
         ]
     );
     assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);

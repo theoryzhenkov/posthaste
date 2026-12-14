@@ -4,8 +4,8 @@ use super::*;
 fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account_a = AccountId::from("primary");
-    let account_b = AccountId::from("secondary");
+    let account_a = AccountId::test("primary");
+    let account_b = AccountId::test("secondary");
     setup_source(&store, &account_a, "Primary")?;
     setup_source(&store, &account_b, "Secondary")?;
 
@@ -13,7 +13,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
         &account_a,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -40,7 +40,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
         &account_b,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -65,10 +65,10 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
     )?;
 
     let detail_a = store
-        .get_message_detail(&account_a, &MessageId::from("shared-id"))?
+        .get_message_detail(&account_a, &MessageId::test("shared-id"))?
         .unwrap();
     let detail_b = store
-        .get_message_detail(&account_b, &MessageId::from("shared-id"))?
+        .get_message_detail(&account_b, &MessageId::test("shared-id"))?
         .unwrap();
     assert_ne!(
         detail_a.raw_message.as_ref().unwrap().path,
@@ -81,7 +81,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
 fn message_detail_preserves_recipients() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut message = sample_message("sent-message", "sent", Some("mime"));
@@ -92,7 +92,7 @@ fn message_detail_preserves_recipients() -> Result<(), StoreError> {
     seed_messages(&store, &account, vec![message], "state-1")?;
 
     let detail = store
-        .get_message_detail(&account, &MessageId::from("sent-message"))?
+        .get_message_detail(&account, &MessageId::test("sent-message"))?
         .unwrap();
     assert_eq!(detail.summary.to.len(), 1);
     assert_eq!(detail.summary.to[0].name.as_deref(), Some("Bob Recipient"));
@@ -104,20 +104,20 @@ fn message_detail_preserves_recipients() -> Result<(), StoreError> {
 fn sync_batch_is_atomic_when_junction_insert_fails() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     let result = store.apply_sync_batch(
         &account,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
                 total_emails: 0,
             }],
             messages: vec![MessageRecord {
-                mailbox_ids: vec![MailboxId::from("inbox"), MailboxId::from("inbox")],
+                mailbox_ids: vec![MailboxId::test("inbox"), MailboxId::test("inbox")],
                 ..sample_message("message-1", "inbox", Some("mime"))
             }],
             imap_mailbox_states: Vec::new(),
@@ -146,7 +146,7 @@ fn sync_batch_is_atomic_when_junction_insert_fails() -> Result<(), StoreError> {
 fn event_replay_respects_after_seq() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let first = store.append_event(
         &account,
@@ -178,7 +178,7 @@ fn event_replay_respects_after_seq() -> Result<(), StoreError> {
 fn event_replay_compares_after_seq_as_integer() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     for n in 1..=11 {
         store.append_event(

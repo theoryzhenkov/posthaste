@@ -41,7 +41,7 @@ pub(super) fn imap_sync_batch() -> SyncBatch {
     };
 
     imap_full_sync_batch(
-        &AccountId::from("imap"),
+        &AccountId::test("imap"),
         posthaste_imap::DiscoveredImapAccount {
             capabilities: posthaste_domain_model::ImapCapabilities::default(),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],
@@ -83,7 +83,7 @@ pub(super) fn imap_gmail_label_sync_batch() -> SyncBatch {
     };
 
     imap_full_sync_batch(
-        &AccountId::from("imap-labels"),
+        &AccountId::test("imap-labels"),
         posthaste_imap::DiscoveredImapAccount {
             capabilities: posthaste_domain_model::ImapCapabilities::from_tokens([
                 "IMAP4rev1",
@@ -128,7 +128,7 @@ pub(super) fn imap_gmail_flagged_delta_batch(
     );
 
     imap_condstore_delta_sync_batch(
-        &AccountId::from("imap-flags"),
+        &AccountId::test("imap-flags"),
         posthaste_imap::DiscoveredImapAccount {
             capabilities: posthaste_domain_model::ImapCapabilities::from_tokens([
                 "IMAP4rev1",
@@ -174,7 +174,7 @@ pub(super) fn imap_single_label_vanished_batch(
         .expect("initial fixture should have an INBOX location");
 
     imap_condstore_delta_sync_batch(
-        &AccountId::from("imap-labels"),
+        &AccountId::test("imap-labels"),
         posthaste_imap::DiscoveredImapAccount {
             capabilities: posthaste_domain_model::ImapCapabilities::from_tokens([
                 "IMAP4rev1",

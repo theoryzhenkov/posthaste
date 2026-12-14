@@ -162,8 +162,8 @@ fn parse_message_cursor(cursor: &str) -> Result<MessageCursor, ApiFailure> {
     }
     Ok(MessageCursor {
         sort_value: sort_value.to_string(),
-        source_id: AccountId::from(source_id),
-        message_id: MessageId::from(message_id),
+        source_id: AccountId::new(source_id).map_err(|_| invalid())?,
+        message_id: MessageId::new(message_id).map_err(|_| invalid())?,
     })
 }
 
@@ -212,8 +212,8 @@ mod tests {
     fn message_cursor_round_trips_multibyte_sort_values() {
         let cursor = MessageCursor {
             sort_value: "Résumé — überprüfen".to_string(),
-            source_id: AccountId::from("acct-1"),
-            message_id: MessageId::from("msg-1"),
+            source_id: AccountId::test("acct-1"),
+            message_id: MessageId::test("msg-1"),
         };
         let parsed = parse_message_cursor(&encode_message_cursor(&cursor)).expect("parses back");
         assert_eq!(parsed.sort_value, cursor.sort_value);

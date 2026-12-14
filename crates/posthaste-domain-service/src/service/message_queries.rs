@@ -140,7 +140,9 @@ impl MailService {
             .draft_registry
             .resolve_draft_entity(account_id, message_id.as_str())?
         {
-            Some(live) if live != message_id.as_str() => Ok(MessageId::from(live.as_str())),
+            Some(live) if live != message_id.as_str() => {
+                Ok(MessageId::new(live.as_str()).map_err(StoreError::from)?)
+            }
             _ => Ok(message_id.clone()),
         }
     }
@@ -517,7 +519,7 @@ pub(crate) fn intent_fold_effect(
                 mailbox_ids: command
                     .mailbox_ids
                     .into_iter()
-                    .map(|mailbox_id| mailbox_id.0)
+                    .map(MailboxId::into_string)
                     .collect(),
             }))
         }
@@ -560,14 +562,19 @@ pub(crate) fn project_record(
         mailbox_ids: record
             .mailbox_ids
             .iter()
-            .map(|mailbox_id| mailbox_id.0.clone())
+            .map(|mailbox_id| mailbox_id.as_str().to_string())
             .collect(),
     };
     match replay_message(base, &assertions) {
         MessageOutcome::Removed => Ok(None),
         MessageOutcome::Present(state) => {
             record.keywords = state.keywords;
-            record.mailbox_ids = state.mailbox_ids.into_iter().map(MailboxId).collect();
+            record.mailbox_ids = state
+                .mailbox_ids
+                .into_iter()
+                .map(MailboxId::new)
+                .collect::<Result<_, _>>()
+                .map_err(StoreError::from)?;
             Ok(Some(record))
         }
     }

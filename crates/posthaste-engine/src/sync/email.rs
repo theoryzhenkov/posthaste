@@ -150,7 +150,9 @@ async fn fetch_email_delta(
             .await
             .map_err(map_gateway_error)?;
         page_count += 1;
-        deleted.extend(changes.destroyed().iter().cloned().map(MessageId));
+        for destroyed in changes.destroyed() {
+            deleted.push(MessageId::new(destroyed.as_str())?);
+        }
         let fetch_ids: Vec<String> = changes
             .created()
             .iter()
@@ -170,7 +172,7 @@ async fn fetch_email_delta(
                 .map_err(map_gateway_error)?
                 .take_list()
             {
-                upsert.push(to_message_record(&email));
+                upsert.push(to_message_record(&email)?);
             }
         }
         current_state = changes.new_state().to_string();
@@ -267,7 +269,10 @@ async fn fetch_email_full_streamed(
              skipping prune-by-absence this cycle"
         );
     }
-    let remote_message_ids: Vec<MessageId> = email_ids.iter().cloned().map(MessageId).collect();
+    let remote_message_ids: Vec<MessageId> = email_ids
+        .iter()
+        .map(|id| MessageId::new(id.as_str()))
+        .collect::<Result<_, _>>()?;
     if !email_ids.is_empty() {
         let chunk_count = email_ids.len().div_ceil(100);
         let mut fetched_count = 0usize;
@@ -278,8 +283,11 @@ async fn fetch_email_full_streamed(
                 .ids(chunk.iter().map(String::as_str))
                 .properties(email_metadata_properties());
             let mut response = request.send_get_email().await.map_err(map_gateway_error)?;
-            let page: Vec<MessageRecord> =
-                response.take_list().iter().map(to_message_record).collect();
+            let page: Vec<MessageRecord> = response
+                .take_list()
+                .iter()
+                .map(to_message_record)
+                .collect::<Result<_, _>>()?;
             fetched_count += page.len();
             sink.emit(SyncBatch {
                 messages: page,

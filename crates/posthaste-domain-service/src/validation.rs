@@ -326,7 +326,7 @@ mod tests {
 
     fn valid_account(id: &str) -> AccountSettings {
         AccountSettings {
-            id: AccountId::from(id),
+            id: AccountId::test(id),
             name: "Account".to_string(),
             full_name: None,
             signature: None,
@@ -360,7 +360,7 @@ mod tests {
 
     fn smart_mailbox(id: &str) -> SmartMailbox {
         SmartMailbox {
-            id: SmartMailboxId::from(id),
+            id: SmartMailboxId::test(id),
             name: "Mailbox".to_string(),
             kind: SmartMailboxKind::User,
             default_key: None,
@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn snapshot_rejects_dangling_default_account() {
         let mut snapshot = valid_snapshot();
-        snapshot.app_settings.default_account_id = Some(AccountId::from("missing"));
+        snapshot.app_settings.default_account_id = Some(AccountId::test("missing"));
 
         let errors = validation_errors(&snapshot);
 

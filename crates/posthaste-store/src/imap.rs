@@ -200,7 +200,7 @@ fn imap_mailbox_state_from_row(row: &Row<'_>) -> rusqlite::Result<ImapMailboxSyn
     let highest_modseq = optional_u64_text_from_row(row, 4, "highest_modseq")?.map(ImapModSeq);
     let partial_initial_uid = optional_u32_from_row(row, 5, "partial_initial_uid")?.map(ImapUid);
     Ok(ImapMailboxSyncState {
-        mailbox_id: MailboxId(row.get(0)?),
+        mailbox_id: id_column::<MailboxId>(row, 0)?,
         mailbox_name: row.get(1)?,
         uid_validity: ImapUidValidity(uid_validity),
         highest_uid,
@@ -212,8 +212,8 @@ fn imap_mailbox_state_from_row(row: &Row<'_>) -> rusqlite::Result<ImapMailboxSyn
 
 fn imap_message_location_from_row(row: &Row<'_>) -> rusqlite::Result<ImapMessageLocation> {
     Ok(ImapMessageLocation {
-        message_id: MessageId(row.get(0)?),
-        mailbox_id: MailboxId(row.get(1)?),
+        message_id: id_column::<MessageId>(row, 0)?,
+        mailbox_id: id_column::<MailboxId>(row, 1)?,
         uid_validity: ImapUidValidity(u32_from_row(row, 2, "uid_validity")?),
         uid: ImapUid(u32_from_row(row, 3, "uid")?),
         modseq: optional_u64_text_from_row(row, 4, "modseq")?.map(ImapModSeq),

@@ -135,7 +135,7 @@ fn fetch_automation_backfill_job(
         .map(
             |(account_id, rule_fingerprint, status, attempts, last_error, updated_at)| {
                 Ok(AutomationBackfillJob {
-                    account_id: AccountId::from(account_id),
+                    account_id: AccountId::new(account_id)?,
                     rule_fingerprint,
                     status: parse_automation_backfill_status(status)?,
                     attempts,

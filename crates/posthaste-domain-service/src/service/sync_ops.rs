@@ -571,7 +571,8 @@ impl MailService {
             // id. Retire the send op and re-derive its provisional Sent row —
             // the derived entry drops, base serves the copy, and the client
             // prunes the provisional id.
-            let send_row_id = MessageId::from(operation.entity.id.as_str());
+            let send_row_id =
+                MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
             let account_id_owned = account_id.clone();
             // Atomic: retire the send op and re-derive its provisional Sent
             // row in ONE transaction (no orphan window between remove and

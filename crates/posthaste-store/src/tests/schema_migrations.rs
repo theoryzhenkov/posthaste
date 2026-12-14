@@ -96,7 +96,7 @@ fn legacy_v0_database_migrates_once_on_open() -> Result<(), StoreError> {
     // Build a working store, seed it, then rewind it to v0.
     {
         let store = DatabaseStore::open(&db_path, root.join("data"))?;
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary")?;
         seed_messages(
             &store,
@@ -110,7 +110,7 @@ fn legacy_v0_database_migrates_once_on_open() -> Result<(), StoreError> {
     // Reopen: migration v1 must run — triggers dropped, columns dropped,
     // version stamped — and the store must remain fully functional.
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let mailboxes = store.list_mailboxes(&account)?;
     assert!(
         mailboxes
@@ -170,7 +170,7 @@ fn v4_normalizes_offset_received_at_and_restores_date_sort_order() -> Result<(),
     let db_path = root.join("mail.sqlite");
     {
         let store = DatabaseStore::open(&db_path, root.join("data"))?;
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary")?;
         seed_messages(
             &store,
@@ -213,7 +213,7 @@ fn v4_normalizes_offset_received_at_and_restores_date_sort_order() -> Result<(),
     }
 
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     // Walk Date-DESC one row per page so every boundary is a cursor seam.
     let mut order = Vec::new();
     let mut cursor = None;
@@ -312,7 +312,7 @@ fn v5_parks_stranded_pin_on_a_pre_additive_outbox_database() -> Result<(), Store
     // (additive outbox columns and their indexes removed).
     {
         let store = DatabaseStore::open(&db_path, root.join("data"))?;
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary")?;
     }
     downgrade_to_v4_pre_additive_outbox(&db_path);
@@ -346,7 +346,7 @@ fn v5_parks_stranded_pin_on_a_pre_additive_outbox_database() -> Result<(), Store
     // (1) The database opens successfully through the normal path — the v5
     // migration ensured its own columns before the PARK insert.
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     // (2) The stranded pin came back as a recoverable Failed draftCreate content
     // op, surfaced through the unchanged pendingOperations path.
@@ -433,7 +433,7 @@ fn downgrade_to_v5_pre_recipient_columns(path: &std::path::Path) {
 fn v6_republishes_the_effective_view_over_the_recipient_columns() -> Result<(), StoreError> {
     let root = temp_root();
     let db_path = root.join("mail.sqlite");
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     {
         let store = DatabaseStore::open(&db_path, root.join("data"))?;
         setup_source(&store, &account, "Primary")?;
@@ -450,7 +450,7 @@ fn v6_republishes_the_effective_view_over_the_recipient_columns() -> Result<(), 
     assert_eq!(user_version(&raw(&db_path)), crate::db::SCHEMA_VERSION);
     // The read that goes through the view: it would raise "no such column"
     // against the stale definition.
-    let rows = store.list_messages(&account, Some(&MailboxId::from("inbox")))?;
+    let rows = store.list_messages(&account, Some(&MailboxId::test("inbox")))?;
     assert_eq!(rows.len(), 1, "the upgraded database still serves its mail");
     assert!(
         rows[0].cc.is_empty(),

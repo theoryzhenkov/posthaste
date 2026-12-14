@@ -47,10 +47,10 @@ impl Rfc5322CanonicalMessageProfile {
             .as_deref()
             .filter(|message_id| !message_id.is_empty())
             .map(|message_id| {
-                MessageId(format!(
-                    "imap:gmail:rfc822msgid:{}",
-                    hex::encode(message_id.as_bytes())
-                ))
+                posthaste_domain_model::prefixed_id(
+                    "imap:gmail:rfc822msgid:",
+                    hex::encode(message_id.as_bytes()),
+                )
             })
             .unwrap_or_else(|| message.id.clone())
     }

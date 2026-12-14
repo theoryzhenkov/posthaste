@@ -338,7 +338,7 @@ impl MailGateway for MutationGateway {
     ) -> Result<MailboxId, GatewayError> {
         // Return a deterministic id derived from the name so the service's
         // create-then-resync path can be asserted end to end.
-        Ok(MailboxId::from(format!("mb-{name}").as_str()))
+        Ok(MailboxId::test(format!("mb-{name}").as_str()))
     }
 
     async fn rename_mailbox(
@@ -462,7 +462,7 @@ impl MailGateway for MutationGateway {
         if let Some((_, id)) = committed.iter().find(|(key, _)| key == idempotency_key) {
             return Ok(id.clone());
         }
-        let new_id = MessageId::from(format!("provider-draft-{call_index}"));
+        let new_id = MessageId::test(format!("provider-draft-{call_index}"));
         // Record the commit *before* applying the configured outcome, so an `Err`
         // outcome models "created+destroyed server-side but the response was lost."
         committed.push((idempotency_key.to_string(), new_id.clone()));

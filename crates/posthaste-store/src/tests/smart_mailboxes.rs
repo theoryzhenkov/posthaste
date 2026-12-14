@@ -4,8 +4,8 @@ use super::*;
 fn smart_mailbox_queries_messages_across_enabled_sources() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account_a = AccountId::from("primary");
-    let account_b = AccountId::from("secondary");
+    let account_a = AccountId::test("primary");
+    let account_b = AccountId::test("secondary");
     setup_source(&store, &account_a, "Primary")?;
     setup_source(&store, &account_b, "Secondary")?;
 
@@ -14,7 +14,7 @@ fn smart_mailbox_queries_messages_across_enabled_sources() -> Result<(), StoreEr
             account,
             &SyncBatch {
                 mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("inbox"),
+                    id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
                     role: Some("inbox".to_string()),
                     unread_emails: 0,
@@ -72,8 +72,8 @@ fn smart_mailbox_queries_messages_across_enabled_sources() -> Result<(), StoreEr
 fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account_a = AccountId::from("primary");
-    let account_b = AccountId::from("secondary");
+    let account_a = AccountId::test("primary");
+    let account_b = AccountId::test("secondary");
     setup_source(&store, &account_a, "Primary")?;
     setup_source(&store, &account_b, "Secondary")?;
 
@@ -82,14 +82,14 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
         &SyncBatch {
             mailboxes: vec![
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("archive"),
+                    id: MailboxId::test("archive"),
                     name: "Archive".to_string(),
                     role: Some("archive".to_string()),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("inbox"),
+                    id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
                     role: Some("inbox".to_string()),
                     unread_emails: 0,
@@ -99,13 +99,13 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             messages: vec![
                 MessageRecord {
                     received_at: "2026-03-31T11:00:00Z".to_string(),
-                    mailbox_ids: vec![MailboxId::from("inbox")],
+                    mailbox_ids: vec![MailboxId::test("inbox")],
                     keywords: vec!["$flagged".to_string(), "zeta".to_string()],
                     ..sample_message("newer", "inbox", Some("mime-newer"))
                 },
                 MessageRecord {
                     received_at: "2026-03-31T10:00:00Z".to_string(),
-                    mailbox_ids: vec![MailboxId::from("archive"), MailboxId::from("inbox")],
+                    mailbox_ids: vec![MailboxId::test("archive"), MailboxId::test("inbox")],
                     keywords: vec!["$seen".to_string(), "alpha".to_string()],
                     ..sample_message("shared-id", "inbox", Some("mime-a"))
                 },
@@ -131,14 +131,14 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
         &account_b,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("trash"),
+                id: MailboxId::test("trash"),
                 name: "Trash".to_string(),
                 role: Some("trash".to_string()),
                 unread_emails: 0,
                 total_emails: 0,
             }],
             messages: vec![MessageRecord {
-                mailbox_ids: vec![MailboxId::from("trash")],
+                mailbox_ids: vec![MailboxId::test("trash")],
                 keywords: vec!["beta".to_string()],
                 ..sample_message("shared-id", "trash", Some("mime-b"))
             }],
@@ -167,14 +167,14 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             .collect::<Vec<_>>(),
         vec!["newer", "shared-id"]
     );
-    assert_eq!(listed[0].mailbox_ids, vec![MailboxId::from("inbox")]);
+    assert_eq!(listed[0].mailbox_ids, vec![MailboxId::test("inbox")]);
     assert_eq!(
         listed[0].keywords,
         vec!["$flagged".to_string(), "zeta".to_string()]
     );
     assert_eq!(
         listed[1].mailbox_ids,
-        vec![MailboxId::from("archive"), MailboxId::from("inbox")]
+        vec![MailboxId::test("archive"), MailboxId::test("inbox")]
     );
     assert_eq!(
         listed[1].keywords,
@@ -195,7 +195,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
     })?;
     assert_eq!(queried.len(), 1);
     assert_eq!(queried[0].source_id, account_b);
-    assert_eq!(queried[0].mailbox_ids, vec![MailboxId::from("trash")]);
+    assert_eq!(queried[0].mailbox_ids, vec![MailboxId::test("trash")]);
     assert_eq!(queried[0].keywords, vec!["beta".to_string()]);
     Ok(())
 }
@@ -225,7 +225,7 @@ fn single_condition_rule(
 fn size_field_compiles_numeric_comparisons() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     seed_messages(
@@ -300,7 +300,7 @@ fn size_field_compiles_numeric_comparisons() -> Result<(), StoreError> {
 fn to_field_matches_recipients_in_to_json() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     seed_messages(
@@ -390,7 +390,7 @@ fn to_field_matches_recipients_in_to_json() -> Result<(), StoreError> {
 fn text_match_operators_begins_ends_regex() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     seed_messages(
@@ -498,7 +498,7 @@ fn now_offset_rfc3339(store: &DatabaseStore, modifier: &str) -> Result<String, S
 fn relative_date_condition_rolls_with_now() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // Seed relative to the *real* clock: one message 3 days old, one 10 days
@@ -570,7 +570,7 @@ fn relative_date_condition_rolls_with_now() -> Result<(), StoreError> {
 fn date_field_accepts_legacy_string_and_typed_absolute() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     seed_messages(

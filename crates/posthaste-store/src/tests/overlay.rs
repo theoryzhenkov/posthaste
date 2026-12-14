@@ -58,7 +58,7 @@ fn seeded(store: &DatabaseStore, account: &AccountId) -> Result<(), StoreError> 
 fn overlay_row_overrides_base_for_rule_queries() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     // Fold output: message-1 marked unread ($seen removed) and moved to
@@ -95,7 +95,7 @@ fn overlay_row_overrides_base_for_rule_queries() -> Result<(), StoreError> {
         .iter()
         .find(|item| item.id.as_str() == "message-1")
         .expect("overlaid message still pages");
-    assert_eq!(folded_row.mailbox_ids, vec![MailboxId::from("archive")]);
+    assert_eq!(folded_row.mailbox_ids, vec![MailboxId::test("archive")]);
     assert!(folded_row.keywords.is_empty(), "keywords come from overlay");
     assert!(!folded_row.is_read, "is_read derives from folded keywords");
 
@@ -109,10 +109,10 @@ fn overlay_row_overrides_base_for_rule_queries() -> Result<(), StoreError> {
 fn tombstone_hides_message_and_retire_restores_it() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
-    store.tombstone_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.tombstone_overlay_message(&account, &MessageId::test("message-2"))?;
     assert_eq!(
         page_ids(&store, &subject_rule("Hello"))?,
         vec!["message-1"],
@@ -123,7 +123,7 @@ fn tombstone_hides_message_and_retire_restores_it() -> Result<(), StoreError> {
 
     // Retire (op reverted or confirmed-and-synced): base shows through again,
     // with its original values.
-    store.remove_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.remove_overlay_message(&account, &MessageId::test("message-2"))?;
     assert_eq!(
         page_ids(&store, &subject_rule("Hello"))?,
         vec!["message-2", "message-1"],
@@ -137,7 +137,7 @@ fn tombstone_hides_message_and_retire_restores_it() -> Result<(), StoreError> {
 fn overlay_only_row_appears_before_any_sync() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     // A pending draft create: no base row exists yet.
@@ -160,12 +160,12 @@ fn overlay_only_row_appears_before_any_sync() -> Result<(), StoreError> {
     )?;
     assert_eq!(
         page.items[0].mailbox_ids,
-        vec![MailboxId::from("drafts")],
+        vec![MailboxId::test("drafts")],
         "membership hydrates from the overlay set"
     );
 
     // Retire without it ever reaching base (e.g. the create was reverted).
-    store.remove_overlay_message(&account, &MessageId::from("draft-local-1"))?;
+    store.remove_overlay_message(&account, &MessageId::test("draft-local-1"))?;
     assert!(page_ids(&store, &keyword_rule("$draft"))?.is_empty());
     Ok(())
 }
@@ -174,7 +174,7 @@ fn overlay_only_row_appears_before_any_sync() -> Result<(), StoreError> {
 fn refold_upsert_replaces_prior_overlay_state() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     let mut first_fold = sample_message("message-1", "archive", None);
@@ -198,7 +198,7 @@ fn refold_upsert_replaces_prior_overlay_state() -> Result<(), StoreError> {
         .iter()
         .find(|item| item.id.as_str() == "message-1")
         .expect("refolded message pages");
-    assert_eq!(row.mailbox_ids, vec![MailboxId::from("trash")]);
+    assert_eq!(row.mailbox_ids, vec![MailboxId::test("trash")]);
     assert_eq!(row.keywords, vec!["$seen".to_string()]);
     assert!(row.is_read, "is_read re-derived from the second fold");
     Ok(())
@@ -208,10 +208,10 @@ fn refold_upsert_replaces_prior_overlay_state() -> Result<(), StoreError> {
 fn tombstone_then_upsert_clears_the_tombstone() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
-    let target = MessageId::from("message-1");
+    let target = MessageId::test("message-1");
     store.tombstone_overlay_message(&account, &target)?;
     assert_eq!(page_ids(&store, &subject_rule("Hello"))?.len(), 1);
 
@@ -227,7 +227,7 @@ fn strangled_read_ports_serve_the_fold() -> Result<(), StoreError> {
     // The second strangle wave: list/detail/tags/search read `_effective` too.
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     // Fold: message-1 moved inbox→archive with a tag keyword, unread.
@@ -236,18 +236,18 @@ fn strangled_read_ports_serve_the_fold() -> Result<(), StoreError> {
     store.upsert_overlay_message(&account, &folded)?;
 
     // list_messages honors the folded membership on both filter branches.
-    let inbox = store.list_messages(&account, Some(&MailboxId::from("inbox")))?;
+    let inbox = store.list_messages(&account, Some(&MailboxId::test("inbox")))?;
     assert_eq!(inbox.len(), 1, "message-1 left inbox in the fold");
     assert_eq!(inbox[0].id.as_str(), "message-2");
-    let archive = store.list_messages(&account, Some(&MailboxId::from("archive")))?;
+    let archive = store.list_messages(&account, Some(&MailboxId::test("archive")))?;
     assert_eq!(archive.len(), 1);
     assert_eq!(archive[0].id.as_str(), "message-1");
 
     // Detail/summary reads serve folded values.
     let summary = store
-        .get_message_summary(&account, &MessageId::from("message-1"))?
+        .get_message_summary(&account, &MessageId::test("message-1"))?
         .expect("summary for a folded message");
-    assert_eq!(summary.mailbox_ids, vec![MailboxId::from("archive")]);
+    assert_eq!(summary.mailbox_ids, vec![MailboxId::test("archive")]);
     assert!(!summary.is_read);
 
     // Tag aggregation counts the folded (non-$) keyword.
@@ -260,7 +260,7 @@ fn strangled_read_ports_serve_the_fold() -> Result<(), StoreError> {
 
     // FTS search: a tombstoned message drops out of results even though its
     // base content is still indexed.
-    store.tombstone_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.tombstone_overlay_message(&account, &MessageId::test("message-2"))?;
     let hits = store.fts_search_messages(&account, "Hello", 10)?;
     assert_eq!(hits.len(), 1, "tombstoned message hidden from search");
     assert_eq!(hits[0].id.as_str(), "message-1");
@@ -274,7 +274,7 @@ fn mailbox_counts_track_the_fold_instantly() -> Result<(), StoreError> {
     // the rows — no materialized counter, no lag, nothing to drift.
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     let counts = |store: &DatabaseStore| -> Result<Vec<(String, i64, i64)>, StoreError> {
@@ -315,14 +315,14 @@ fn mailbox_counts_track_the_fold_instantly() -> Result<(), StoreError> {
     );
 
     // Tombstone (pending destroy): message-2 leaves the counts too.
-    store.tombstone_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.tombstone_overlay_message(&account, &MessageId::test("message-2"))?;
     assert!(counts(&store)?
         .iter()
         .any(|(id, _, total)| id == "inbox" && *total == 0));
 
     // Retire both: base counts show through unchanged.
-    store.remove_overlay_message(&account, &MessageId::from("message-1"))?;
-    store.remove_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.remove_overlay_message(&account, &MessageId::test("message-1"))?;
+    store.remove_overlay_message(&account, &MessageId::test("message-2"))?;
     assert!(counts(&store)?
         .iter()
         .any(|(id, unread, total)| id == "inbox" && *unread == 0 && *total == 2));
@@ -333,21 +333,21 @@ fn mailbox_counts_track_the_fold_instantly() -> Result<(), StoreError> {
 fn list_overlay_message_ids_inventories_live_and_tombstoned() -> Result<(), StoreError> {
     let root = temp_root();
     let store = overlay_store(&root);
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     seeded(&store, &account)?;
 
     store.upsert_overlay_message(&account, &sample_message("message-1", "archive", None))?;
-    store.tombstone_overlay_message(&account, &MessageId::from("message-2"))?;
+    store.tombstone_overlay_message(&account, &MessageId::test("message-2"))?;
 
     let ids = store.list_overlay_message_ids(&account)?;
     assert_eq!(
         ids,
-        vec![MessageId::from("message-1"), MessageId::from("message-2")],
+        vec![MessageId::test("message-1"), MessageId::test("message-2")],
         "the reseed inventory includes tombstoned entries"
     );
 
     // Account-scoped: another account sees nothing.
-    let other = AccountId::from("secondary");
+    let other = AccountId::test("secondary");
     assert!(store.list_overlay_message_ids(&other)?.is_empty());
     Ok(())
 }

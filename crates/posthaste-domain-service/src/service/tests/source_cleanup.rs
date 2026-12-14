@@ -55,7 +55,7 @@ fn delete_source_clears_default_account_before_removing_it() {
 
 #[test]
 fn reload_config_cleans_up_removed_sources_before_resyncing_projections() {
-    let removed = AccountId::from("removed");
+    let removed = AccountId::test("removed");
     let remaining = sample_source();
     let config = Arc::new(TestConfig {
         sources: vec![remaining.clone()],

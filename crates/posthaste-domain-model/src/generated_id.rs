@@ -32,13 +32,13 @@ impl From<Id> for String {
 
 impl From<Id> for AccountId {
     fn from(id: Id) -> Self {
-        Self::from(id.to_string())
+        Self::new(id.to_string()).expect("a simple UUID is never empty")
     }
 }
 
 impl From<Id> for SmartMailboxId {
     fn from(id: Id) -> Self {
-        Self::from(id.to_string())
+        Self::new(id.to_string()).expect("a simple UUID is never empty")
     }
 }
 

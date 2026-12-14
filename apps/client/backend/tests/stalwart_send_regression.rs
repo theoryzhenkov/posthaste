@@ -50,7 +50,7 @@ async fn jmap_send_without_prior_draft_settles_into_sent_and_leaves_drafts_empty
     let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
         .await
         .expect("JMAP gateway should connect");
-    let account = AccountId::from("jmap-stalwart");
+    let account = AccountId::test("jmap-stalwart");
     harness
         .service
         .sync_account(&account, SyncTrigger::Manual, &gateway, None)

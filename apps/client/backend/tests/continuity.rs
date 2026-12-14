@@ -238,7 +238,7 @@ async fn wait_for_messages(state: &AppState) -> usize {
 fn mock_account(id: &str) -> AccountSettings {
     let now = now_iso8601().expect("clock");
     AccountSettings {
-        id: id.into(),
+        id: AccountId::test(id),
         name: format!("Mock {id}"),
         full_name: None,
         signature: None,
@@ -369,7 +369,7 @@ async fn older_schema_database_migrates_in_place_through_assemble() {
     // op, surfaced through the unchanged pendingOperations path.
     let pending = state
         .service
-        .list_pending_operations(&AccountId::from("primary"))
+        .list_pending_operations(&AccountId::test("primary"))
         .expect("pending operations readable");
     assert!(
         pending
@@ -415,7 +415,7 @@ async fn repaired_store_rebuilds_the_overlay_from_the_salvaged_log() {
     config.save_source(&account).expect("account saved");
     drop(config);
 
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
 
     // Enqueue a parked draft (a DraftCreate op + its derived overlay row).
     let state = assemble(&paths).await;
@@ -423,7 +423,7 @@ async fn repaired_store_rebuilds_the_overlay_from_the_salvaged_log() {
         .service
         .save_draft(
             &account_id,
-            Some(MessageId::from("draft-recover")),
+            Some(MessageId::test("draft-recover")),
             SendMessageRequest {
                 subject: "Recovered".to_string(),
                 body: "parked draft body".to_string(),

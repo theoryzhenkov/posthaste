@@ -20,6 +20,7 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 # `test-util` for `start_paused` virtual-time tests (the cache-worker batch
 # deadline suite drives multi-minute provider stalls without real waits).
 tokio = { workspace = true, features = ["test-util"] }

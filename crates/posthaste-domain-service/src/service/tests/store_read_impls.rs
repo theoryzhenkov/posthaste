@@ -25,14 +25,14 @@ impl MailboxReadStore for TestStore {
         let (sent_unread, sent_total) = counts("sent");
         Ok(vec![
             MailboxSummary {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: inbox_unread,
                 total_emails: inbox_total,
             },
             MailboxSummary {
-                id: MailboxId::from("archive"),
+                id: MailboxId::test("archive"),
                 name: "Archive".to_string(),
                 role: Some("archive".to_string()),
                 unread_emails: archive_unread,
@@ -42,14 +42,14 @@ impl MailboxReadStore for TestStore {
             // synthesized rows' mailbox membership + the S-CONV-2 filing
             // repair target).
             MailboxSummary {
-                id: MailboxId::from("drafts"),
+                id: MailboxId::test("drafts"),
                 name: "Drafts".to_string(),
                 role: Some("drafts".to_string()),
                 unread_emails: drafts_unread,
                 total_emails: drafts_total,
             },
             MailboxSummary {
-                id: MailboxId::from("sent"),
+                id: MailboxId::test("sent"),
                 name: "Sent".to_string(),
                 role: Some("sent".to_string()),
                 unread_emails: sent_unread,
@@ -262,10 +262,10 @@ impl MessageDetailStore for TestStore {
 fn record_to_summary(record: &MessageRecord) -> MessageSummary {
     MessageSummary {
         id: record.id.clone(),
-        source_id: AccountId::from("primary"),
+        source_id: AccountId::test("primary"),
         source_name: "Primary".to_string(),
         source_thread_id: record.source_thread_id.clone(),
-        conversation_id: posthaste_domain_model::ConversationId::from(record.id.as_str()),
+        conversation_id: posthaste_domain_model::ConversationId::test(record.id.as_str()),
         subject: record.subject.clone(),
         from_name: record.from_name.clone(),
         from_email: record.from_email.clone(),

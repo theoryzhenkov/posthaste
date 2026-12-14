@@ -23,7 +23,7 @@ async fn draft_id_header_round_trips_through_save_and_sync() {
     }
 
     let stalwart = StalwartFixture::start();
-    let account = AccountId::from("jmap-stalwart");
+    let account = AccountId::test("jmap-stalwart");
     let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
         .await
         .expect("JMAP gateway should connect");
@@ -67,7 +67,7 @@ async fn identity_get_resolves_over_http_and_websocket() {
     }
 
     let stalwart = StalwartFixture::start();
-    let account = AccountId::from("jmap-stalwart");
+    let account = AccountId::test("jmap-stalwart");
     let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
         .await
         .expect("JMAP gateway should connect");

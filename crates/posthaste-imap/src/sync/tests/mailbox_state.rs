@@ -11,7 +11,7 @@ use crate::ImapMailboxHeaderSnapshot;
 #[test]
 fn header_snapshot_state_uses_select_highestmodseq_for_an_empty_mailbox() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f5370616d"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f5370616d"),
         mailbox_name: "[Gmail]/Spam".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
@@ -37,7 +37,7 @@ fn header_snapshot_state_uses_select_highestmodseq_for_an_empty_mailbox() {
 #[test]
 fn header_snapshot_state_falls_back_to_per_message_modseq() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,

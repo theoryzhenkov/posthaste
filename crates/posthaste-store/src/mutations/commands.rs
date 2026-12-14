@@ -230,11 +230,10 @@ pub(crate) fn destroy_message_tx(
         .query_row_cached(
             "SELECT thread_id FROM message WHERE account_id = ?1 AND id = ?2",
             params![account_id.as_str(), message_id.as_str()],
-            |row| row.get::<_, String>(0),
+            |row| id_column::<ThreadId>(row, 0),
         )
         .optional()
         .map_err(sql_to_store_error)?
-        .map(ThreadId)
         .ok_or_else(|| StoreError::NotFound(format!("message:{}", message_id.as_str())))?;
     delete_message_tx(tx, account_id, message_id)?;
     refresh_thread_projection_tx(tx, account_id, &thread_id)?;

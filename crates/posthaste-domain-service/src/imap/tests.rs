@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn imap_message_id_includes_uid_validity_to_avoid_uid_reuse_aliasing() {
-    let mailbox_id = MailboxId::from("Inbox");
+    let mailbox_id = MailboxId::test("Inbox");
 
     let first = imap_message_id(&mailbox_id, ImapUidValidity(1), ImapUid(42));
     let after_reset = imap_message_id(&mailbox_id, ImapUidValidity(2), ImapUid(42));
@@ -12,8 +12,8 @@ fn imap_message_id_includes_uid_validity_to_avoid_uid_reuse_aliasing() {
 
 #[test]
 fn imap_message_id_encodes_mailbox_id_without_delimiter_ambiguity() {
-    let inbox = imap_message_id(&MailboxId::from("A:B"), ImapUidValidity(1), ImapUid(42));
-    let other = imap_message_id(&MailboxId::from("A"), ImapUidValidity(1), ImapUid(42));
+    let inbox = imap_message_id(&MailboxId::test("A:B"), ImapUidValidity(1), ImapUid(42));
+    let other = imap_message_id(&MailboxId::test("A"), ImapUidValidity(1), ImapUid(42));
 
     assert_eq!(inbox.as_str(), "imap:1:42:413a42");
     assert_ne!(inbox, other);
@@ -22,7 +22,7 @@ fn imap_message_id_encodes_mailbox_id_without_delimiter_ambiguity() {
 #[test]
 fn mailbox_sync_state_tracks_high_watermarks_monotonically() {
     let mut state = ImapMailboxSyncState::new(
-        MailboxId::from("Inbox"),
+        MailboxId::test("Inbox"),
         "Inbox".to_string(),
         ImapUidValidity(7),
         "2026-04-25T00:00:00Z".to_string(),
@@ -41,7 +41,7 @@ fn mailbox_sync_state_tracks_high_watermarks_monotonically() {
 
 fn selected_mailbox(uid_validity: ImapUidValidity) -> ImapSelectedMailbox {
     ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("Inbox"),
+        mailbox_id: MailboxId::test("Inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity,
         uid_next: Some(ImapUid(43)),
@@ -51,7 +51,7 @@ fn selected_mailbox(uid_validity: ImapUidValidity) -> ImapSelectedMailbox {
 
 fn stored_state() -> ImapMailboxSyncState {
     let mut state = ImapMailboxSyncState::new(
-        MailboxId::from("Inbox"),
+        MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
         "2026-04-25T00:00:00Z".to_string(),
@@ -94,7 +94,7 @@ fn planner_resumes_initial_snapshot_from_partial_checkpoint() {
     let capabilities = ImapCapabilities::from_tokens(["IMAP4rev1", "ENABLE", "QRESYNC"]);
     let provider = ProviderProfile::from_imap_capabilities(&capabilities);
     let mut stored = ImapMailboxSyncState::new(
-        MailboxId::from("Inbox"),
+        MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
         "2026-04-25T00:00:00Z".to_string(),
@@ -124,7 +124,7 @@ fn planner_restarts_full_snapshot_when_uidvalidity_changed_mid_initial_sync() {
     let capabilities = ImapCapabilities::from_tokens(["ENABLE", "QRESYNC"]);
     let provider = ProviderProfile::from_imap_capabilities(&capabilities);
     let mut stored = ImapMailboxSyncState::new(
-        MailboxId::from("Inbox"),
+        MailboxId::test("Inbox"),
         "INBOX".to_string(),
         ImapUidValidity(7),
         "2026-04-25T00:00:00Z".to_string(),

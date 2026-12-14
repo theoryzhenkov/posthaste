@@ -52,8 +52,8 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
             let sender = SENDERS[i % SENDERS.len()];
             let mailbox = if i % 4 == 0 { "archive" } else { "inbox" };
             MessageRecord {
-                id: MessageId::from(format!("msg-{i:06}")),
-                source_thread_id: ThreadId::from(format!("thread-{}", i % thread_span)),
+                id: id::<MessageId>(format!("msg-{i:06}")),
+                source_thread_id: id::<ThreadId>(format!("thread-{}", i % thread_span)),
                 remote_blob_id: None,
                 subject: Some(format!("{word} for project {} ({i})", i % 50)),
                 from_name: Some(format!("{sender} example")),
@@ -74,7 +74,7 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
                 ),
                 has_attachment: i % 7 == 0,
                 size: 1024 + (i as i64 % 4096),
-                mailbox_ids: vec![MailboxId::from(mailbox)],
+                mailbox_ids: vec![id::<MailboxId>(mailbox)],
                 keywords: if i % 3 == 0 {
                     vec!["$seen".to_string()]
                 } else {
@@ -100,14 +100,14 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
 fn mailboxes() -> Vec<MailboxRecord> {
     vec![
         MailboxRecord {
-            id: MailboxId::from("inbox"),
+            id: id::<MailboxId>("inbox"),
             name: "Inbox".to_string(),
             role: Some("inbox".to_string()),
             unread_emails: 0,
             total_emails: 0,
         },
         MailboxRecord {
-            id: MailboxId::from("archive"),
+            id: id::<MailboxId>("archive"),
             name: "Archive".to_string(),
             role: Some("archive".to_string()),
             unread_emails: 0,
@@ -145,7 +145,7 @@ pub fn open_empty() -> Fixture {
     let temp = TempDir::new().expect("create temp dir");
     let store = DatabaseStore::open(temp.path().join("mail.sqlite"), temp.path().join("data"))
         .expect("open store");
-    let account = AccountId::from(ACCOUNT);
+    let account = id::<AccountId>(ACCOUNT);
     store
         .upsert_source_projection(&account, "Primary")
         .expect("seed source projection");
@@ -234,7 +234,7 @@ pub fn list_inbox(fixture: &Fixture) -> MessagePage {
         .store
         .list_message_page(
             &fixture.account,
-            Some(&MailboxId::from("inbox")),
+            Some(&id::<MailboxId>("inbox")),
             50,
             None,
             MessageSortField::Date,
@@ -272,7 +272,7 @@ pub fn fts_search(fixture: &Fixture) -> Vec<MessageSummary> {
 /// target: profiling it over [`open_seeded_heavy`] shows how much a body read
 /// costs, which any caller that reaches for full detail still pays.
 pub fn mutate_full_detail(fixture: &Fixture, index: usize) {
-    let id = MessageId::from(format!("msg-{index:06}"));
+    let id = id::<MessageId>(format!("msg-{index:06}"));
     let _ = fixture
         .store
         .get_message_detail(&fixture.account, &id)
@@ -283,7 +283,7 @@ pub fn mutate_full_detail(fixture: &Fixture, index: usize) {
 /// Mutation path (NS1): fold a keyword flip into the OVERLAY plane — the
 /// store write the mutation path performs now (base is sync's alone).
 pub fn mutate(fixture: &Fixture, index: usize) {
-    let id = MessageId::from(format!("msg-{index:06}"));
+    let id = id::<MessageId>(format!("msg-{index:06}"));
     overlay_flag_fold(fixture, &id);
 }
 
@@ -330,8 +330,8 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
     let mut messages = synthetic_messages(count);
     for (offset, message) in messages.iter_mut().enumerate() {
         let index = (round * count + offset) % DEFAULT_MESSAGE_COUNT;
-        message.id = MessageId::from(format!("msg-{index:06}"));
-        message.source_thread_id = ThreadId::from(format!("thread-{}", index / 8));
+        message.id = id::<MessageId>(format!("msg-{index:06}"));
+        message.source_thread_id = id::<ThreadId>(format!("thread-{}", index / 8));
         message.preview = Some(format!(
             "Session round {round} updated preview for message {index}."
         ));
@@ -364,7 +364,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
         messages,
         imap_mailbox_states: vec![
             ImapMailboxSyncState {
-                mailbox_id: MailboxId::from("inbox"),
+                mailbox_id: id::<MailboxId>("inbox"),
                 mailbox_name: "Inbox".to_string(),
                 uid_validity: ImapUidValidity(42),
                 highest_uid: Some(ImapUid((round * count + count) as u32)),
@@ -373,7 +373,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
                 updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
             },
             ImapMailboxSyncState {
-                mailbox_id: MailboxId::from("archive"),
+                mailbox_id: id::<MailboxId>("archive"),
                 mailbox_name: "Archive".to_string(),
                 uid_validity: ImapUidValidity(43),
                 highest_uid: Some(ImapUid((round * count + count / 2) as u32)),
@@ -396,4 +396,12 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
             updated_at: format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1),
         }],
     }
+}
+
+/// Builds a fixture id from a value that is non-empty by construction.
+fn id<T>(raw: impl AsRef<str>) -> T
+where
+    T: for<'a> TryFrom<&'a str, Error = posthaste_domain_model::EmptyId>,
+{
+    T::try_from(raw.as_ref()).expect("fixture ids are non-empty")
 }

@@ -21,6 +21,7 @@ tokio = { workspace = true }
 url = "2.5.8"
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 axum = { workspace = true }
 tokio-tungstenite = "0.28"
 

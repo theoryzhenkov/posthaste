@@ -1,25 +1,32 @@
-use posthaste_domain_model::{
-    BlobId, MailboxId, MailboxRecord, MessageAttachment, MessageId, MessageRecord,
-};
+use posthaste_domain_model::{MailboxRecord, MessageAttachment, MessageRecord};
+
+/// Parses a sample id; every caller passes a non-empty literal or a prefixed
+/// formatted value.
+pub(super) fn id<T>(raw: &str) -> T
+where
+    T: for<'a> TryFrom<&'a str, Error = posthaste_domain_model::EmptyId>,
+{
+    T::try_from(raw).expect("mock ids are non-empty by construction")
+}
 
 pub(super) fn sample_mailboxes() -> Vec<MailboxRecord> {
     vec![
         MailboxRecord {
-            id: MailboxId::from("mb-inbox"),
+            id: id("mb-inbox"),
             name: "Inbox".to_string(),
             role: Some("inbox".to_string()),
             unread_emails: 2,
             total_emails: 3,
         },
         MailboxRecord {
-            id: MailboxId::from("mb-archive"),
+            id: id("mb-archive"),
             name: "Archive".to_string(),
             role: Some("archive".to_string()),
             unread_emails: 0,
             total_emails: 0,
         },
         MailboxRecord {
-            id: MailboxId::from("mb-trash"),
+            id: id("mb-trash"),
             name: "Trash".to_string(),
             role: Some("trash".to_string()),
             unread_emails: 0,
@@ -35,8 +42,8 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
-            id: MessageId::from("em-001"),
-            source_thread_id: posthaste_domain_model::ThreadId::from("th-roadmap"),
+            id: id("em-001"),
+            source_thread_id: id("th-roadmap"),
             remote_blob_id: None,
             subject: Some("Q2 planning priorities".to_string()),
             from_name: Some("Alice Chen".to_string()),
@@ -46,7 +53,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             received_at: "2026-03-31T09:00:00Z".to_string(),
             has_attachment: true,
             size: 48120,
-            mailbox_ids: vec![MailboxId::from("mb-inbox")],
+            mailbox_ids: vec![id("mb-inbox")],
             keywords: vec!["$seen".to_string(), "$flagged".to_string()],
             body_html: Some("<p>Roadmap draft attached.</p>".to_string()),
             body_text: Some("Roadmap draft attached.".to_string()),
@@ -61,8 +68,8 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
-            id: MessageId::from("em-002"),
-            source_thread_id: posthaste_domain_model::ThreadId::from("th-roadmap"),
+            id: id("em-002"),
+            source_thread_id: id("th-roadmap"),
             remote_blob_id: None,
             subject: Some("Re: Q2 planning priorities".to_string()),
             from_name: Some("Marcus Johnson".to_string()),
@@ -72,7 +79,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             received_at: "2026-03-31T09:30:00Z".to_string(),
             has_attachment: false,
             size: 4120,
-            mailbox_ids: vec![MailboxId::from("mb-inbox"), MailboxId::from("mb-archive")],
+            mailbox_ids: vec![id("mb-inbox"), id("mb-archive")],
             keywords: Vec::new(),
             body_html: Some("<p>Looks good; one question on staffing.</p>".to_string()),
             body_text: Some("Looks good; one question on staffing.".to_string()),
@@ -87,8 +94,8 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
-            id: MessageId::from("em-003"),
-            source_thread_id: posthaste_domain_model::ThreadId::from("th-invoice"),
+            id: id("em-003"),
+            source_thread_id: id("th-invoice"),
             remote_blob_id: None,
             subject: Some("Invoice #2026-0312".to_string()),
             from_name: Some("Cloudflare Billing".to_string()),
@@ -98,7 +105,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             received_at: "2026-03-30T15:00:00Z".to_string(),
             has_attachment: true,
             size: 52010,
-            mailbox_ids: vec![MailboxId::from("mb-inbox")],
+            mailbox_ids: vec![id("mb-inbox")],
             keywords: vec!["$seen".to_string()],
             body_html: Some("<p>Your March invoice is ready.</p>".to_string()),
             body_text: Some("Your March invoice is ready.".to_string()),
@@ -122,7 +129,7 @@ pub(super) fn sample_attachments(message_id: &str) -> Vec<MessageAttachment> {
     match message_id {
         "em-001" => vec![MessageAttachment {
             id: "attachment-1".to_string(),
-            blob_id: BlobId::from("blob-roadmap".to_string()),
+            blob_id: id("blob-roadmap"),
             part_id: Some("2".to_string()),
             filename: Some("roadmap.md".to_string()),
             mime_type: "text/markdown".to_string(),
@@ -133,7 +140,7 @@ pub(super) fn sample_attachments(message_id: &str) -> Vec<MessageAttachment> {
         }],
         "em-003" => vec![MessageAttachment {
             id: "attachment-1".to_string(),
-            blob_id: BlobId::from("blob-invoice".to_string()),
+            blob_id: id("blob-invoice"),
             part_id: Some("2".to_string()),
             filename: Some("invoice-2026-0312.txt".to_string()),
             mime_type: "text/plain".to_string(),

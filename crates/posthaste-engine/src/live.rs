@@ -206,13 +206,14 @@ impl LiveJmapGateway {
             .map_err(map_gateway_error)?
             .take_list();
 
-        mailboxes
+        let id = mailboxes
             .into_iter()
             .find(|mailbox| mailbox.role() == role)
-            .and_then(|mailbox| mailbox.id().map(|id| MailboxId::from(id.to_string())))
+            .and_then(|mailbox| mailbox.id().map(str::to_string))
             .ok_or_else(|| {
                 GatewayError::Rejected(format!("required {role:?} mailbox not available"))
-            })
+            })?;
+        Ok(MailboxId::new(id)?)
     }
 
     pub(crate) fn ws(&self) -> Option<&Arc<crate::ws_connection::SharedWsConnection>> {

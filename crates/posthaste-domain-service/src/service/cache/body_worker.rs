@@ -168,7 +168,8 @@ impl MailService {
                 continue;
             }
 
-            let message_id = MessageId::from(candidate.message_id.as_str());
+            let message_id =
+                MessageId::new(candidate.message_id.as_str()).map_err(StoreError::from)?;
             self.cache_store.mark_cache_object_state(
                 account_id,
                 &message_id,

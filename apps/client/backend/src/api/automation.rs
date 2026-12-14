@@ -8,17 +8,14 @@ use posthaste_client_models::{
     CreateAutomationRuleIntent, DeleteAutomationRuleIntent, UpdateAutomationRuleIntent,
 };
 use posthaste_domain_model::{
-    AccountId, AppSettings, DomainEvent, MessageSortField, SortDirection,
-    EVENT_TOPIC_SETTINGS_UPDATED,
+    AppSettings, DomainEvent, MessageSortField, SortDirection, EVENT_TOPIC_SETTINGS_UPDATED,
 };
 use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
-use super::{now_rfc3339, offload_read, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
+use super::{
+    app_event_account_id, now_rfc3339, offload_read, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT,
+};
 use crate::AppState;
-
-/// The settings document is global, but every domain event names an account;
-/// settings events carry this pseudo id.
-const SETTINGS_EVENT_ACCOUNT_ID: &str = "app";
 
 pub(crate) fn evaluate_rule_preview(
     app: &AppState,
@@ -138,7 +135,7 @@ where
     }
     app.events.publish(&[DomainEvent {
         seq: 0,
-        account_id: AccountId::from(SETTINGS_EVENT_ACCOUNT_ID),
+        account_id: app_event_account_id(),
         topic: EVENT_TOPIC_SETTINGS_UPDATED.to_string(),
         occurred_at: now_rfc3339(),
         mailbox_id: None,

@@ -50,7 +50,7 @@ async fn main() {
         .format(&time::format_description::well_known::Rfc3339)
         .expect("format timestamp");
     let settings = AccountSettings {
-        id: AccountId::from("dev"),
+        id: AccountId::test("dev"),
         name: "dev".to_string(),
         full_name: Some("Dev Account".to_string()),
         signature: None,
@@ -79,7 +79,7 @@ async fn main() {
                 .format(&time::format_description::well_known::Rfc3339)
                 .expect("format timestamp");
             let mock = AccountSettings {
-                id: AccountId::from("mockdev"),
+                id: AccountId::test("mockdev"),
                 name: "mockdev".to_string(),
                 full_name: Some("Slow Mock".to_string()),
                 signature: None,

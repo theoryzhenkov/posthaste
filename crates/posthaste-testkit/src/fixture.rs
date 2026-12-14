@@ -9,6 +9,7 @@
 //! Only `driver = "mock"` is supported today; JMAP / provider-state fixtures
 //! land with the live read-path (see `docs/eph/PLAN-L2-testkit-roadmap`).
 
+use crate::id;
 use posthaste_domain_model::{MailboxId, MessageId, MessageRecord, SystemKeyword, ThreadId};
 
 /// A parsed fixture: a set of accounts with their messages.
@@ -90,7 +91,7 @@ impl FixtureMessage {
             record.keywords = keywords;
         }
         if let Some(thread_id) = self.thread_id {
-            record.source_thread_id = ThreadId::from(thread_id);
+            record.source_thread_id = id::<ThreadId>(thread_id);
         }
         if let Some(rfc_message_id) = self.rfc_message_id {
             record.rfc_message_id = Some(rfc_message_id);
@@ -136,17 +137,18 @@ fn default_keywords() -> Vec<String> {
 /// `seed_messages` tuple helper.
 pub(crate) fn default_message(message_id: &str, mailbox_id: &str) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(message_id),
-        source_thread_id: ThreadId::from(format!("thread-{message_id}")),
         subject: Some(format!("Subject {message_id}")),
         from_name: Some("Alice".to_string()),
         from_email: Some("alice@example.com".to_string()),
         preview: Some("Preview".to_string()),
         received_at: "2026-03-31T10:00:00Z".to_string(),
         size: 42,
-        mailbox_ids: vec![MailboxId::from(mailbox_id)],
+        mailbox_ids: vec![id::<MailboxId>(mailbox_id)],
         keywords: default_keywords(),
         rfc_message_id: Some(format!("<{message_id}@example.test>")),
-        ..Default::default()
+        ..MessageRecord::blank(
+            id::<MessageId>(message_id),
+            id::<ThreadId>(format!("thread-{message_id}")),
+        )
     }
 }

@@ -107,11 +107,20 @@ pub(crate) fn bool_to_i64(value: bool) -> i64 {
 /// Wraps a rusqlite error into a `StoreError`, distinguishing database
 /// corruption so callers can offer a repair pathway.
 pub(crate) fn sql_to_store_error(err: rusqlite::Error) -> StoreError {
-    if is_corruption_error(&err) {
+    if is_corruption_error(&err) || is_empty_id_error(&err) {
         StoreError::Corruption(err.to_string())
     } else {
         StoreError::Failure(err.to_string())
     }
+}
+
+/// Returns true when a rusqlite error is an `id_column` empty-id rejection.
+fn is_empty_id_error(err: &rusqlite::Error) -> bool {
+    matches!(
+        err,
+        rusqlite::Error::FromSqlConversionFailure(_, _, source)
+            if source.is::<EmptyId>()
+    )
 }
 
 /// Returns true when a rusqlite error indicates a corrupt or non-database file

@@ -153,7 +153,7 @@ async fn full_streamed_sync_emits_mailbox_then_message_chunks_and_a_reconciliati
     let mut sink = RecordingSink::default();
     let outcome = crate::live_sync::sync_account_streamed(
         &client,
-        &posthaste_domain_model::AccountId::from("acc1"),
+        &posthaste_domain_model::AccountId::test("acc1"),
         &[],
         None,
         &mut sink,
@@ -240,7 +240,7 @@ async fn full_snapshot_pages_a_capped_email_query_to_exhaustion_and_prunes() {
     let mut sink = RecordingSink::default();
     let outcome = crate::live_sync::sync_account_streamed(
         &client,
-        &posthaste_domain_model::AccountId::from("acc1"),
+        &posthaste_domain_model::AccountId::test("acc1"),
         &[],
         None,
         &mut sink,
@@ -326,7 +326,7 @@ async fn capped_email_query_that_cannot_be_paged_refuses_to_prune() {
     let mut sink = RecordingSink::default();
     let outcome = crate::live_sync::sync_account_streamed(
         &client,
-        &posthaste_domain_model::AccountId::from("acc1"),
+        &posthaste_domain_model::AccountId::test("acc1"),
         &[],
         None,
         &mut sink,
@@ -394,7 +394,7 @@ async fn full_snapshot_expunge_shifting_id_across_page_boundary_withholds_prune(
     let mut sink = RecordingSink::default();
     let outcome = crate::live_sync::sync_account_streamed(
         &client,
-        &posthaste_domain_model::AccountId::from("acc1"),
+        &posthaste_domain_model::AccountId::test("acc1"),
         &[],
         None,
         &mut sink,
@@ -446,7 +446,7 @@ async fn full_snapshot_new_mail_during_pagination_withholds_prune() {
     let mut sink = RecordingSink::default();
     let outcome = crate::live_sync::sync_account_streamed(
         &client,
-        &posthaste_domain_model::AccountId::from("acc1"),
+        &posthaste_domain_model::AccountId::test("acc1"),
         &[],
         None,
         &mut sink,

@@ -222,7 +222,7 @@ impl MailService {
         let key = draft_key.to_string();
         let resolved = self.draft_registry.resolve_draft_entity(account_id, &key)?;
         let live = resolved.clone().unwrap_or_else(|| key.clone());
-        let live_id = MessageId::from(live.as_str());
+        let live_id = MessageId::new(live.as_str()).map_err(StoreError::from)?;
         // A discard of a draft with no live visible row must surface — the
         // client reverts the optimistic fold and shows the error. The effective
         // read covers both a synced draft and a queued-only one.
@@ -299,12 +299,13 @@ impl MailService {
         account_id: &AccountId,
         draft_key: &str,
     ) -> Result<MessageId, ServiceError> {
-        Ok(MessageId::from(
+        Ok(MessageId::new(
             self.draft_registry
                 .resolve_draft_entity(account_id, draft_key)?
                 .unwrap_or_else(|| draft_key.to_string())
                 .as_str(),
-        ))
+        )
+        .map_err(StoreError::from)?)
     }
 
     /// Whether `draft_key` names a message already in the projection — i.e. a
@@ -317,7 +318,8 @@ impl MailService {
         account_id: &AccountId,
         draft_key: &str,
     ) -> Result<bool, ServiceError> {
-        let message_id = MessageId::from(draft_key);
+        let message_id = MessageId::new(draft_key)
+            .map_err(|error| posthaste_domain_model::ConfigError::Validation(error.to_string()))?;
         Ok(!self
             .message_mailboxes
             .get_message_mailboxes(account_id, &message_id)?
@@ -408,20 +410,19 @@ impl MailService {
                     self.draft_registry
                         .set_draft_alias(account_id, key, new_id.as_str())?;
                     if rotated {
-                        let diff = self
-                            .refresh_message_overlay(account_id, &MessageId::from(key))
-                            .await?;
+                        let old_id = MessageId::new(key).map_err(StoreError::from)?;
+                        let diff = self.refresh_message_overlay(account_id, &old_id).await?;
                         if diff.effectively_retired() {
                             events.push(self.events.append_event(
                                 account_id,
                                 EVENT_TOPIC_MESSAGE_UPDATED,
                                 None,
-                                Some(&MessageId::from(key)),
+                                Some(&old_id),
                                 serde_json::json!({ "messageId": key, "deleted": true }),
                             )?);
                         }
                     }
-                    let live_id = MessageId::from(new_id.as_str());
+                    let live_id = new_id.clone();
                     self.refresh_message_overlay(account_id, &live_id).await?;
                     if let Some(summary) = self
                         .message_detail_reader
@@ -516,7 +517,7 @@ impl MailService {
                         .draft_registry
                         .resolve_draft_entity(account_id, key)?
                         .unwrap_or_else(|| key.to_string());
-                    let live_id = MessageId::from(live.as_str());
+                    let live_id = MessageId::new(live.as_str()).map_err(StoreError::from)?;
                     self.draft_registry.remove_draft_alias(account_id, key)?;
                     let base_has_row = {
                         let overlay = self.overlay.clone();
@@ -554,7 +555,7 @@ impl MailService {
         // The old live id, if the provider rotated it away: the fold now lands
         // at the new id, so re-derive the old one to retire its stale row.
         if old_live != new_live {
-            let old_id = MessageId::from(old_live);
+            let old_id = MessageId::new(old_live).map_err(StoreError::from)?;
             let diff = self.refresh_message_overlay(account_id, &old_id).await?;
             if diff.effectively_retired() {
                 events.push(self.events.append_event(

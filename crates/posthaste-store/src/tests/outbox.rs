@@ -11,8 +11,8 @@ const NOW: &str = "2026-06-21T00:00:00Z";
 
 fn operation(id: &str, entity_id: &str, kind: OperationKind, state: OperationState) -> Operation {
     Operation {
-        id: OperationId::from(id),
-        account_id: AccountId::from("primary"),
+        id: OperationId::test(id),
+        account_id: AccountId::test("primary"),
         entity: OperationEntity {
             kind: OperationEntityKind::Draft,
             id: entity_id.to_string(),
@@ -40,7 +40,7 @@ fn scheduled_send(id: &str, send_at: &str, state: OperationState) -> Operation {
 fn enqueue_is_idempotent_on_operation_id() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let op = operation(
         "op-1",
@@ -70,7 +70,7 @@ fn enqueue_is_idempotent_on_operation_id() -> Result<(), StoreError> {
 fn flushable_lists_pending_and_inflight_in_insertion_order() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-1",
@@ -113,7 +113,7 @@ fn applied_op_is_unsettled_for_overlay_but_excluded_from_pending() -> Result<(),
     // @spec docs/backend/L2-optimism#settlement-and-truncation
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-1",
@@ -151,7 +151,7 @@ fn applied_op_is_unsettled_for_overlay_but_excluded_from_pending() -> Result<(),
     );
 
     // Retire the applied op (convergence) and it leaves both views.
-    store.remove_operation(&OperationId::from("op-1"))?;
+    store.remove_operation(&OperationId::test("op-1"))?;
     assert!(store
         .list_unsettled_operations(&account)?
         .iter()
@@ -185,7 +185,7 @@ fn update_state_records_attempts_and_error() -> Result<(), StoreError> {
 fn reconcile_entity_id_rewrites_all_account_operations() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-1",
@@ -237,7 +237,7 @@ fn sync_write_through_registers_a_synced_draft_for_registry_only_resolution(
     // is deleted.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft = sample_message("E1", "inbox", Some("draft-mime"));
@@ -275,7 +275,7 @@ fn in_session_save_and_sync_write_the_same_registry() -> Result<(), StoreError> 
     // overwrites the sync-written row, and resolution returns the latest write.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft = sample_message("E1", "inbox", Some("draft-mime"));
@@ -305,7 +305,7 @@ fn sync_observed_rotation_repoints_the_registry() -> Result<(), StoreError> {
     // across batches (upsert first, stale-row delete later).
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft_v1 = sample_message("E1", "inbox", Some("draft-mime"));
@@ -324,7 +324,7 @@ fn sync_observed_rotation_repoints_the_registry() -> Result<(), StoreError> {
     store.apply_sync_batch(
         &account,
         &SyncBatch {
-            deleted_message_ids: vec![MessageId::from("E1")],
+            deleted_message_ids: vec![MessageId::test("E1")],
             messages: vec![draft_v2],
             ..SyncBatch::default()
         },
@@ -349,7 +349,7 @@ fn sync_observed_rotation_repoints_the_registry() -> Result<(), StoreError> {
     store.apply_sync_batch(
         &account,
         &SyncBatch {
-            deleted_message_ids: vec![MessageId::from("E2")],
+            deleted_message_ids: vec![MessageId::test("E2")],
             ..SyncBatch::default()
         },
     )?;
@@ -368,7 +368,7 @@ fn sync_confirmed_gone_forgets_the_registry_mapping() -> Result<(), StoreError> 
     // the D133 NotFound guard fires on a subsequent discard.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft = sample_message("E1", "inbox", Some("draft-mime"));
@@ -383,7 +383,7 @@ fn sync_confirmed_gone_forgets_the_registry_mapping() -> Result<(), StoreError> 
     store.apply_sync_batch(
         &account,
         &SyncBatch {
-            deleted_message_ids: vec![MessageId::from("E1")],
+            deleted_message_ids: vec![MessageId::test("E1")],
             ..SyncBatch::default()
         },
     )?;
@@ -403,7 +403,7 @@ fn snapshot_prune_forgets_a_pruned_drafts_registry_mapping() -> Result<(), Store
     // AND its registry mapping is forgotten in the same transaction.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft = sample_message("E1", "inbox", Some("draft-mime"));
@@ -448,7 +448,7 @@ fn resolve_draft_entity_none_when_absent() -> Result<(), StoreError> {
     // NotFound guard fires and the client reverts.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     assert_eq!(
@@ -467,7 +467,7 @@ fn flushable_operations_are_limited_and_drain_across_cycles() -> Result<(), Stor
 
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let total = OUTBOX_FLUSH_BATCH_LIMIT as usize + 50;
 
     for index in 0..total {
@@ -516,7 +516,7 @@ fn flushable_operations_are_limited_and_drain_across_cycles() -> Result<(), Stor
 #[test]
 fn scheduled_send_is_held_until_due_and_survives_reopen() -> Result<(), StoreError> {
     let root = temp_root();
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     {
         let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
         store.enqueue_operation(&scheduled_send(
@@ -548,7 +548,7 @@ fn scheduled_send_is_held_until_due_and_survives_reopen() -> Result<(), StoreErr
 fn count_due_scheduled_sends_counts_only_due_queued_schedules() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&scheduled_send(
         "op-due",
@@ -634,7 +634,7 @@ fn cancel_of_a_failed_or_missing_op_keeps_prior_semantics() -> Result<(), StoreE
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
     // Missing: nothing to remove.
-    assert!(!store.remove_operation_unless_inflight(&OperationId::from("op-gone"))?);
+    assert!(!store.remove_operation_unless_inflight(&OperationId::test("op-gone"))?);
     // Failed: still discardable (the pre-existing dead-op escape hatch).
     let op = operation(
         "op-failed",
@@ -654,7 +654,7 @@ fn cancel_of_a_settled_op_leaves_it_in_the_log() -> Result<(), StoreError> {
     // delete it (that would drop its replay fold before base catches up).
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let op = operation(
         "op-settled",
         "message-1",
@@ -684,7 +684,7 @@ fn mark_operation_settled_persists_markers_and_filters() -> Result<(), StoreErro
     // it.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-1",
@@ -692,7 +692,7 @@ fn mark_operation_settled_persists_markers_and_filters() -> Result<(), StoreErro
         OperationKind::SetKeywords,
         OperationState::Inflight,
     ))?;
-    store.mark_operation_settled(&OperationId::from("op-1"), 1_234, Some("state-w"))?;
+    store.mark_operation_settled(&OperationId::test("op-1"), 1_234, Some("state-w"))?;
 
     let settled = store.list_settled_operations(&account)?;
     assert_eq!(settled.len(), 1);
@@ -717,7 +717,7 @@ fn mark_operation_settled_persists_markers_and_filters() -> Result<(), StoreErro
         "a settled op still folds in the replay read"
     );
 
-    store.remove_operation(&OperationId::from("op-1"))?;
+    store.remove_operation(&OperationId::test("op-1"))?;
     assert!(store.list_settled_operations(&account)?.is_empty());
     Ok(())
 }
@@ -726,7 +726,7 @@ fn mark_operation_settled_persists_markers_and_filters() -> Result<(), StoreErro
 fn settled_list_orders_by_insertion_and_scopes_by_account() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-1",
@@ -746,12 +746,12 @@ fn settled_list_orders_by_insertion_and_scopes_by_account() -> Result<(), StoreE
         OperationKind::SetKeywords,
         OperationState::Inflight,
     );
-    other.account_id = AccountId::from("secondary");
+    other.account_id = AccountId::test("secondary");
     store.enqueue_operation(&other)?;
 
-    store.mark_operation_settled(&OperationId::from("op-2"), 20, None)?;
-    store.mark_operation_settled(&OperationId::from("op-1"), 10, Some("w-1"))?;
-    store.mark_operation_settled(&OperationId::from("op-other"), 30, None)?;
+    store.mark_operation_settled(&OperationId::test("op-2"), 20, None)?;
+    store.mark_operation_settled(&OperationId::test("op-1"), 10, Some("w-1"))?;
+    store.mark_operation_settled(&OperationId::test("op-other"), 30, None)?;
 
     let settled = store.list_settled_operations(&account)?;
     let ids: Vec<&str> = settled
@@ -775,7 +775,7 @@ fn legacy_applied_row_reads_with_null_markers() -> Result<(), StoreError> {
     // the truncation pass treats it as eligible on any completed cycle.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.enqueue_operation(&operation(
         "op-legacy",
@@ -806,10 +806,10 @@ fn settled_marker_columns_are_idempotent_across_reopen() -> Result<(), StoreErro
             OperationKind::SetKeywords,
             OperationState::Inflight,
         ))?;
-        store.mark_operation_settled(&OperationId::from("op-1"), 77, Some("w-77"))?;
+        store.mark_operation_settled(&OperationId::test("op-1"), 77, Some("w-77"))?;
     }
     let reopened = DatabaseStore::open(path, root.join("data"))?;
-    let settled = reopened.list_settled_operations(&AccountId::from("primary"))?;
+    let settled = reopened.list_settled_operations(&AccountId::test("primary"))?;
     assert_eq!(settled.len(), 1);
     assert_eq!(settled[0].settled_at_mono, Some(77));
     assert_eq!(settled[0].watermark.as_deref(), Some("w-77"));

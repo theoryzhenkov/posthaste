@@ -15,7 +15,7 @@ fn diff_json() -> Value {
 fn append_then_fetch_returns_the_step() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let seq = store.append_rev_log_step(
         &account,
@@ -41,7 +41,7 @@ fn append_then_fetch_returns_the_step() -> Result<(), StoreError> {
 fn append_is_idempotent_on_step_id() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let seq_a =
         store.append_rev_log_step(&account, "step-1", "msg-1", "source-1", &diff_json(), "t1")?;
@@ -59,7 +59,7 @@ fn append_is_idempotent_on_step_id() -> Result<(), StoreError> {
 fn seq_is_per_account_monotonic() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let s1 = store.append_rev_log_step(&account, "a", "m", "s", &diff_json(), "t1")?;
     let s2 = store.append_rev_log_step(&account, "b", "m", "s", &diff_json(), "t2")?;
@@ -67,7 +67,7 @@ fn seq_is_per_account_monotonic() -> Result<(), StoreError> {
 
     assert_eq!([s1, s2, s3], [1, 2, 3]);
     // Per-account: a second account starts at seq 1.
-    let other = AccountId::from("secondary");
+    let other = AccountId::test("secondary");
     let so = store.append_rev_log_step(&other, "x", "m", "s", &diff_json(), "t4")?;
     assert_eq!(so, 1);
     Ok(())
@@ -77,7 +77,7 @@ fn seq_is_per_account_monotonic() -> Result<(), StoreError> {
 fn fetch_delta_since_seq() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     for id in ["a", "b", "c"] {
         store.append_rev_log_step(&account, id, "m", "s", &diff_json(), "t")?;
     }
@@ -98,7 +98,7 @@ fn fetch_delta_since_seq() -> Result<(), StoreError> {
 fn cursor_defaults_to_empty() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let cursor = store.get_rev_cursor(&AccountId::from("primary"))?;
+    let cursor = store.get_rev_cursor(&AccountId::test("primary"))?;
     assert_eq!(cursor.cursor_step_id, None);
     assert!(cursor.redo_tail.is_empty());
     Ok(())
@@ -108,7 +108,7 @@ fn cursor_defaults_to_empty() -> Result<(), StoreError> {
 fn set_then_get_cursor_roundtrips() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.set_rev_cursor(&account, Some("step-2"), &["step-3".to_string()])?;
     let cursor = store.get_rev_cursor(&account)?;
@@ -121,7 +121,7 @@ fn set_then_get_cursor_roundtrips() -> Result<(), StoreError> {
 fn cursor_upsert_overwrites() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     store.set_rev_cursor(&account, Some("step-2"), &["step-3".to_string()])?;
     // Undo: cursor moves down, redo tail grows.
@@ -157,7 +157,7 @@ fn cursor_upsert_overwrites() -> Result<(), StoreError> {
 fn evict_oldest_caps_the_log() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     for id in ["a", "b", "c", "d", "e"] {
         store.append_rev_log_step(&account, id, "m", "s", &diff_json(), "t")?;
     }
@@ -182,7 +182,7 @@ fn evict_oldest_caps_the_log() -> Result<(), StoreError> {
 fn rev_log_snapshot_combines_log_and_cursor() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     // Empty account: the default snapshot (no steps, default cursor).
     let snapshot = store.rev_log_snapshot(&account)?;

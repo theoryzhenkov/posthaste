@@ -34,6 +34,10 @@ send-gate:
 check:
     bash tools/dev/logs/check-rust-contract.sh
     cargo clippy --workspace --all-targets -- -D warnings
+    # Production guard: dev-only `X::test(..)` id constructors (domain-model
+    # `test-support`) must not leak into the shipped crates. Without --tests the
+    # dev-dependency feature is off, so a production `::test(` fails to compile.
+    cargo check -p posthaste-client-backend -p posthaste-client-desktop -p posthaste-lab --lib --bins
 
 # Format code
 fmt:

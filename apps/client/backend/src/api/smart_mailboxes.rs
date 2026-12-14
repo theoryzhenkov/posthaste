@@ -6,18 +6,13 @@ use posthaste_client_models::{
     SmartMailboxRow, SmartMailboxesQuery, SmartMailboxesResult, UpdateSmartMailboxIntent,
 };
 use posthaste_domain_model::{
-    validate_query, AccountId, DomainEvent, Id, MailQueryRule, MailboxRole, SmartMailbox,
-    SmartMailboxId, SmartMailboxKind, EVENT_TOPIC_SMART_MAILBOX_CREATED,
-    EVENT_TOPIC_SMART_MAILBOX_DELETED, EVENT_TOPIC_SMART_MAILBOX_RESET,
-    EVENT_TOPIC_SMART_MAILBOX_UPDATED,
+    validate_query, DomainEvent, Id, MailQueryRule, MailboxRole, SmartMailbox, SmartMailboxId,
+    SmartMailboxKind, EVENT_TOPIC_SMART_MAILBOX_CREATED, EVENT_TOPIC_SMART_MAILBOX_DELETED,
+    EVENT_TOPIC_SMART_MAILBOX_RESET, EVENT_TOPIC_SMART_MAILBOX_UPDATED,
 };
 
-use super::{now_rfc3339, offload_read, ApiFailure};
+use super::{app_event_account_id, now_rfc3339, offload_read, ApiFailure};
 use crate::AppState;
-
-/// Account id stamped on smart-mailbox events: the configuration is
-/// app-global, owned by no provider account.
-const GLOBAL_EVENT_ACCOUNT_ID: &str = "app";
 
 pub(crate) fn evaluate_smart_mailboxes(
     app: &AppState,
@@ -204,7 +199,7 @@ fn publish_smart_mailbox_event(
 ) -> u64 {
     app.events.publish(&[DomainEvent {
         seq: 0,
-        account_id: AccountId::from(GLOBAL_EVENT_ACCOUNT_ID),
+        account_id: app_event_account_id(),
         topic: topic.to_string(),
         occurred_at: now_rfc3339(),
         mailbox_id: None,

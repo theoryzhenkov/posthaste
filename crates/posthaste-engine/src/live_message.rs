@@ -33,7 +33,7 @@ pub(crate) async fn fetch_message_record(
     let email = emails
         .pop()
         .ok_or_else(|| GatewayError::Rejected("message not found after mutation".to_string()))?;
-    Ok(crate::conversions::to_message_record(&email))
+    crate::conversions::to_message_record(&email)
 }
 
 /// Lazily fetch the body content of a single message via `Email/get`.
@@ -143,9 +143,10 @@ pub(crate) async fn fetch_message_body(
             parts
                 .iter()
                 .enumerate()
-                .filter_map(|(index, part)| attachment_from_part(index, part))
-                .collect()
+                .filter_map(|(index, part)| attachment_from_part(index, part).transpose())
+                .collect::<Result<Vec<_>, _>>()
         })
+        .transpose()?
         .unwrap_or_default();
 
     Ok(FetchedBody {
@@ -250,12 +251,21 @@ fn build_download_url(gateway: &LiveJmapGateway, blob_id: &BlobId) -> String {
         .replace("{type}", "application/octet-stream")
 }
 
-fn attachment_from_part(index: usize, part: &email::EmailBodyPart) -> Option<MessageAttachment> {
-    let blob_id = BlobId::from(part.blob_id()?.to_string());
+/// A part without a `blobId` is not a downloadable attachment and is skipped; a
+/// part whose `blobId` is present but empty is a malformed response and fails
+/// the fetch rather than silently dropping the attachment.
+fn attachment_from_part(
+    index: usize,
+    part: &email::EmailBodyPart,
+) -> Result<Option<MessageAttachment>, GatewayError> {
+    let Some(raw_blob_id) = part.blob_id() else {
+        return Ok(None);
+    };
+    let blob_id = BlobId::new(raw_blob_id)?;
     let disposition = part.content_disposition().map(str::to_string);
     let cid = part.content_id().map(str::to_string);
     let is_inline = disposition.as_deref() == Some("inline") || cid.is_some();
-    Some(MessageAttachment {
+    Ok(Some(MessageAttachment {
         id: format!("attachment-{}", index + 1),
         blob_id,
         part_id: part.part_id().map(str::to_string),
@@ -268,5 +278,33 @@ fn attachment_from_part(index: usize, part: &email::EmailBodyPart) -> Option<Mes
         disposition,
         cid,
         is_inline,
-    })
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(json: serde_json::Value) -> email::EmailBodyPart {
+        serde_json::from_value(json).expect("deserialize body part")
+    }
+
+    #[test]
+    fn attachment_with_an_empty_blob_id_is_rejected_not_dropped() {
+        let result = attachment_from_part(0, &part(serde_json::json!({ "blobId": "", "size": 1 })));
+
+        assert!(
+            matches!(result, Err(GatewayError::Rejected(_))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn part_without_a_blob_id_is_skipped_and_a_valid_one_kept() {
+        let none = attachment_from_part(0, &part(serde_json::json!({ "size": 1 })));
+        let some = attachment_from_part(0, &part(serde_json::json!({ "blobId": "b1", "size": 1 })));
+
+        assert!(matches!(none, Ok(None)));
+        assert_eq!(some.unwrap().unwrap().blob_id.as_str(), "b1");
+    }
 }

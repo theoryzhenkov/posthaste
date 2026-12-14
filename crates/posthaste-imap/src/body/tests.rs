@@ -8,8 +8,8 @@ use super::*;
 
 fn location() -> ImapMessageLocation {
     ImapMessageLocation {
-        message_id: MessageId::from("message-1"),
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        message_id: MessageId::test("message-1"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(42),
         modseq: None,
@@ -45,7 +45,7 @@ fn parses_text_html_and_attachment_metadata() {
         "--outer--\r\n",
     );
 
-    let body = imap_body_from_raw_mime(&MessageId::from("message-1"), raw.as_bytes().to_vec())
+    let body = imap_body_from_raw_mime(&MessageId::test("message-1"), raw.as_bytes().to_vec())
         .expect("body");
 
     assert_eq!(body.body_text.as_deref(), Some("Plain body"));
@@ -69,7 +69,7 @@ fn parses_text_html_and_attachment_metadata() {
 fn non_utf8_raw_mime_keeps_parsed_body_without_raw_cache() {
     let raw = b"From: Alice <alice@example.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello \xFF\r\n".to_vec();
 
-    let body = imap_body_from_raw_mime(&MessageId::from("message-1"), raw).expect("body");
+    let body = imap_body_from_raw_mime(&MessageId::test("message-1"), raw).expect("body");
 
     assert!(body.body_text.is_some());
     assert_eq!(body.raw_mime, None);
@@ -79,7 +79,7 @@ fn non_utf8_raw_mime_keeps_parsed_body_without_raw_cache() {
 fn fetched_body_extracts_body_peek_without_seen_side_effect_item() {
     let raw = b"From: Alice <alice@example.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlain body\r\n";
     let body = fetched_body_from_items(
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         &location(),
         [
             MessageDataItem::Uid(NonZeroU32::new(42).expect("uid")),
@@ -98,7 +98,7 @@ fn fetched_body_extracts_body_peek_without_seen_side_effect_item() {
 #[test]
 fn fetched_body_rejects_missing_body_peek() {
     let error = fetched_body_from_items(
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         &location(),
         [MessageDataItem::Uid(NonZeroU32::new(42).expect("uid"))],
     )
@@ -112,7 +112,7 @@ fn fetched_body_rejects_missing_body_peek() {
 
 #[test]
 fn attachment_blob_id_round_trips_to_decoded_attachment_bytes() {
-    let message_id = MessageId::from("message-1");
+    let message_id = MessageId::test("message-1");
     let raw = concat!(
         "From: Alice <alice@example.test>\r\n",
         "Subject: Attachment\r\n",
@@ -147,7 +147,7 @@ fn attachment_blob_id_round_trips_to_decoded_attachment_bytes() {
 
 #[test]
 fn attachment_blob_id_rejects_unknown_format() {
-    let error = parse_imap_attachment_blob_id(&BlobId::from("jmap-blob-1"))
+    let error = parse_imap_attachment_blob_id(&BlobId::test("jmap-blob-1"))
         .expect_err("JMAP blob id is not an IMAP blob id");
 
     assert!(matches!(error, ImapAdapterError::InvalidBlobId(_)));
@@ -155,9 +155,9 @@ fn attachment_blob_id_rejects_unknown_format() {
 
 #[test]
 fn attachment_download_reports_missing_attachment_index() {
-    let message_id = MessageId::from("message-1");
+    let message_id = MessageId::test("message-1");
     let raw = b"From: Alice <alice@example.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlain body\r\n".to_vec();
-    let blob_id = BlobId::from(format!(
+    let blob_id = BlobId::test(format!(
         "imap:blob:{}:2",
         hex::encode(message_id.as_str().as_bytes())
     ));

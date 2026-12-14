@@ -73,12 +73,11 @@ pub(crate) fn fetch_message_before_apply_tx(
         .query_row_cached(
             "SELECT conversation_id FROM message WHERE account_id = ?1 AND id = ?2",
             params![account_id.as_str(), message_id.as_str()],
-            |row| row.get::<_, Option<String>>(0),
+            |row| optional_id_column::<ConversationId>(row, 0),
         )
         .optional()
         .map_err(sql_to_store_error)?
-        .flatten()
-        .map(ConversationId);
+        .flatten();
     let existed = tx
         .query_row_cached(
             "SELECT 1 FROM message WHERE account_id = ?1 AND id = ?2",

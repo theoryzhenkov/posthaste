@@ -16,7 +16,7 @@ pub struct MailboxRecord {
 /// Full email record from a JMAP sync response, used in [`SyncBatch`].
 ///
 /// @spec docs/L1-sync#syncbatch-and-apply_sync_batch
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRecord {
     pub id: MessageId,
@@ -67,6 +67,39 @@ pub struct MessageRecord {
     /// means "no valid target known", never an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_unsubscribe: Option<ListUnsubscribe>,
+}
+
+impl MessageRecord {
+    /// An otherwise-empty record for the given (already checked) identity, to be
+    /// filled in with struct-update syntax (`..MessageRecord::blank(id, thread)`).
+    pub fn blank(id: MessageId, source_thread_id: ThreadId) -> Self {
+        Self {
+            id,
+            source_thread_id,
+            remote_blob_id: None,
+            subject: None,
+            from_name: None,
+            from_email: None,
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            reply_to: Vec::new(),
+            preview: None,
+            received_at: String::new(),
+            has_attachment: false,
+            size: 0,
+            mailbox_ids: Vec::new(),
+            keywords: Vec::new(),
+            body_html: None,
+            body_text: None,
+            raw_mime: None,
+            rfc_message_id: None,
+            in_reply_to: None,
+            references: Vec::new(),
+            draft_id: None,
+            list_unsubscribe: None,
+        }
+    }
 }
 
 /// The address headers a synthesized message carries.

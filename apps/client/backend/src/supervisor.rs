@@ -351,9 +351,7 @@ impl AccountSupervisor {
             cancel.cancel();
             let remaining = deadline_at.saturating_duration_since(tokio::time::Instant::now());
             join_or_escalate(&account_id, monitor, &incarnation_abort, remaining).await;
-            self.shared
-                .remove_gateway(&AccountId::from(account_id.as_str()))
-                .await;
+            self.shared.remove_gateway(account_id.as_str()).await;
         }
     }
 
@@ -381,7 +379,7 @@ impl AccountSupervisor {
             )
             .await;
         }
-        self.shared.remove_gateway(account_id).await;
+        self.shared.remove_gateway(account_id.as_str()).await;
     }
 
     /// Stop the runtime and clear runtime overview state for a deleted
@@ -552,8 +550,8 @@ impl SupervisorShared {
             .insert(account_id.to_string(), gateway);
     }
 
-    async fn remove_gateway(&self, account_id: &AccountId) {
-        self.gateways.write().await.remove(account_id.as_str());
+    async fn remove_gateway(&self, account_id: &str) {
+        self.gateways.write().await.remove(account_id);
     }
 
     async fn register_account(&self, account_id: &AccountId) {
@@ -1562,7 +1560,7 @@ async fn process_sync_trigger(
             }
         }
         Err(error) => {
-            shared.remove_gateway(&account_id).await;
+            shared.remove_gateway(account_id.as_str()).await;
             connection.disconnect(); // tears down gateway + push stream together
             ph_error!(
                 events::SUPERVISOR_SYNC_FAILED,

@@ -9,9 +9,9 @@ use super::*;
 fn snooze_insert_list_due_and_delete() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let m1 = MessageId::from("m-1");
-    let m2 = MessageId::from("m-2");
+    let account = AccountId::test("primary");
+    let m1 = MessageId::test("m-1");
+    let m2 = MessageId::test("m-2");
 
     // Insert a due snooze (until = 1000) + a not-yet-due one (until = 2000).
     store.insert_snooze(&account, &m1, 1000)?;
@@ -41,8 +41,8 @@ fn snooze_insert_list_due_and_delete() -> Result<(), StoreError> {
 fn replace_mailboxes_clears_the_snooze_row_invariant() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -63,7 +63,7 @@ fn replace_mailboxes_clears_the_snooze_row_invariant() -> Result<(), StoreError>
         &message_id,
         None,
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("archive")],
+            mailbox_ids: vec![MailboxId::test("archive")],
         },
     )?;
     assert!(
@@ -82,11 +82,11 @@ fn due_snoozes_are_limited_and_drain_across_ticks() -> Result<(), StoreError> {
 
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let total = SNOOZE_DUE_BATCH_LIMIT as usize + 25;
 
     for index in 0..total {
-        store.insert_snooze(&account, &MessageId::from(format!("m-{index}")), 1_000)?;
+        store.insert_snooze(&account, &MessageId::test(format!("m-{index}")), 1_000)?;
     }
 
     // First "tick": the store returns at most the batch limit.

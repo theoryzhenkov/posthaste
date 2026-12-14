@@ -19,8 +19,9 @@ mod convergence;
 mod message;
 
 pub use convergence::{
-    Convergence, MessageConvergence, MessageReplica, MutationId, OptimisticReplica, Outcome,
-    PendingMessageMutation, PendingMutation, Replica, SettlementOutcome, SettlementResult,
+    Convergence, EmptyMutationId, MessageConvergence, MessageReplica, MutationId,
+    OptimisticReplica, Outcome, PendingMessageMutation, PendingMutation, Replica,
+    SettlementOutcome, SettlementResult,
 };
 pub use message::{
     apply_message_assertion, coalesce_message_assertions, replay_message, KeywordDelta,

@@ -4,7 +4,7 @@ use super::*;
 fn raw_message_store_deduplicates_by_hash() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let mut staged = crate::StagedBodyFiles::new();
     let first = store.store_raw_message(&account, "same mime", &mut staged)?;
     let second = store.store_raw_message(&account, "same mime", &mut staged)?;
@@ -19,7 +19,7 @@ fn raw_message_store_deduplicates_by_hash() -> Result<(), StoreError> {
 fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -30,7 +30,7 @@ fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), S
 
     store.set_keywords(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         Some(&message_cursor("message-2", "2026-03-31T10:05:00Z")),
         &SetKeywordsCommand {
             add: vec!["$flagged".to_string()],
@@ -47,7 +47,7 @@ fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), S
 
     store.set_keywords(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         None,
         &SetKeywordsCommand {
             add: Vec::new(),
@@ -68,7 +68,7 @@ fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), S
 fn replace_mailboxes_persists_cursor_and_none_leaves_existing_state() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -79,10 +79,10 @@ fn replace_mailboxes_persists_cursor_and_none_leaves_existing_state() -> Result<
 
     store.replace_mailboxes(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         Some(&message_cursor("message-2", "2026-03-31T10:05:00Z")),
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("archive")],
+            mailbox_ids: vec![MailboxId::test("archive")],
         },
     )?;
     assert_eq!(
@@ -95,10 +95,10 @@ fn replace_mailboxes_persists_cursor_and_none_leaves_existing_state() -> Result<
 
     store.replace_mailboxes(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         None,
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("inbox")],
         },
     )?;
     assert_eq!(
@@ -115,7 +115,7 @@ fn replace_mailboxes_persists_cursor_and_none_leaves_existing_state() -> Result<
 fn destroy_message_persists_cursor_and_none_leaves_existing_state() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -129,7 +129,7 @@ fn destroy_message_persists_cursor_and_none_leaves_existing_state() -> Result<()
 
     store.destroy_message(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         Some(&message_cursor("message-2", "2026-03-31T10:05:00Z")),
     )?;
     assert_eq!(
@@ -140,7 +140,7 @@ fn destroy_message_persists_cursor_and_none_leaves_existing_state() -> Result<()
         "message-2"
     );
 
-    store.destroy_message(&account, &MessageId::from("message-2"), None)?;
+    store.destroy_message(&account, &MessageId::test("message-2"), None)?;
     assert_eq!(
         store
             .get_cursor(&account, SyncObject::Message)?

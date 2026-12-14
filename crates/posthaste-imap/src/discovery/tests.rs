@@ -24,7 +24,7 @@ fn maps_special_use_mailbox_roles() {
 
     assert_eq!(
         mailbox.id,
-        MailboxId::from("imap:mailbox:53656e74204974656d73")
+        MailboxId::test("imap:mailbox:53656e74204974656d73")
     );
     assert_eq!(mailbox.role, Some(MailboxRole::Sent.as_str()));
     assert!(mailbox.selectable);

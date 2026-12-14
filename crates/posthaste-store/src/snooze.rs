@@ -145,7 +145,7 @@ fn list_due_snoozes(
     let rows = statement
         .query_map(
             params![account_id.as_str(), now, SNOOZE_DUE_BATCH_LIMIT],
-            |row| Ok((MessageId(row.get::<_, String>(0)?), row.get::<_, i64>(1)?)),
+            |row| Ok((id_column::<MessageId>(row, 0)?, row.get::<_, i64>(1)?)),
         )
         .map_err(sql_to_store_error)?;
     let mut out = Vec::new();

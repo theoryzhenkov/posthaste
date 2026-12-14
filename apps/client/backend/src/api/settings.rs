@@ -4,15 +4,12 @@
 
 use posthaste_client_models::{AppSettingsQuery, AppSettingsResult, UpdateSettingsIntent};
 use posthaste_domain_model::{
-    AccountId, AppSettings, ComposeSettings, DomainEvent, EVENT_TOPIC_SETTINGS_UPDATED,
+    AppSettings, ComposeSettings, DomainEvent, EVENT_TOPIC_SETTINGS_UPDATED,
 };
 use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
-use super::{now_rfc3339, offload_read, ApiFailure};
+use super::{app_event_account_id, now_rfc3339, offload_read, ApiFailure};
 use crate::AppState;
-
-/// The synthetic account id global (non-account) events are published under.
-const GLOBAL_EVENT_ACCOUNT_ID: &str = "app";
 
 pub(crate) fn evaluate_app_settings(
     app: &AppState,
@@ -92,7 +89,7 @@ fn validate_settings_document(app: &AppState, settings: &AppSettings) -> Result<
 fn publish_settings_event(app: &AppState) -> u64 {
     app.events.publish(&[DomainEvent {
         seq: 0,
-        account_id: AccountId::from(GLOBAL_EVENT_ACCOUNT_ID),
+        account_id: app_event_account_id(),
         topic: EVENT_TOPIC_SETTINGS_UPDATED.to_string(),
         occurred_at: now_rfc3339(),
         mailbox_id: None,

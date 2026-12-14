@@ -55,7 +55,7 @@ impl MessageOverlayStore for DatabaseStore {
             .map_err(sql_to_store_error)?;
         let ids = statement
             .query_map(params![account_id.as_str()], |row| {
-                row.get::<_, String>(0).map(MessageId)
+                id_column::<MessageId>(row, 0)
             })
             .map_err(sql_to_store_error)?
             .collect::<Result<Vec<_>, _>>()
@@ -91,7 +91,7 @@ impl MessageOverlayStore for DatabaseStore {
                  WHERE account_id = ?1 AND rfc_message_id LIKE ?2 || '%' ESCAPE '\\'
                  LIMIT 1",
                 params![account_id.as_str(), escaped],
-                |row| row.get::<_, String>(0).map(MessageId),
+                |row| id_column::<MessageId>(row, 0),
             )
             .optional()
             .map_err(sql_to_store_error)
@@ -466,7 +466,7 @@ fn read_overlay_on(
         .map_err(sql_to_store_error)?;
     let mailbox_ids = mailbox_statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            row.get::<_, String>(0).map(MailboxId)
+            id_column::<MailboxId>(row, 0)
         })
         .map_err(sql_to_store_error)?
         .collect::<Result<Vec<_>, _>>()
@@ -485,8 +485,6 @@ fn read_overlay_on(
         .collect::<Result<Vec<_>, _>>()
         .map_err(sql_to_store_error)?;
     Ok(Some(Some(posthaste_domain_model::MessageRecord {
-        id: message_id.clone(),
-        source_thread_id: ThreadId(thread_id),
         subject,
         from_name,
         from_email,
@@ -498,7 +496,10 @@ fn read_overlay_on(
         // carries the provisional Sent row's adoption token.
         draft_id,
         rfc_message_id,
-        ..Default::default()
+        ..posthaste_domain_model::MessageRecord::blank(
+            message_id.clone(),
+            ThreadId::new(thread_id).map_err(StoreError::from)?,
+        )
     })))
 }
 
@@ -574,7 +575,7 @@ fn read_base_on(
         .map_err(sql_to_store_error)?;
     let mailbox_ids = mailbox_statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            row.get::<_, String>(0).map(MailboxId)
+            id_column::<MailboxId>(row, 0)
         })
         .map_err(sql_to_store_error)?
         .collect::<Result<Vec<_>, _>>()
@@ -594,8 +595,10 @@ fn read_base_on(
         .map_err(sql_to_store_error)?;
     Ok(Some(posthaste_domain_model::MessageRecord {
         id: message_id.clone(),
-        source_thread_id: ThreadId(thread_id),
-        remote_blob_id: remote_blob_id.map(posthaste_domain_model::BlobId),
+        source_thread_id: ThreadId::new(thread_id)?,
+        remote_blob_id: remote_blob_id
+            .map(posthaste_domain_model::BlobId::new)
+            .transpose()?,
         subject,
         from_name,
         from_email,
@@ -660,7 +663,7 @@ fn read_mailbox_id_by_role_on(
         .query_row(
             "SELECT id FROM mailbox WHERE account_id = ?1 AND role = ?2 LIMIT 1",
             params![account_id.as_str(), role],
-            |row| row.get::<_, String>(0).map(MailboxId),
+            |row| id_column::<MailboxId>(row, 0),
         )
         .optional()
         .map_err(sql_to_store_error)

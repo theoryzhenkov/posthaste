@@ -60,7 +60,7 @@ impl RuleHarness {
     pub(super) async fn sync(&self, account_id: &str, gateway: &ScriptedGateway) {
         self.service
             .sync_account(
-                &AccountId::from(account_id),
+                &AccountId::test(account_id),
                 SyncTrigger::Manual,
                 gateway,
                 None,
@@ -77,7 +77,7 @@ impl RuleHarness {
     ) -> bool {
         let (_events, has_more) = self
             .service
-            .backfill_automation_rules_batch(&AccountId::from(account_id), gateway, batch_size)
+            .backfill_automation_rules_batch(&AccountId::test(account_id), gateway, batch_size)
             .await
             .expect("backfill should succeed");
         has_more
@@ -92,7 +92,7 @@ impl RuleHarness {
         let outcome = self
             .service
             .process_automation_backfill_job_batch(
-                &AccountId::from(account_id),
+                &AccountId::test(account_id),
                 gateway,
                 batch_size,
             )
@@ -112,14 +112,14 @@ impl RuleHarness {
         account_id: &str,
     ) -> Option<AutomationBackfillJobStatus> {
         self.service
-            .automation_backfill_job_for_current_rules(&AccountId::from(account_id))
+            .automation_backfill_job_for_current_rules(&AccountId::test(account_id))
             .expect("backfill job should load")
             .map(|job| job.status)
     }
 
     pub(super) fn message_keywords(&self, account_id: &str, message_id: &str) -> Vec<String> {
         self.service
-            .list_messages(&AccountId::from(account_id), None)
+            .list_messages(&AccountId::test(account_id), None)
             .expect("messages should list")
             .into_iter()
             .find(|message| message.id.as_str() == message_id)
@@ -129,7 +129,7 @@ impl RuleHarness {
 
     pub(super) fn message_mailboxes(&self, account_id: &str, message_id: &str) -> Vec<String> {
         self.service
-            .list_messages(&AccountId::from(account_id), None)
+            .list_messages(&AccountId::test(account_id), None)
             .expect("messages should list")
             .into_iter()
             .find(|message| message.id.as_str() == message_id)
@@ -142,7 +142,7 @@ impl RuleHarness {
 
     pub(super) fn message_is_read(&self, account_id: &str, message_id: &str) -> bool {
         self.service
-            .list_messages(&AccountId::from(account_id), None)
+            .list_messages(&AccountId::test(account_id), None)
             .expect("messages should list")
             .into_iter()
             .find(|message| message.id.as_str() == message_id)

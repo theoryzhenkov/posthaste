@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn sync_applies_matching_automation_tag() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let account = sample_source();
     let store = Arc::new(TestStore::default());
     *store.rule_page.lock().expect("rule page lock poisoned") =
@@ -23,14 +23,12 @@ async fn sync_applies_matching_automation_tag() {
         SyncBatch {
             mailboxes: Vec::new(),
             messages: vec![MessageRecord {
-                id: MessageId::from("message-1"),
-                source_thread_id: ThreadId::from("thread-1"),
                 subject: Some("Welcome".to_string()),
                 from_name: Some("PostHaste Updates".to_string()),
                 from_email: Some("hello@example.com".to_string()),
                 received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
-                mailbox_ids: vec![MailboxId::from("inbox")],
-                ..Default::default()
+                mailbox_ids: vec![MailboxId::test("inbox")],
+                ..MessageRecord::blank(MessageId::test("message-1"), ThreadId::test("thread-1"))
             }],
             imap_mailbox_states: Vec::new(),
             imap_message_locations: Vec::new(),
@@ -111,7 +109,7 @@ async fn sync_applies_matching_automation_tag() {
 
 #[tokio::test]
 async fn automation_backfill_processes_one_bounded_batch() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let account = sample_source();
     // NS1: the mutation path builds its echo from the effective read, so the
     // fixture needs a base row (the synthetic mutation_state-backed base).

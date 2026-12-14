@@ -17,7 +17,10 @@ pub(crate) fn prune_stale_imap_message_locations_for_snapshot_tx(
         )
         .map_err(sql_to_store_error)?
         .query_map(params![account_id.as_str()], |row| {
-            Ok((MessageId(row.get(0)?), MailboxId(row.get(1)?)))
+            Ok((
+                id_column::<MessageId>(row, 0)?,
+                id_column::<MailboxId>(row, 1)?,
+            ))
         })
         .map_err(sql_to_store_error)?
         .collect::<Result<Vec<_>, _>>()
@@ -54,14 +57,11 @@ pub(crate) fn delete_mailbox_and_track_projection_inputs(
         )
         .map_err(sql_to_store_error)?
         .query_map(params![account_id.as_str(), mailbox_id.as_str()], |row| {
-            row.get::<_, String>(0)
+            id_column::<MessageId>(row, 0)
         })
         .map_err(sql_to_store_error)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(sql_to_store_error)?
-        .into_iter()
-        .map(MessageId)
-        .collect::<Vec<_>>();
+        .map_err(sql_to_store_error)?;
 
     tx.execute(
         "DELETE FROM message_mailbox WHERE account_id = ?1 AND mailbox_id = ?2",

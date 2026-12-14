@@ -1,6 +1,7 @@
 use jmap_client::mailbox;
 use posthaste_domain_model::{
-    BlobId, MailboxId, MailboxRecord, MessageId, MessageRecord, Recipient, RFC3339_EPOCH,
+    BlobId, GatewayError, MailboxId, MailboxRecord, MessageId, MessageRecord, Recipient,
+    RFC3339_EPOCH,
 };
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -11,7 +12,9 @@ use time::OffsetDateTime;
 /// `sent`, `trash`, `junk`, `archive`). Non-standard roles use debug formatting.
 ///
 /// @spec docs/L1-jmap#core-types
-pub(crate) fn to_mailbox_record(mailbox: &jmap_client::mailbox::Mailbox) -> MailboxRecord {
+pub(crate) fn to_mailbox_record(
+    mailbox: &jmap_client::mailbox::Mailbox,
+) -> Result<MailboxRecord, GatewayError> {
     let role = match mailbox.role() {
         mailbox::Role::Inbox => Some("inbox".to_string()),
         mailbox::Role::Drafts => Some("drafts".to_string()),
@@ -22,13 +25,13 @@ pub(crate) fn to_mailbox_record(mailbox: &jmap_client::mailbox::Mailbox) -> Mail
         mailbox::Role::None => None,
         other => Some(format!("{other:?}").to_lowercase()),
     };
-    MailboxRecord {
-        id: MailboxId(mailbox.id().unwrap_or_default().to_string()),
+    Ok(MailboxRecord {
+        id: MailboxId::new(mailbox.id().unwrap_or_default())?,
         name: mailbox.name().unwrap_or("(unnamed)").to_string(),
         role,
         unread_emails: mailbox.unread_emails() as i64,
         total_emails: mailbox.total_emails() as i64,
-    }
+    })
 }
 
 /// Convert a `jmap_client::email::Email` to the domain `MessageRecord`.
@@ -39,7 +42,9 @@ pub(crate) fn to_mailbox_record(mailbox: &jmap_client::mailbox::Mailbox) -> Mail
 ///
 /// @spec docs/L1-jmap#core-types
 /// @spec docs/L1-sync#sync-granularity
-pub(crate) fn to_message_record(email: &jmap_client::email::Email) -> MessageRecord {
+pub(crate) fn to_message_record(
+    email: &jmap_client::email::Email,
+) -> Result<MessageRecord, GatewayError> {
     let (from_name, from_email) = email
         .from()
         .and_then(|addresses| addresses.first())
@@ -50,12 +55,12 @@ pub(crate) fn to_message_record(email: &jmap_client::email::Email) -> MessageRec
             )
         })
         .unwrap_or((None, None));
-    MessageRecord {
-        id: MessageId(email.id().unwrap_or_default().to_string()),
-        source_thread_id: posthaste_domain_model::ThreadId(
-            email.thread_id().unwrap_or_default().to_string(),
-        ),
-        remote_blob_id: email.blob_id().map(|blob_id| BlobId(blob_id.to_string())),
+    Ok(MessageRecord {
+        id: MessageId::new(email.id().unwrap_or_default())?,
+        source_thread_id: posthaste_domain_model::ThreadId::new(
+            email.thread_id().unwrap_or_default(),
+        )?,
+        remote_blob_id: email.blob_id().map(BlobId::new).transpose()?,
         subject: email.subject().map(String::from),
         from_name,
         from_email,
@@ -72,8 +77,8 @@ pub(crate) fn to_message_record(email: &jmap_client::email::Email) -> MessageRec
         mailbox_ids: email
             .mailbox_ids()
             .into_iter()
-            .map(|id| MailboxId(id.to_string()))
-            .collect(),
+            .map(MailboxId::new)
+            .collect::<Result<_, _>>()?,
         keywords: email.keywords().into_iter().map(String::from).collect(),
         body_html: None,
         body_text: None,
@@ -91,7 +96,7 @@ pub(crate) fn to_message_record(email: &jmap_client::email::Email) -> MessageRec
             ))
             .and_then(header_text_value),
         list_unsubscribe: list_unsubscribe_from_email(email),
-    }
+    })
 }
 
 /// Projects one of JMAP's structured address properties (`to`, `cc`, `bcc`,

@@ -7,7 +7,7 @@ use posthaste_domain_model::{
 
 pub(super) fn account(id: &str, name: &str) -> AccountSettings {
     AccountSettings {
-        id: AccountId::from(id),
+        id: AccountId::test(id),
         name: name.to_string(),
         full_name: None,
         signature: None,
@@ -23,7 +23,7 @@ pub(super) fn account(id: &str, name: &str) -> AccountSettings {
 
 pub(super) fn mailbox(id: &str, name: &str, role: Option<&str>) -> MailboxRecord {
     MailboxRecord {
-        id: MailboxId::from(id),
+        id: MailboxId::test(id),
         name: name.to_string(),
         role: role.map(str::to_string),
         unread_emails: 0,
@@ -39,19 +39,17 @@ pub(super) fn message(
     keywords: &[&str],
 ) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(id),
-        source_thread_id: ThreadId::from(format!("thread-{id}")),
         subject: Some(format!("Subject {id}")),
         from_name: Some(from_name.to_string()),
         from_email: Some(from_email.to_string()),
         preview: Some(format!("Preview {id}")),
         received_at: "2026-03-31T10:00:00Z".to_string(),
         size: 42,
-        mailbox_ids: mailbox_ids.iter().map(|id| MailboxId::from(*id)).collect(),
+        mailbox_ids: mailbox_ids.iter().map(|id| MailboxId::test(*id)).collect(),
         keywords: keywords.iter().map(|keyword| keyword.to_string()).collect(),
         body_text: Some(format!("Body {id}")),
         rfc_message_id: Some(format!("<{id}@example.test>")),
-        ..Default::default()
+        ..MessageRecord::blank(MessageId::test(id), ThreadId::test(format!("thread-{id}")))
     }
 }
 

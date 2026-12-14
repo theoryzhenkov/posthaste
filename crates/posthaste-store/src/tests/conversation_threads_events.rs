@@ -4,12 +4,12 @@ use super::*;
 fn conversations_follow_jmap_thread_id_not_headers_or_subject() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let first = sample_message("message-1", "inbox", Some("mime-1"));
     let mut second = sample_message("message-2", "inbox", Some("mime-2"));
-    second.source_thread_id = ThreadId::from("thread-2");
+    second.source_thread_id = ThreadId::test("thread-2");
     second.subject = first.subject.clone();
     second.in_reply_to = first.rfc_message_id.clone();
     second.references = first.rfc_message_id.iter().cloned().collect();
@@ -18,7 +18,7 @@ fn conversations_follow_jmap_thread_id_not_headers_or_subject() -> Result<(), St
         &account,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -55,19 +55,19 @@ fn conversations_follow_jmap_thread_id_not_headers_or_subject() -> Result<(), St
 fn arrival_event_only_emits_for_new_mailbox_membership() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     let first_batch = SyncBatch {
         mailboxes: vec![
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
                 total_emails: 0,
             },
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("archive"),
+                id: MailboxId::test("archive"),
                 name: "Archive".to_string(),
                 role: Some("archive".to_string()),
                 unread_emails: 0,
@@ -93,7 +93,7 @@ fn arrival_event_only_emits_for_new_mailbox_membership() -> Result<(), StoreErro
     let second_batch = SyncBatch {
         mailboxes: first_batch.mailboxes.clone(),
         messages: vec![MessageRecord {
-            mailbox_ids: vec![MailboxId::from("archive"), MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("archive"), MailboxId::test("inbox")],
             ..sample_message("message-1", "inbox", Some("mime"))
         }],
         imap_mailbox_states: Vec::new(),

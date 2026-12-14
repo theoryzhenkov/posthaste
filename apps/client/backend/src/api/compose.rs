@@ -23,7 +23,8 @@ pub(crate) async fn create_draft(
         .as_deref()
         .map(str::trim)
         .filter(|key| !key.is_empty())
-        .map(MessageId::from);
+        .map(MessageId::new)
+        .transpose()?;
     let (_, events) = app
         .service
         .save_draft(&intent.account_id, draft_key, intent.draft)
@@ -39,7 +40,7 @@ pub(crate) async fn update_draft(
         .service
         .save_draft(
             &intent.account_id,
-            Some(MessageId::from(intent.draft_id.as_str())),
+            Some(MessageId::new(intent.draft_id.as_str())?),
             intent.draft,
         )
         .await?;
@@ -54,7 +55,7 @@ pub(crate) async fn discard_draft(
         .service
         .discard_draft(
             &intent.account_id,
-            MessageId::from(intent.draft_id.as_str()),
+            MessageId::new(intent.draft_id.as_str())?,
         )
         .await?;
     Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
@@ -73,7 +74,7 @@ pub(crate) async fn send(
         .enqueue_send_with_operation_id(
             &intent.account_id,
             intent.request,
-            Some(OperationId::from(command_id)),
+            Some(OperationId::new(command_id)?),
         )
         .await?;
     Ok(finish_mail_command(app, &intent.account_id, events).await)

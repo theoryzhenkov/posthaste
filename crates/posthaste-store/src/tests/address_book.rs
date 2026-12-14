@@ -11,8 +11,6 @@ fn message_with(
     received_at: &str,
 ) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(id),
-        source_thread_id: ThreadId::from(id),
         subject: Some("Subject".to_string()),
         from_name: from.map(|(name, _)| name.to_string()),
         from_email: from.map(|(_, email)| email.to_string()),
@@ -20,10 +18,10 @@ fn message_with(
         preview: Some("preview".to_string()),
         received_at: received_at.to_string(),
         size: 10,
-        mailbox_ids: vec![MailboxId::from("inbox")],
+        mailbox_ids: vec![MailboxId::test("inbox")],
         keywords: vec!["$seen".to_string()],
         rfc_message_id: Some(format!("<{id}@example.test>")),
-        ..Default::default()
+        ..MessageRecord::blank(MessageId::test(id), ThreadId::test(id))
     }
 }
 
@@ -48,7 +46,7 @@ fn open_seeded(account: &AccountId, messages: Vec<MessageRecord>) -> (TempDirGua
 /// assert every one is present.
 #[test]
 fn ingest_harvests_senders_and_recipients_with_no_cap() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     // 40 messages: each contributes a distinct sender AND a distinct recipient
     // => 80 distinct correspondents, well past the retired 40-slot cap.
     let messages: Vec<MessageRecord> = (0..40)
@@ -92,7 +90,7 @@ fn ingest_harvests_senders_and_recipients_with_no_cap() {
 /// The book is ranked by frequency (occurrence count) first, then recency.
 #[test]
 fn book_is_ranked_by_frequency_then_recency() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let mut messages = Vec::new();
     // `frequent@` appears in five messages; `rare@` in one; `recent@` in one but
     // more recently than `rare@`.
@@ -145,7 +143,7 @@ fn book_is_ranked_by_frequency_then_recency() {
 /// (proven by wiping the ingest-maintained rows first, then backfilling).
 #[test]
 fn backfill_repopulates_book_from_existing_messages() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let messages: Vec<MessageRecord> = (0..60)
         .map(|index| {
             message_with(
@@ -190,7 +188,7 @@ fn backfill_repopulates_book_from_existing_messages() {
 /// inflates the frequency ingest already accumulated.
 #[test]
 fn backfill_is_idempotent_and_consistent_with_ingest() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let messages: Vec<MessageRecord> = (0..3)
         .map(|index| {
             message_with(
@@ -229,7 +227,7 @@ fn backfill_is_idempotent_and_consistent_with_ingest() {
 /// from both the ingest harvest and the backfill.
 #[test]
 fn junk_addresses_are_filtered() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let messages = vec![message_with(
         "m0",
         Some(("Wild", "*@example.test")),
@@ -257,7 +255,7 @@ fn junk_addresses_are_filtered() {
 /// double-count its correspondents.
 #[test]
 fn reapplying_a_message_does_not_double_count() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let message = message_with(
         "m0",
         Some(("Solo", "solo@example.test")),

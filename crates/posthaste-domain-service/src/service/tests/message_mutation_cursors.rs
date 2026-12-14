@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let config = Arc::new(TestConfig::default());
     let service = MailService::new(store.clone(), config);
@@ -10,7 +10,7 @@ async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -21,7 +21,7 @@ async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: Vec::new(),
                 remove: vec!["$flagged".to_string()],

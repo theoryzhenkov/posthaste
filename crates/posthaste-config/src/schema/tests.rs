@@ -4,7 +4,7 @@ use crate::defaults::default_smart_mailboxes;
 #[test]
 fn source_toml_round_trips() {
     let settings = AccountSettings {
-        id: AccountId::from("primary"),
+        id: AccountId::test("primary"),
         name: "My Fastmail".to_string(),
         full_name: Some("Example User".to_string()),
         signature: None,
@@ -39,7 +39,7 @@ fn source_toml_round_trips() {
 #[test]
 fn imap_smtp_source_toml_round_trips_provider_transport() {
     let settings = AccountSettings {
-        id: AccountId::from("icloud"),
+        id: AccountId::test("icloud"),
         name: "iCloud".to_string(),
         full_name: None,
         signature: None,
@@ -140,7 +140,7 @@ fn smart_mailbox_relative_date_value_round_trips_through_toml() {
     // A `Date::Relative` value must survive the TOML round-trip as a `{ kind,
     // amount, unit }` table (not silently frozen to a string).
     let mailbox = SmartMailbox {
-        id: SmartMailboxId::from("recent"),
+        id: SmartMailboxId::test("recent"),
         name: "Recent".to_string(),
         kind: SmartMailboxKind::User,
         default_key: None,
@@ -186,7 +186,7 @@ fn smart_mailbox_relative_date_value_round_trips_through_toml() {
 #[test]
 fn app_toml_round_trips() {
     let settings = AppSettings {
-        default_account_id: Some(AccountId::from("primary")),
+        default_account_id: Some(AccountId::test("primary")),
         automation_rules: vec![AutomationRule {
             id: "rule-newsletters".to_string(),
             name: "Newsletters".to_string(),

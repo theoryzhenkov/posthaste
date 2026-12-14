@@ -105,8 +105,8 @@ pub(super) fn record_cache_signal_updates(
             .map_err(sql_to_store_error)?;
             ensure_body_cache_object_tx(
                 tx,
-                &AccountId::from(update.account_id.as_str()),
-                &MessageId::from(update.message_id.as_str()),
+                &AccountId::new(update.account_id.as_str())?,
+                &MessageId::new(update.message_id.as_str())?,
                 false,
                 update.reason.as_str(),
                 cache_signal_rescore_priority(update),

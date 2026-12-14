@@ -4,8 +4,8 @@ use super::*;
 fn set_keywords_emits_message_updated_keyword_change() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -71,8 +71,8 @@ fn set_keywords_emits_message_updated_keyword_change() -> Result<(), StoreError>
 fn replace_mailboxes_emits_message_updated_mailbox_change() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -94,7 +94,7 @@ fn replace_mailboxes_emits_message_updated_mailbox_change() -> Result<(), StoreE
         &message_id,
         None,
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("archive")],
+            mailbox_ids: vec![MailboxId::test("archive")],
         },
     )?;
 
@@ -124,8 +124,8 @@ fn replace_mailboxes_emits_message_updated_mailbox_change() -> Result<(), StoreE
 fn command_message_updated_carries_projection_matching_served_summary() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -162,8 +162,8 @@ fn command_message_updated_carries_projection_matching_served_summary() -> Resul
 fn sync_message_updated_carries_projection() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -200,8 +200,8 @@ fn message_updated_carries_no_count_deltas_and_served_counts_are_canonical(
     // maintained) canonical counts — asserted correct below.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -216,7 +216,7 @@ fn message_updated_carries_no_count_deltas_and_served_counts_are_canonical(
         &message_id,
         None,
         &ReplaceMailboxesCommand {
-            mailbox_ids: vec![MailboxId::from("archive")],
+            mailbox_ids: vec![MailboxId::test("archive")],
         },
     )?;
 

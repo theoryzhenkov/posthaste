@@ -5,8 +5,8 @@ async fn set_keywords_returns_updated_message_cursor() {
     let gateway = MockJmapGateway::default();
     let outcome = gateway
         .set_keywords(
-            &AccountId::from("primary"),
-            &MessageId::from("em-001"),
+            &AccountId::test("primary"),
+            &MessageId::test("em-001"),
             Some("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
@@ -26,7 +26,7 @@ async fn set_keywords_returns_updated_message_cursor() {
     else {
         panic!("keyword change leaves the message present");
     };
-    assert_eq!(message.id, MessageId::from("em-001"));
+    assert_eq!(message.id, MessageId::test("em-001"));
     assert!(message.keywords.iter().any(|keyword| keyword == "$flagged"));
 }
 
@@ -35,10 +35,10 @@ async fn replace_mailboxes_returns_updated_message_record() {
     let gateway = MockJmapGateway::default();
     let outcome = gateway
         .replace_mailboxes(
-            &AccountId::from("primary"),
-            &MessageId::from("em-001"),
+            &AccountId::test("primary"),
+            &MessageId::test("em-001"),
             Some("message-1"),
-            &[MailboxId::from("mb-archive")],
+            &[MailboxId::test("mb-archive")],
         )
         .await
         .expect("mutation should succeed");
@@ -47,7 +47,7 @@ async fn replace_mailboxes_returns_updated_message_record() {
     else {
         panic!("a mailbox replace leaves the message present");
     };
-    assert_eq!(message.mailbox_ids, vec![MailboxId::from("mb-archive")]);
+    assert_eq!(message.mailbox_ids, vec![MailboxId::test("mb-archive")]);
 }
 
 #[tokio::test]
@@ -55,8 +55,8 @@ async fn destroy_message_returns_no_record() {
     let gateway = MockJmapGateway::default();
     let outcome = gateway
         .destroy_message(
-            &AccountId::from("primary"),
-            &MessageId::from("em-001"),
+            &AccountId::test("primary"),
+            &MessageId::test("em-001"),
             Some("message-1"),
         )
         .await
@@ -71,8 +71,8 @@ async fn set_mailbox_role_returns_updated_mailbox_cursor() {
     let gateway = MockJmapGateway::default();
     let outcome = gateway
         .set_mailbox_role(
-            &AccountId::from("primary"),
-            &MailboxId::from("mb-archive"),
+            &AccountId::test("primary"),
+            &MailboxId::test("mb-archive"),
             Some("mailbox-1"),
             None,
             None,
@@ -88,13 +88,13 @@ async fn set_mailbox_role_returns_updated_mailbox_cursor() {
 #[tokio::test]
 async fn create_mailbox_returns_id_and_resync_surfaces_it() {
     let gateway = MockJmapGateway::default();
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let mailbox_id = gateway
         .create_mailbox(&account, "Receipts")
         .await
         .expect("create should succeed");
-    assert_eq!(mailbox_id, MailboxId::from("mb-Receipts"));
+    assert_eq!(mailbox_id, MailboxId::test("mb-Receipts"));
 
     // The resync readback (what the service performs after a create) surfaces
     // the new mailbox.
@@ -115,10 +115,10 @@ async fn create_mailbox_returns_id_and_resync_surfaces_it() {
 async fn destroy_empty_mailbox_disappears_from_the_resync() {
     // mb-trash holds no sample messages, so destroying it needs no confirmation.
     let gateway = MockJmapGateway::default();
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     gateway
-        .destroy_mailbox(&account, &MailboxId::from("mb-trash"), false)
+        .destroy_mailbox(&account, &MailboxId::test("mb-trash"), false)
         .await
         .expect("an empty mailbox destroys without confirmation");
 
@@ -130,7 +130,7 @@ async fn destroy_empty_mailbox_disappears_from_the_resync() {
         !batch
             .mailboxes
             .iter()
-            .any(|mailbox| mailbox.id == MailboxId::from("mb-trash")),
+            .any(|mailbox| mailbox.id == MailboxId::test("mb-trash")),
         "the destroyed mailbox is gone from the resync readback",
     );
 }
@@ -139,10 +139,10 @@ async fn destroy_empty_mailbox_disappears_from_the_resync() {
 async fn destroy_non_empty_mailbox_without_remove_emails_is_refused() {
     // mb-archive holds em-002 — the onDestroyRemoveEmails=false backstop refuses.
     let gateway = MockJmapGateway::default();
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let error = gateway
-        .destroy_mailbox(&account, &MailboxId::from("mb-archive"), false)
+        .destroy_mailbox(&account, &MailboxId::test("mb-archive"), false)
         .await
         .expect_err("a non-empty mailbox is refused without remove_emails");
     assert!(matches!(error, GatewayError::MailboxNotEmpty { count: 1 }));
@@ -152,16 +152,16 @@ async fn destroy_non_empty_mailbox_without_remove_emails_is_refused() {
     assert!(batch
         .mailboxes
         .iter()
-        .any(|mailbox| mailbox.id == MailboxId::from("mb-archive")));
+        .any(|mailbox| mailbox.id == MailboxId::test("mb-archive")));
 }
 
 #[tokio::test]
 async fn destroy_non_empty_mailbox_with_remove_emails_drops_mailbox_and_mail() {
     let gateway = MockJmapGateway::default();
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     gateway
-        .destroy_mailbox(&account, &MailboxId::from("mb-archive"), true)
+        .destroy_mailbox(&account, &MailboxId::test("mb-archive"), true)
         .await
         .expect("remove_emails destroys the mailbox and its mail");
 
@@ -169,12 +169,12 @@ async fn destroy_non_empty_mailbox_with_remove_emails_drops_mailbox_and_mail() {
     assert!(!batch
         .mailboxes
         .iter()
-        .any(|mailbox| mailbox.id == MailboxId::from("mb-archive")));
+        .any(|mailbox| mailbox.id == MailboxId::test("mb-archive")));
     assert!(
         !batch
             .messages
             .iter()
-            .any(|message| message.id == MessageId::from("em-002")),
+            .any(|message| message.id == MessageId::test("em-002")),
         "the contained mail is removed with remove_emails=true",
     );
 }
@@ -184,11 +184,11 @@ async fn set_mailbox_role_can_clear_existing_owner() {
     let gateway = MockJmapGateway::default();
     let outcome = gateway
         .set_mailbox_role(
-            &AccountId::from("primary"),
-            &MailboxId::from("mb-archive"),
+            &AccountId::test("primary"),
+            &MailboxId::test("mb-archive"),
             Some("mailbox-1"),
             Some("inbox"),
-            Some(&MailboxId::from("mb-inbox")),
+            Some(&MailboxId::test("mb-inbox")),
         )
         .await
         .expect("mutation should succeed");
@@ -202,7 +202,7 @@ async fn set_mailbox_role_can_clear_existing_owner() {
 async fn reply_context_carries_structured_attribution_fields() {
     let gateway = MockJmapGateway::default();
     let context = gateway
-        .fetch_reply_context(&AccountId::from("primary"), &MessageId::from("em-001"))
+        .fetch_reply_context(&AccountId::test("primary"), &MessageId::test("em-001"))
         .await
         .expect("reply context");
 

@@ -19,7 +19,7 @@ pub(crate) fn fetch_mailbox_ids(
         .map_err(sql_to_store_error)?;
     let rows = statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            Ok(MailboxId(row.get(0)?))
+            id_column::<MailboxId>(row, 0)
         })
         .map_err(sql_to_store_error)?;
     rows.collect::<Result<Vec<_>, _>>()
@@ -42,7 +42,7 @@ pub(crate) fn fetch_mailbox_ids_tx(
         .map_err(sql_to_store_error)?;
     let rows = statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            Ok(MailboxId(row.get(0)?))
+            id_column::<MailboxId>(row, 0)
         })
         .map_err(sql_to_store_error)?;
     rows.collect::<Result<Vec<_>, _>>()

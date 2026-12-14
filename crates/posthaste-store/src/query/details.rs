@@ -26,11 +26,11 @@ pub(crate) fn query_message_detail_tx(
             Ok((
                 row.get::<_, Option<String>>(17)?,
                 MessageSummary {
-                    id: MessageId(row.get(0)?),
-                    source_id: AccountId(row.get(1)?),
+                    id: id_column::<MessageId>(row, 0)?,
+                    source_id: id_column::<AccountId>(row, 1)?,
                     source_name: row.get(2)?,
-                    source_thread_id: ThreadId(row.get(3)?),
-                    conversation_id: ConversationId(row.get(4)?),
+                    source_thread_id: id_column::<ThreadId>(row, 3)?,
+                    conversation_id: id_column::<ConversationId>(row, 4)?,
                     subject: row.get(5)?,
                     from_name: row.get(6)?,
                     from_email: row.get(7)?,
@@ -134,11 +134,11 @@ pub(crate) fn query_message_summary_tx(
     let summary = statement
         .query_row(params![account_id.as_str(), message_id.as_str()], |row| {
             Ok(MessageSummary {
-                id: MessageId(row.get(0)?),
-                source_id: AccountId(row.get(1)?),
+                id: id_column::<MessageId>(row, 0)?,
+                source_id: id_column::<AccountId>(row, 1)?,
                 source_name: row.get(2)?,
-                source_thread_id: ThreadId(row.get(3)?),
-                conversation_id: ConversationId(row.get(4)?),
+                source_thread_id: id_column::<ThreadId>(row, 3)?,
+                conversation_id: id_column::<ConversationId>(row, 4)?,
                 subject: row.get(5)?,
                 from_name: row.get(6)?,
                 from_email: row.get(7)?,

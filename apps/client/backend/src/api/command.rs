@@ -70,7 +70,7 @@ async fn replay_durable_outcome(
         return Ok(None);
     }
     let service = state.app.service.clone();
-    let operation_id = OperationId::from(envelope.id.as_str());
+    let operation_id = OperationId::new(envelope.id.as_str())?;
     let existing = offload_read(move || Ok(service.get_operation(&operation_id)?)).await?;
     Ok(existing.map(|_| state.app.events.generation()))
 }

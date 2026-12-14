@@ -210,7 +210,7 @@ async fn create_jmap_account(server: &LiveServer, stalwart: &StalwartFixture) ->
         .format(&time::format_description::well_known::Rfc3339)
         .expect("format timestamp");
     let settings = AccountSettings {
-        id: AccountId::from("jmap-live"),
+        id: AccountId::test("jmap-live"),
         name: "jmap-live".to_string(),
         full_name: Some("Dev Account".to_string()),
         signature: None,
@@ -824,7 +824,7 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
         .state
         .store
         .update_operation_state(
-            &OperationId::from(operation_id.as_str()),
+            &OperationId::test(operation_id.as_str()),
             OperationState::Failed,
             1,
             Some("connection lost mid-flush"),

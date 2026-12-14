@@ -15,7 +15,7 @@ pub(crate) async fn handle_blob_download(
     State(state): State<ApiState>,
     Path(blob_id): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    let blob = BlobId::from(blob_id.as_str());
+    let blob = BlobId::new(blob_id.as_str())?;
     let store = state.app.database_store.clone();
     let lookup = blob.clone();
     let Some((account_id, message_id, attachment)) =

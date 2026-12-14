@@ -177,7 +177,7 @@ impl MailService {
                             account_id,
                             EVENT_TOPIC_MESSAGE_UPDATED,
                             None,
-                            Some(&MessageId::from(deleted_id)),
+                            Some(&MessageId::new(deleted_id).map_err(StoreError::from)?),
                             serde_json::json!({
                                 "messageId": deleted_id,
                                 "deleted": true,
@@ -253,7 +253,8 @@ impl MailService {
                     // row). No base write — the provider holds nothing to
                     // assert against.
                     self.outbox.remove_operation(&operation.id)?;
-                    let row_id = MessageId::from(operation.entity.id.as_str());
+                    let row_id =
+                        MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
                     self.refresh_message_overlay(account_id, &row_id).await?;
                     let settlement = OperationSettlement {
                         id: operation.id.clone(),

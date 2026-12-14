@@ -238,7 +238,7 @@ async fn move_to_mailbox_action_replaces_mailbox_membership() {
         "archive-posthaste",
         vec![source_is("primary"), from_contains("Posthaste")],
         vec![AutomationAction::MoveToMailbox {
-            mailbox_id: MailboxId::from("archive"),
+            mailbox_id: MailboxId::test("archive"),
         }],
     )]);
     let gateway = ScriptedGateway::new(

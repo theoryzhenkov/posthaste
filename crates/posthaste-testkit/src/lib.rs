@@ -29,3 +29,11 @@ pub use harness::Harness;
 pub use paths::{free_loopback_port, stalwart_bin, temp_root, workspace_root};
 pub use secret::TestSecretStore;
 pub use stalwart::StalwartFixture;
+
+/// Builds a fixture id from a value that is non-empty by construction.
+pub(crate) fn id<T>(raw: impl AsRef<str>) -> T
+where
+    T: for<'a> TryFrom<&'a str, Error = posthaste_domain_model::EmptyId>,
+{
+    T::try_from(raw.as_ref()).expect("fixture ids are non-empty")
+}

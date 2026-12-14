@@ -45,7 +45,7 @@ impl Harness {
     pub(super) fn save_account(&self, id: &str, name: &str, driver: AccountDriver) {
         self.service
             .save_source(&AccountSettings {
-                id: AccountId::from(id),
+                id: AccountId::test(id),
                 name: name.to_string(),
                 full_name: None,
                 signature: None,
@@ -209,7 +209,7 @@ pub(super) fn maybe_mailbox_roles_for_subject(
 ) -> Option<Vec<String>> {
     let mailboxes = harness
         .service
-        .list_mailboxes(&AccountId::from(account_id))
+        .list_mailboxes(&AccountId::test(account_id))
         .expect("mailboxes should list")
         .into_iter()
         .map(|mailbox| {
@@ -223,7 +223,7 @@ pub(super) fn maybe_mailbox_roles_for_subject(
         .collect::<std::collections::BTreeMap<_, _>>();
     let message = harness
         .service
-        .list_messages(&AccountId::from(account_id), None)
+        .list_messages(&AccountId::test(account_id), None)
         .expect("messages should list")
         .into_iter()
         .find(|message| message.subject.as_deref() == Some(subject))?;
@@ -248,7 +248,7 @@ pub(super) fn message_by_subject(
 ) -> posthaste_domain_model::MessageSummary {
     harness
         .service
-        .list_messages(&AccountId::from(account_id), None)
+        .list_messages(&AccountId::test(account_id), None)
         .expect("messages should list")
         .into_iter()
         .find(|message| message.subject.as_deref() == Some(subject))
@@ -263,7 +263,7 @@ pub(super) fn imap_location_count_for_subject(
     let message = message_by_subject(harness, account_id, subject);
     harness
         .store
-        .list_imap_message_locations(&AccountId::from(account_id), &message.id)
+        .list_imap_message_locations(&AccountId::test(account_id), &message.id)
         .expect("IMAP locations should list")
         .len()
 }

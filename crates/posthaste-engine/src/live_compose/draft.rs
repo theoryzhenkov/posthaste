@@ -155,7 +155,7 @@ pub(crate) async fn save_draft(
             Err(error) => return Err(map_gateway_error(error)),
         }
     }
-    Ok(MessageId::from(new_id))
+    Ok(MessageId::new(new_id)?)
 }
 
 /// Destroy a draft message from the Drafts mailbox via `Email/set` destroy.

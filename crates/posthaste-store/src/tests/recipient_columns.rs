@@ -26,7 +26,7 @@ fn with_recipients(message_id: &str) -> MessageRecord {
 fn recipients_reach_the_list_row_and_the_detail() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -40,7 +40,7 @@ fn recipients_reach_the_list_row_and_the_detail() -> Result<(), StoreError> {
 
     // Both surfaces project the same field set — the point of putting these on
     // the summary rather than the detail.
-    let rows = store.list_messages(&account, Some(&MailboxId::from("inbox")))?;
+    let rows = store.list_messages(&account, Some(&MailboxId::test("inbox")))?;
     let full = rows
         .iter()
         .find(|row| row.id.as_str() == "full-1")
@@ -50,7 +50,7 @@ fn recipients_reach_the_list_row_and_the_detail() -> Result<(), StoreError> {
     assert_eq!(full.reply_to, vec![recipient("replies@example.test")]);
 
     let detail = store
-        .get_message_detail(&account, &MessageId::from("full-1"))?
+        .get_message_detail(&account, &MessageId::test("full-1"))?
         .expect("detail");
     assert_eq!(detail.summary.cc, full.cc);
     assert_eq!(detail.summary.bcc, full.bcc);
@@ -64,7 +64,7 @@ fn recipients_reach_the_list_row_and_the_detail() -> Result<(), StoreError> {
         .expect("plain list row");
     assert!(plain.cc.is_empty() && plain.bcc.is_empty() && plain.reply_to.is_empty());
     let plain_detail = store
-        .get_message_detail(&account, &MessageId::from("plain-1"))?
+        .get_message_detail(&account, &MessageId::test("plain-1"))?
         .expect("plain detail");
     assert!(plain_detail.summary.cc.is_empty());
     Ok(())
@@ -74,7 +74,7 @@ fn recipients_reach_the_list_row_and_the_detail() -> Result<(), StoreError> {
 fn recipients_survive_a_reapply_that_carries_none() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(&store, &account, vec![with_recipients("full-1")], "state-1")?;
 
@@ -87,7 +87,7 @@ fn recipients_survive_a_reapply_that_carries_none() -> Result<(), StoreError> {
     seed_messages(&store, &account, vec![reapplied], "state-2")?;
 
     let detail = store
-        .get_message_detail(&account, &MessageId::from("full-1"))?
+        .get_message_detail(&account, &MessageId::test("full-1"))?
         .expect("detail");
     assert_eq!(detail.summary.cc, vec![recipient("cc@example.test")]);
     assert_eq!(detail.summary.bcc, vec![recipient("bcc@example.test")]);
@@ -99,8 +99,8 @@ fn recipients_survive_a_reapply_that_carries_none() -> Result<(), StoreError> {
 fn body_fetch_backfills_recipients_for_pre_column_rows() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("old-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("old-1");
     setup_source(&store, &account, "Primary")?;
     // Stands in for a row synced before the columns existed: no recipients.
     seed_messages(
@@ -141,8 +141,8 @@ fn body_fetch_backfills_recipients_for_pre_column_rows() -> Result<(), StoreErro
 fn a_body_fetch_without_recipients_cannot_blank_stored_ones() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("full-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("full-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(&store, &account, vec![with_recipients("full-1")], "state-1")?;
 

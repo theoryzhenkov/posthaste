@@ -203,7 +203,7 @@ pub(crate) fn query_conversations(
             let sort_key_value: rusqlite::types::Value = row.get(15)?;
             Ok((
                 ConversationSummary {
-                    id: ConversationId(row.get(0)?),
+                    id: id_column::<ConversationId>(row, 0)?,
                     subject: row.get(1)?,
                     preview: row.get(2)?,
                     from_name: row.get(3)?,
@@ -214,8 +214,8 @@ pub(crate) fn query_conversations(
                     source_ids: split_group_concat_ids(row.get::<_, Option<String>>(8)?),
                     source_names: split_group_concat_strings(row.get::<_, Option<String>>(9)?),
                     latest_message: posthaste_domain_model::SourceMessageRef {
-                        source_id: AccountId(row.get(10)?),
-                        message_id: MessageId(row.get(12)?),
+                        source_id: id_column::<AccountId>(row, 10)?,
+                        message_id: id_column::<MessageId>(row, 12)?,
                     },
                     latest_source_name: row.get(11)?,
                     has_attachment: row.get::<_, i64>(13)? != 0,
@@ -254,9 +254,11 @@ pub(crate) fn query_conversations(
 
 /// Splits a GROUP_CONCAT result (unit separator delimited) into `AccountId`s.
 fn split_group_concat_ids(value: Option<String>) -> Vec<AccountId> {
+    // `split_group_concat_strings` already drops empty parts, so `new` cannot
+    // reject any of them.
     split_group_concat_strings(value)
         .into_iter()
-        .map(AccountId)
+        .filter_map(|raw| AccountId::new(raw).ok())
         .collect()
 }
 

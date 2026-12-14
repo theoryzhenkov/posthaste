@@ -232,7 +232,7 @@ fn decode_imap_message_location(message_id: &MessageId) -> Option<ImapMessageLoc
     let mailbox_id = String::from_utf8(hex::decode(parts.next()?).ok()?).ok()?;
     Some(ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId(mailbox_id),
+        mailbox_id: MailboxId::new(mailbox_id).ok()?,
         uid_validity: ImapUidValidity(uid_validity),
         uid: ImapUid(uid),
         modseq: None,
@@ -260,6 +260,6 @@ mod tests {
     #[test]
     fn rejects_provider_canonical_ids() {
         // Gmail-canonical ids carry no UID and must not decode to a location.
-        assert!(decode_imap_message_location(&MessageId::from("imap:gmail:msgid:12345")).is_none());
+        assert!(decode_imap_message_location(&MessageId::test("imap:gmail:msgid:12345")).is_none());
     }
 }

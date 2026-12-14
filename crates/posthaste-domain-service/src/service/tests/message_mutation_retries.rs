@@ -6,16 +6,16 @@ async fn archive_mutation_folds_into_overlay() {
     // unsettled assertions into the OVERLAY row. Base/canonical is untouched —
     // sync (and the settle readback) is its only writer; reads serve the
     // effective (overlay-first) merge.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -32,15 +32,15 @@ async fn archive_mutation_folds_into_overlay() {
         .expect("a mailbox replace folds to a row, not a tombstone");
     assert_eq!(
         row.mailbox_ids,
-        vec![MailboxId::from("archive")],
+        vec![MailboxId::test("archive")],
         "the overlay row holds the asserted membership",
     );
     drop(overlay);
     assert_eq!(
         store
-            .get_message_mailboxes(&account, &MessageId::from("message-1"))
+            .get_message_mailboxes(&account, &MessageId::test("message-1"))
             .expect("base mailbox lookup"),
-        vec![MailboxId::from("inbox")],
+        vec![MailboxId::test("inbox")],
         "base/canonical is untouched by the mutation",
     );
     assert!(
@@ -55,7 +55,7 @@ async fn archive_mutation_folds_into_overlay() {
 
 #[tokio::test]
 async fn archive_assertion_appears_in_rule_page_query_path() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store.rule_page.lock().expect("rule page lock poisoned") =
         vec![sample_message_summary("message-1", Vec::new())];
@@ -68,9 +68,9 @@ async fn archive_assertion_appears_in_rule_page_query_path() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -108,12 +108,12 @@ async fn archive_assertion_appears_in_rule_page_query_path() {
         .expect("rule query page should fold overlay");
 
     assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].id, MessageId::from("message-1"));
+    assert_eq!(page.items[0].id, MessageId::test("message-1"));
 }
 
 #[tokio::test]
 async fn archive_assertion_appears_in_role_based_rule_query_path() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store.rule_page.lock().expect("rule page lock poisoned") =
         vec![sample_message_summary("message-1", Vec::new())];
@@ -126,9 +126,9 @@ async fn archive_assertion_appears_in_role_based_rule_query_path() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -158,12 +158,12 @@ async fn archive_assertion_appears_in_role_based_rule_query_path() {
         .expect("role query page should fold overlay");
 
     assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].id, MessageId::from("message-1"));
+    assert_eq!(page.items[0].id, MessageId::test("message-1"));
 }
 
 #[tokio::test]
 async fn replace_mailboxes_coalesces_pending_move() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store.rule_page.lock().expect("rule page lock poisoned") =
         vec![sample_message_summary("message-1", Vec::new())];
@@ -173,9 +173,9 @@ async fn replace_mailboxes_coalesces_pending_move() {
         service
             .replace_mailboxes(
                 &account,
-                &MessageId::from("message-1"),
+                &MessageId::test("message-1"),
                 &ReplaceMailboxesCommand {
-                    mailbox_ids: vec![MailboxId::from(mailbox)],
+                    mailbox_ids: vec![MailboxId::test(mailbox)],
                 },
             )
             .await
@@ -188,12 +188,12 @@ async fn replace_mailboxes_coalesces_pending_move() {
     assert_eq!(pending.len(), 1, "repeated moves coalesce to the latest");
     let command = serde_json::from_value::<ReplaceMailboxesCommand>(pending[0].payload.clone())
         .expect("payload");
-    assert_eq!(command.mailbox_ids, vec![MailboxId::from("junk")]);
+    assert_eq!(command.mailbox_ids, vec![MailboxId::test("junk")]);
 }
 
 #[tokio::test]
 async fn destroy_supersedes_pending_assertions() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store.rule_page.lock().expect("rule page lock poisoned") =
         vec![sample_message_summary("message-1", Vec::new())];
@@ -202,7 +202,7 @@ async fn destroy_supersedes_pending_assertions() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -213,15 +213,15 @@ async fn destroy_supersedes_pending_assertions() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
         .expect("move queues");
     service
-        .destroy_message(&account, &MessageId::from("message-1"))
+        .destroy_message(&account, &MessageId::test("message-1"))
         .await
         .expect("destroy queues");
 
@@ -237,7 +237,7 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
     // NS1: several unsettled assertions on one message fold in queue order
     // into a single overlay row — the flag and the move are both visible in
     // the cumulative fold, while base stays sync-owned.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let config = Arc::new(TestConfig::default());
     let service = MailService::new(store.clone(), config);
@@ -245,7 +245,7 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -256,9 +256,9 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -289,15 +289,15 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
         );
         assert_eq!(
             row.mailbox_ids,
-            vec![MailboxId::from("archive")],
+            vec![MailboxId::test("archive")],
             "the later mailbox assertion wins in the cumulative fold",
         );
     }
     assert_eq!(
         store
-            .get_message_mailboxes(&account, &MessageId::from("message-1"))
+            .get_message_mailboxes(&account, &MessageId::test("message-1"))
             .expect("base mailbox lookup"),
-        vec![MailboxId::from("inbox")],
+        vec![MailboxId::test("inbox")],
         "base/canonical is untouched by the mutations",
     );
     let pending = service
@@ -323,7 +323,7 @@ async fn stale_local_cursor_does_not_conflict_message_assertion_flush() {
     service
         .set_keywords(
             &account_id,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -362,13 +362,13 @@ async fn get_conversation_reads_canonical_without_overlay_fold() {
     // (overlay-folded) view in SQL; here (TestStore's conversation_view is a
     // fixture decoupled from the write path) we assert get_conversation
     // returns it verbatim.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store
         .conversation_view
         .lock()
         .expect("conversation view lock") = Some(ConversationView {
-        id: ConversationId::from("conv-1"),
+        id: ConversationId::test("conv-1"),
         subject: Some("Hi".to_string()),
         messages: vec![sample_message_summary("message-1", Vec::new())],
     });
@@ -379,21 +379,21 @@ async fn get_conversation_reads_canonical_without_overlay_fold() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
         .expect("archive assertion applies");
 
     let view = service
-        .get_conversation(&ConversationId::from("conv-1"))
+        .get_conversation(&ConversationId::test("conv-1"))
         .expect("conversation reads");
     assert_eq!(view.messages.len(), 1);
     assert_eq!(
         view.messages[0].id,
-        MessageId::from("message-1"),
+        MessageId::test("message-1"),
         "get_conversation returns the canonical view verbatim — no overlay fold",
     );
 }
@@ -406,7 +406,7 @@ async fn flush_settles_message_assertion_from_readback_and_removes_it() {
     // settled op, so reads show provider truth.
     //
     // @spec docs/eph/RFC-L2-client-replication-model#6-the-runtime-substrate-base--overlay--effective-d167d169
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     *store.rule_page.lock().expect("rule page lock poisoned") =
         vec![sample_message_summary("message-1", Vec::new())];
@@ -414,7 +414,7 @@ async fn flush_settles_message_assertion_from_readback_and_removes_it() {
     let gateway = MutationGateway::with_revision(1);
     // The provider applied the archive: set+get reads the message back in archive.
     let mut readback = sample_message_record("message-1", 0, false);
-    readback.mailbox_ids = vec![MailboxId::from("archive")];
+    readback.mailbox_ids = vec![MailboxId::test("archive")];
     gateway
         .readbacks
         .lock()
@@ -424,9 +424,9 @@ async fn flush_settles_message_assertion_from_readback_and_removes_it() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -449,9 +449,9 @@ async fn flush_settles_message_assertion_from_readback_and_removes_it() {
     // the overlay entry retired with the op.
     assert_eq!(
         store
-            .get_message_mailboxes(&account, &MessageId::from("message-1"))
+            .get_message_mailboxes(&account, &MessageId::test("message-1"))
             .expect("base mailbox lookup"),
-        vec![MailboxId::from("archive")],
+        vec![MailboxId::test("archive")],
         "settle wrote the raw provider readback to base",
     );
     assert!(
@@ -507,9 +507,9 @@ async fn sync_flushes_and_settles_the_pending_assertion() {
     service
         .replace_mailboxes(
             &account_id,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -517,7 +517,7 @@ async fn sync_flushes_and_settles_the_pending_assertion() {
 
     // The provider applied the archive; the observe reflects it.
     let mut record = sample_message_record("message-1", 0, false);
-    record.mailbox_ids = vec![MailboxId::from("archive")];
+    record.mailbox_ids = vec![MailboxId::test("archive")];
     let gateway = MutationGateway::with_sync_batch(1, observe_batch(record));
 
     service
@@ -534,9 +534,9 @@ async fn sync_flushes_and_settles_the_pending_assertion() {
     );
     assert_eq!(
         store
-            .get_message_mailboxes(&account_id, &MessageId::from("message-1"))
+            .get_message_mailboxes(&account_id, &MessageId::test("message-1"))
             .expect("projection lookup"),
-        vec![MailboxId::from("archive")],
+        vec![MailboxId::test("archive")],
         "canonical converges to the archived state",
     );
 }
@@ -547,14 +547,14 @@ async fn sync_flushes_and_settles_the_pending_assertion() {
 async fn keyword_mutation_folds_into_overlay() {
     // NS1: a setKeywords folds base + the queued assertion into the overlay
     // row at once; base/canonical is never written by the mutation.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -593,12 +593,12 @@ async fn settle_adopts_the_readback_over_the_optimistic_value() {
     // optimistic fold (e.g. a server-side rule moved the message), base adopts
     // the RAW readback verbatim — no optimism is folded into base (NS1) — and
     // the overlay entry retires with its op, so reads show provider truth.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
     let mut readback = sample_message_record("message-1", 0, false);
-    readback.mailbox_ids = vec![MailboxId::from("spam")];
+    readback.mailbox_ids = vec![MailboxId::test("spam")];
     gateway
         .readbacks
         .lock()
@@ -610,9 +610,9 @@ async fn settle_adopts_the_readback_over_the_optimistic_value() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -629,7 +629,7 @@ async fn settle_adopts_the_readback_over_the_optimistic_value() {
             .expect("a mailbox replace folds to a row, not a tombstone");
         assert_eq!(
             row.mailbox_ids,
-            vec![MailboxId::from("archive")],
+            vec![MailboxId::test("archive")],
             "optimistic fold lives in the overlay before flush",
         );
     }
@@ -646,7 +646,7 @@ async fn settle_adopts_the_readback_over_the_optimistic_value() {
     let settled = applied
         .iter()
         .rev()
-        .find(|record| record.id == MessageId::from("message-1"))
+        .find(|record| record.id == MessageId::test("message-1"))
         .expect("settle wrote the readback to base");
     assert_eq!(
         serde_json::to_value(settled).expect("record serializes"),
@@ -669,14 +669,14 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
     // settle-completeness (NS1): settling one op preserves the others — base
     // receives the RAW readback (never a fold), and the still-unsettled
     // assertions are RE-FOLDED over that new base in the OVERLAY entry.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -687,9 +687,9 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -734,7 +734,7 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
         let settled = applied
             .iter()
             .rev()
-            .find(|record| record.id == MessageId::from("message-1"))
+            .find(|record| record.id == MessageId::test("message-1"))
             .expect("settle wrote the readback to base");
         assert_eq!(
             serde_json::to_value(settled).expect("record serializes"),
@@ -753,7 +753,7 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
         .expect("the refold is a row, not a tombstone");
     assert_eq!(
         row.mailbox_ids,
-        vec![MailboxId::from("archive")],
+        vec![MailboxId::test("archive")],
         "the still-unsettled archive op is refolded over the new base",
     );
     assert!(
@@ -768,7 +768,7 @@ async fn rejected_mutation_settles_failed_and_bases_the_raw_readback() {
     // state); settle writes it to base RAW, the overlay entry retires with the
     // settled op (the optimistic fold vanishes from reads), and the settlement
     // is Failed so the failure can surface.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -784,9 +784,9 @@ async fn rejected_mutation_settles_failed_and_bases_the_raw_readback() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -803,7 +803,7 @@ async fn rejected_mutation_settles_failed_and_bases_the_raw_readback() {
             .expect("a mailbox replace folds to a row, not a tombstone");
         assert_eq!(
             row.mailbox_ids,
-            vec![MailboxId::from("archive")],
+            vec![MailboxId::test("archive")],
             "optimistic fold lives in the overlay before flush",
         );
     }
@@ -821,7 +821,7 @@ async fn rejected_mutation_settles_failed_and_bases_the_raw_readback() {
         let settled = applied
             .iter()
             .rev()
-            .find(|record| record.id == MessageId::from("message-1"))
+            .find(|record| record.id == MessageId::test("message-1"))
             .expect("settle wrote the rejection readback to base");
         assert_eq!(
             serde_json::to_value(settled).expect("record serializes"),
@@ -864,16 +864,16 @@ async fn unsettled_message_ids_tracks_queued_then_truncated_assertions() {
     // set; a BLIND settlement (no readback) keeps it there — the settled op
     // bridges in the log, still folded — and only causal truncation removes
     // it, so base (plain provider state) shows through for that message.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
@@ -933,7 +933,7 @@ async fn unsettled_message_ids_tracks_queued_then_truncated_assertions() {
 /// (retryable, cancelable) rather than wedging the account forever.
 #[tokio::test]
 async fn poisoned_transient_op_stops_wedging_the_outbox_after_threshold() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("state-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -951,7 +951,7 @@ async fn poisoned_transient_op_stops_wedging_the_outbox_after_threshold() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-1"),
+            &MessageId::test("message-1"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -962,7 +962,7 @@ async fn poisoned_transient_op_stops_wedging_the_outbox_after_threshold() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("message-2"),
+            &MessageId::test("message-2"),
             &SetKeywordsCommand {
                 add: vec!["$seen".to_string()],
                 remove: Vec::new(),

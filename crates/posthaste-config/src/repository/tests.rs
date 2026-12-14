@@ -8,7 +8,7 @@ use crate::test_support::temp_root;
 
 fn mock_source(id: &str, name: &str) -> AccountSettings {
     AccountSettings {
-        id: AccountId::from(id),
+        id: AccountId::test(id),
         name: name.to_string(),
         full_name: None,
         signature: None,
@@ -53,7 +53,7 @@ fn source_crud_round_trips() {
     let repo = TomlConfigRepository::open(&*root).unwrap();
 
     let source = AccountSettings {
-        id: AccountId::from("test"),
+        id: AccountId::test("test"),
         name: "Test".to_string(),
         full_name: None,
         signature: None,
@@ -69,12 +69,12 @@ fn source_crud_round_trips() {
     repo.save_source(&source).unwrap();
     assert!(root.join("sources/test.toml").exists());
 
-    let loaded = repo.get_source(&AccountId::from("test")).unwrap().unwrap();
+    let loaded = repo.get_source(&AccountId::test("test")).unwrap().unwrap();
     assert_eq!(loaded.name, "Test");
 
-    repo.delete_source(&AccountId::from("test")).unwrap();
+    repo.delete_source(&AccountId::test("test")).unwrap();
     assert!(!root.join("sources/test.toml").exists());
-    assert!(repo.get_source(&AccountId::from("test")).unwrap().is_none());
+    assert!(repo.get_source(&AccountId::test("test")).unwrap().is_none());
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn insert_source_rejects_duplicate_without_overwriting() {
     let repo = TomlConfigRepository::open(&*root).unwrap();
 
     let source = AccountSettings {
-        id: AccountId::from("test"),
+        id: AccountId::test("test"),
         name: "Test".to_string(),
         full_name: None,
         signature: None,
@@ -104,7 +104,7 @@ fn insert_source_rejects_duplicate_without_overwriting() {
         .expect_err("duplicate source insert should fail");
 
     assert!(matches!(error, ConfigError::Conflict(_)));
-    let loaded = repo.get_source(&AccountId::from("test")).unwrap().unwrap();
+    let loaded = repo.get_source(&AccountId::test("test")).unwrap().unwrap();
     assert_eq!(loaded.name, "Test");
 }
 
@@ -212,7 +212,7 @@ enabled = true
     fs::write(root.join("sources/new-source.toml"), content).unwrap();
 
     let diff = repo.reload().unwrap();
-    assert_eq!(diff.added_sources, vec![AccountId::from("new-source")]);
+    assert_eq!(diff.added_sources, vec![AccountId::test("new-source")]);
     assert!(diff.removed_sources.is_empty());
     assert!(diff.changed_sources.is_empty());
 }
@@ -272,6 +272,6 @@ fn save_source_preserves_user_comments_across_a_resave() {
     );
 
     // And it still round-trips with no data loss.
-    let loaded = repo.get_source(&AccountId::from("acct")).unwrap().unwrap();
+    let loaded = repo.get_source(&AccountId::test("acct")).unwrap().unwrap();
     assert_eq!(loaded.name, "Renamed");
 }

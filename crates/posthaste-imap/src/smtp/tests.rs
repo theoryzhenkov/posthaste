@@ -38,7 +38,7 @@ fn test_account(
     username: &str,
 ) -> AccountSettings {
     AccountSettings {
-        id: AccountId::from("primary"),
+        id: AccountId::test("primary"),
         name: "Primary".to_string(),
         full_name: full_name.map(str::to_string),
         signature: None,

@@ -63,7 +63,7 @@ impl MailService {
         cursor: Option<posthaste_domain_model::SyncCursor>,
         retargeted_to: Option<&MessageId>,
     ) -> Result<Vec<DomainEvent>, ServiceError> {
-        let message_id = MessageId::from(operation.entity.id.as_str());
+        let message_id = MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
         // The id the base write targets: the adopted real id when retargeted,
         // else the op's entity id.
         let target_id = retargeted_to.unwrap_or(&message_id);
@@ -159,7 +159,7 @@ impl MailService {
         {
             return Ok(None);
         }
-        let message_id = MessageId::from(operation.entity.id.as_str());
+        let message_id = MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
         let event = self.events.append_event(
             account_id,
             EVENT_TOPIC_MESSAGE_UPDATED,
@@ -192,7 +192,7 @@ impl MailService {
         operation: &Operation,
         reason: String,
     ) -> Result<DomainEvent, ServiceError> {
-        let message_id = MessageId::from(operation.entity.id.as_str());
+        let message_id = MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
         let payload = encode_payload(
             &OperationDispatchUncertain {
                 id: operation.id.clone(),
@@ -218,12 +218,15 @@ impl MailService {
         settlement: &OperationSettlement,
     ) -> Result<DomainEvent, ServiceError> {
         let message_id = match operation.entity.kind {
-            OperationEntityKind::Message | OperationEntityKind::Draft => Some(MessageId::from(
-                settlement
-                    .assigned_entity_id
-                    .as_deref()
-                    .unwrap_or(operation.entity.id.as_str()),
-            )),
+            OperationEntityKind::Message | OperationEntityKind::Draft => Some(
+                MessageId::new(
+                    settlement
+                        .assigned_entity_id
+                        .as_deref()
+                        .unwrap_or(operation.entity.id.as_str()),
+                )
+                .map_err(StoreError::from)?,
+            ),
         };
         let payload = encode_payload(settlement, "operation settlement")?;
         self.events

@@ -13,7 +13,11 @@ pub(crate) fn convert_automation_rule(rule: &AutomationRuleToml) -> Result<Autom
         condition: MailQueryRule {
             root: convert_rule_group(&rule.condition)?,
         },
-        actions: rule.actions.iter().map(convert_automation_action).collect(),
+        actions: rule
+            .actions
+            .iter()
+            .map(convert_automation_action)
+            .collect::<Result<_, _>>()?,
         backfill: rule.backfill,
     })
 }
@@ -26,8 +30,10 @@ pub(crate) fn convert_automation_trigger(trigger: &AutomationTriggerToml) -> Aut
     }
 }
 
-pub(crate) fn convert_automation_action(action: &AutomationActionToml) -> AutomationAction {
-    match action {
+pub(crate) fn convert_automation_action(
+    action: &AutomationActionToml,
+) -> Result<AutomationAction, String> {
+    Ok(match action {
         AutomationActionToml::ApplyTag { tag } => AutomationAction::ApplyTag { tag: tag.clone() },
         AutomationActionToml::RemoveTag { tag } => AutomationAction::RemoveTag { tag: tag.clone() },
         AutomationActionToml::MarkRead => AutomationAction::MarkRead,
@@ -35,9 +41,9 @@ pub(crate) fn convert_automation_action(action: &AutomationActionToml) -> Automa
         AutomationActionToml::Flag => AutomationAction::Flag,
         AutomationActionToml::Unflag => AutomationAction::Unflag,
         AutomationActionToml::MoveToMailbox { mailbox_id } => AutomationAction::MoveToMailbox {
-            mailbox_id: MailboxId::from(mailbox_id.as_str()),
+            mailbox_id: MailboxId::new(mailbox_id.as_str()).map_err(|e| e.to_string())?,
         },
-    }
+    })
 }
 
 pub(crate) fn convert_automation_rule_to_toml(rule: &AutomationRule) -> AutomationRuleToml {

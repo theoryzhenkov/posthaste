@@ -20,7 +20,7 @@ fn apply_upsert_chunk(
 
 fn inbox() -> posthaste_domain_model::MailboxRecord {
     posthaste_domain_model::MailboxRecord {
-        id: MailboxId::from("inbox"),
+        id: MailboxId::test("inbox"),
         name: "Inbox".to_string(),
         role: Some("inbox".to_string()),
         unread_emails: 0,
@@ -32,7 +32,7 @@ fn inbox() -> posthaste_domain_model::MailboxRecord {
 fn reconcile_prunes_local_messages_absent_from_remote_set() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // Two messages arrive across upsert-only chunks (no pruning yet).
@@ -52,7 +52,7 @@ fn reconcile_prunes_local_messages_absent_from_remote_set() -> Result<(), StoreE
     store.reconcile_sync(
         &account,
         &SyncReconciliation {
-            remote_message_ids: vec![MessageId::from("message-2")],
+            remote_message_ids: vec![MessageId::test("message-2")],
             remote_mailbox_ids: Vec::new(),
             prune_messages: true,
             prune_mailboxes: false,
@@ -62,9 +62,9 @@ fn reconcile_prunes_local_messages_absent_from_remote_set() -> Result<(), StoreE
 
     let messages = store.list_messages(&account, None)?;
     assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].id, MessageId::from("message-2"));
+    assert_eq!(messages[0].id, MessageId::test("message-2"));
     assert!(store
-        .get_message_detail(&account, &MessageId::from("message-1"))?
+        .get_message_detail(&account, &MessageId::test("message-1"))?
         .is_none());
 
     // The withheld cursor is committed only by the reconciliation pass.
@@ -80,7 +80,7 @@ fn reconcile_prunes_local_messages_absent_from_remote_set() -> Result<(), StoreE
 fn reconcile_retains_message_delivered_in_a_later_chunk() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // message-1 arrives in chunk 1, message-2 in chunk 2. A message absent from
@@ -100,7 +100,7 @@ fn reconcile_retains_message_delivered_in_a_later_chunk() -> Result<(), StoreErr
     store.reconcile_sync(
         &account,
         &SyncReconciliation {
-            remote_message_ids: vec![MessageId::from("message-1"), MessageId::from("message-2")],
+            remote_message_ids: vec![MessageId::test("message-1"), MessageId::test("message-2")],
             remote_mailbox_ids: Vec::new(),
             prune_messages: true,
             prune_mailboxes: false,
@@ -119,7 +119,7 @@ fn floor_guard_refuses_prune_on_empty_remote_set() -> Result<(), StoreError> {
     // remote id set reaching prune-by-absence) must NOT wipe the local store.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     for i in 1..=3 {
@@ -167,7 +167,7 @@ fn floor_guard_refuses_prune_on_drastic_shrink() -> Result<(), StoreError> {
     // most of the mailbox. Four local, remote of one → would prune 3 (> 50%).
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     for i in 1..=4 {
@@ -185,7 +185,7 @@ fn floor_guard_refuses_prune_on_drastic_shrink() -> Result<(), StoreError> {
     store.reconcile_sync(
         &account,
         &SyncReconciliation {
-            remote_message_ids: vec![MessageId::from("message-1")],
+            remote_message_ids: vec![MessageId::test("message-1")],
             remote_mailbox_ids: Vec::new(),
             prune_messages: true,
             prune_mailboxes: false,
@@ -208,7 +208,7 @@ fn floor_guard_allows_ordinary_deletion_below_floor() -> Result<(), StoreError> 
     // still prunes normally. Four local, remote of three → prune exactly one.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     for i in 1..=4 {
@@ -227,9 +227,9 @@ fn floor_guard_allows_ordinary_deletion_below_floor() -> Result<(), StoreError> 
         &account,
         &SyncReconciliation {
             remote_message_ids: vec![
-                MessageId::from("message-1"),
-                MessageId::from("message-2"),
-                MessageId::from("message-3"),
+                MessageId::test("message-1"),
+                MessageId::test("message-2"),
+                MessageId::test("message-3"),
             ],
             remote_mailbox_ids: Vec::new(),
             prune_messages: true,
@@ -242,7 +242,7 @@ fn floor_guard_allows_ordinary_deletion_below_floor() -> Result<(), StoreError> 
     assert_eq!(messages.len(), 3, "a single genuine deletion still prunes");
     assert!(
         store
-            .get_message_detail(&account, &MessageId::from("message-4"))?
+            .get_message_detail(&account, &MessageId::test("message-4"))?
             .is_none(),
         "message-4, absent from the complete remote set, is pruned",
     );
@@ -253,11 +253,11 @@ fn floor_guard_allows_ordinary_deletion_below_floor() -> Result<(), StoreError> 
 fn reconcile_prunes_mailboxes_absent_from_remote_set() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let archive = posthaste_domain_model::MailboxRecord {
-        id: MailboxId::from("archive"),
+        id: MailboxId::test("archive"),
         name: "Archive".to_string(),
         role: None,
         unread_emails: 0,
@@ -276,7 +276,7 @@ fn reconcile_prunes_mailboxes_absent_from_remote_set() -> Result<(), StoreError>
         &account,
         &SyncReconciliation {
             remote_message_ids: Vec::new(),
-            remote_mailbox_ids: vec![MailboxId::from("inbox")],
+            remote_mailbox_ids: vec![MailboxId::test("inbox")],
             prune_messages: false,
             prune_mailboxes: true,
             cursors: Vec::new(),
@@ -285,7 +285,7 @@ fn reconcile_prunes_mailboxes_absent_from_remote_set() -> Result<(), StoreError>
 
     let mailboxes = store.list_mailboxes(&account)?;
     assert_eq!(mailboxes.len(), 1);
-    assert_eq!(mailboxes[0].id, MailboxId::from("inbox"));
+    assert_eq!(mailboxes[0].id, MailboxId::test("inbox"));
     Ok(())
 }
 
@@ -293,7 +293,7 @@ fn reconcile_prunes_mailboxes_absent_from_remote_set() -> Result<(), StoreError>
 fn reconcile_without_prune_flags_only_commits_cursors() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     apply_upsert_chunk(

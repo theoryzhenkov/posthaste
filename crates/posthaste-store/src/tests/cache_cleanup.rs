@@ -5,8 +5,8 @@ use super::*;
 fn deleting_message_removes_cache_object_signals_and_rescore_rows() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     seed_messages(
         &store,
         &account,
@@ -76,15 +76,15 @@ fn deleting_message_removes_cache_object_signals_and_rescore_rows() -> Result<()
 fn deleted_mailbox_removes_memberships_and_imap_state() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     seed_messages(
         &store,
         &account,
         vec![sample_message(message_id.as_str(), "archive", None)],
         "state-1",
     )?;
-    let imap_mailbox_id = MailboxId::from("archive");
+    let imap_mailbox_id = MailboxId::test("archive");
     let state = ImapMailboxSyncState::new(
         imap_mailbox_id.clone(),
         "Archive".to_string(),
@@ -159,8 +159,8 @@ fn explicit_repair_repairs_missing_body_cache_objects() -> Result<(), StoreError
     let root = temp_root();
     let db_path = root.join("mail.sqlite");
     let data_root = root.join("data");
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("legacy-message");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("legacy-message");
     {
         let store = DatabaseStore::open(&db_path, &data_root)?;
         store.write_transaction(|tx| {
@@ -200,8 +200,8 @@ fn explicit_repair_prunes_orphan_cache_child_rows() -> Result<(), StoreError> {
     let root = temp_root();
     let db_path = root.join("mail.sqlite");
     let data_root = root.join("data");
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("orphan-message");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("orphan-message");
     {
         let _store = DatabaseStore::open(&db_path, &data_root)?;
     }

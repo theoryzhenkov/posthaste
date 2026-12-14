@@ -34,7 +34,7 @@ async fn declarative_fixture_loads_accounts_and_messages_into_the_projection() {
 
     let messages = harness
         .service
-        .list_messages(&AccountId::from("a"), None)
+        .list_messages(&AccountId::test("a"), None)
         .expect("messages should list");
 
     // Both declared messages are present.

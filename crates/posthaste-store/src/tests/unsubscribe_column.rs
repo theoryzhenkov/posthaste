@@ -18,7 +18,7 @@ fn sample_targets() -> ListUnsubscribe {
 fn list_unsubscribe_roundtrips_into_the_detail_projection() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut message = metadata_only_message("newsletter-1", "inbox");
@@ -27,18 +27,18 @@ fn list_unsubscribe_roundtrips_into_the_detail_projection() -> Result<(), StoreE
     seed_messages(&store, &account, vec![message, plain], "state-1")?;
 
     let detail = store
-        .get_message_detail(&account, &MessageId::from("newsletter-1"))?
+        .get_message_detail(&account, &MessageId::test("newsletter-1"))?
         .expect("detail");
     assert_eq!(detail.list_unsubscribe, Some(sample_targets()));
     // The body-free detail read (the `/messages/{id}` surface) carries it too.
     let header_detail = store
-        .get_message_detail_without_body(&account, &MessageId::from("newsletter-1"))?
+        .get_message_detail_without_body(&account, &MessageId::test("newsletter-1"))?
         .expect("detail without body");
     assert_eq!(header_detail.list_unsubscribe, Some(sample_targets()));
 
     // A message without the headers stays clean.
     let plain_detail = store
-        .get_message_detail(&account, &MessageId::from("plain-1"))?
+        .get_message_detail(&account, &MessageId::test("plain-1"))?
         .expect("plain detail");
     assert_eq!(plain_detail.list_unsubscribe, None);
     Ok(())
@@ -48,7 +48,7 @@ fn list_unsubscribe_roundtrips_into_the_detail_projection() -> Result<(), StoreE
 fn target_less_reapply_does_not_clobber_stored_targets() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut message = metadata_only_message("newsletter-1", "inbox");
@@ -64,7 +64,7 @@ fn target_less_reapply_does_not_clobber_stored_targets() -> Result<(), StoreErro
     seed_messages(&store, &account, vec![reapplied], "state-2")?;
 
     let detail = store
-        .get_message_detail(&account, &MessageId::from("newsletter-1"))?
+        .get_message_detail(&account, &MessageId::test("newsletter-1"))?
         .expect("detail");
     assert_eq!(detail.list_unsubscribe, Some(sample_targets()));
     assert!(detail.summary.is_flagged, "re-apply still lands");
@@ -75,8 +75,8 @@ fn target_less_reapply_does_not_clobber_stored_targets() -> Result<(), StoreErro
 fn body_fetch_backfills_targets_for_pre_column_rows() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("old-newsletter-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("old-newsletter-1");
     setup_source(&store, &account, "Primary")?;
     // Simulates a row synced before the column existed: no targets stored.
     seed_messages(

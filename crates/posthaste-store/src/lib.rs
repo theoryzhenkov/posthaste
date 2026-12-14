@@ -48,7 +48,7 @@ use posthaste_domain_model::{
     CacheFetchCandidate, CacheFetchUnit, CacheLayer, CacheObjectState, CachePriorityUpdate,
     CacheRescoreCandidate, CacheSearchSignals, CacheSignalUpdate, CachedSenderAddress,
     CommandResult, ConversationCursor, ConversationId, ConversationPage, ConversationSortField,
-    ConversationSummary, ConversationView, DateUnit, DateValue, DomainEvent, EventFilter,
+    ConversationSummary, ConversationView, DateUnit, DateValue, DomainEvent, EmptyId, EventFilter,
     EventLogBounds, FetchedBody, ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey,
     ImapModSeq, ImapUid, ImapUidValidity, ListUnsubscribe, MailQueryCondition, MailQueryField,
     MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
@@ -76,8 +76,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::db::{
-    bool_to_i64, configure_connection, io_to_store_error, json_to_store_error, now_iso8601,
-    parse_sync_object, prepare_schema, sql_to_store_error,
+    bool_to_i64, configure_connection, id_column, io_to_store_error, json_to_store_error,
+    now_iso8601, optional_id_column, parse_sync_object, prepare_schema, sql_to_store_error,
 };
 use crate::mutations::{
     apply_message_body_tx, apply_sync_batch_tx, event_log_bounds as event_log_bounds_query,

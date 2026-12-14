@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -24,7 +24,7 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
     )
     .expect("mapped header");
     let missing_location = ImapMessageLocation {
-        message_id: MessageId::from("imap:9:41:696d61703a6d61696c626f783a34393465343234663538"),
+        message_id: MessageId::test("imap:9:41:696d61703a6d61696c626f783a34393465343234663538"),
         mailbox_id: selected.mailbox_id.clone(),
         uid_validity: selected.uid_validity,
         uid: ImapUid(41),
@@ -33,7 +33,7 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
     };
 
     let batch = imap_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::default(),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],
@@ -66,7 +66,7 @@ fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
 #[test]
 fn gmail_delta_deletion_detection_uses_canonical_remote_location_keys() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -92,7 +92,7 @@ fn gmail_delta_deletion_detection_uses_canonical_remote_location_keys() {
     };
 
     let batch = imap_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],
@@ -119,7 +119,7 @@ fn gmail_delta_deletion_detection_uses_canonical_remote_location_keys() {
 #[test]
 fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -143,7 +143,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
         ImapAdapterProviderProfile::gmail().canonical_message_id(&all_mail_header.message);
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
@@ -155,7 +155,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -182,7 +182,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
             .collect::<BTreeSet<_>>(),
         BTreeSet::from([
             inbox_location.mailbox_id,
-            MailboxId::from("imap:mailbox:all"),
+            MailboxId::test("imap:mailbox:all"),
         ])
     );
     assert!(batch.deleted_imap_message_locations.is_empty());
@@ -193,7 +193,7 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
 #[test]
 fn gmail_starred_location_removal_unflags_remaining_message() {
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -217,7 +217,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
         ImapAdapterProviderProfile::gmail().canonical_message_id(&all_mail_header.message);
     let starred_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:starred"),
+        mailbox_id: MailboxId::test("imap:mailbox:starred"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
@@ -229,7 +229,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -254,7 +254,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
     assert_eq!(batch.messages[0].keywords, vec!["$seen"]);
     assert_eq!(
         batch.messages[0].mailbox_ids,
-        vec![MailboxId::from("imap:mailbox:all")]
+        vec![MailboxId::test("imap:mailbox:all")]
     );
     assert_eq!(
         batch.deleted_imap_message_locations,

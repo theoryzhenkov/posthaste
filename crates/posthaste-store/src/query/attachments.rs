@@ -31,7 +31,7 @@ impl DatabaseStore {
         let message_id: String = row.get(1).map_err(sql_to_store_error)?;
         let attachment = MessageAttachment {
             id: row.get(2).map_err(sql_to_store_error)?,
-            blob_id: BlobId(row.get(3).map_err(sql_to_store_error)?),
+            blob_id: id_column::<BlobId>(row, 3).map_err(sql_to_store_error)?,
             part_id: row.get(4).map_err(sql_to_store_error)?,
             filename: row.get(5).map_err(sql_to_store_error)?,
             mime_type: row.get(6).map_err(sql_to_store_error)?,
@@ -41,8 +41,8 @@ impl DatabaseStore {
             is_inline: row.get::<_, i64>(10).map_err(sql_to_store_error)? != 0,
         };
         Ok(Some((
-            AccountId::from(account_id.as_str()),
-            MessageId::from(message_id.as_str()),
+            AccountId::new(account_id.as_str())?,
+            MessageId::new(message_id.as_str())?,
             attachment,
         )))
     }
@@ -53,7 +53,7 @@ fn row_to_message_attachment(
 ) -> Result<MessageAttachment, rusqlite::Error> {
     Ok(MessageAttachment {
         id: row.get(0)?,
-        blob_id: BlobId(row.get(1)?),
+        blob_id: id_column::<BlobId>(row, 1)?,
         part_id: row.get(2)?,
         filename: row.get(3)?,
         mime_type: row.get(4)?,

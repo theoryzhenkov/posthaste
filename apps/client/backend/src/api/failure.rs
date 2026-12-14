@@ -80,6 +80,13 @@ impl From<posthaste_domain_model::StoreError> for ApiFailure {
     }
 }
 
+/// An empty id supplied through the API is a malformed request.
+impl From<posthaste_domain_model::EmptyId> for ApiFailure {
+    fn from(error: posthaste_domain_model::EmptyId) -> Self {
+        Self::malformed(error.to_string())
+    }
+}
+
 impl From<ServiceError> for ApiFailure {
     fn from(error: ServiceError) -> Self {
         let message = error.to_string();

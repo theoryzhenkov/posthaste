@@ -112,7 +112,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     harness
         .service
         .set_keywords(
-            &AccountId::from("jmap-stalwart"),
+            &AccountId::test("jmap-stalwart"),
             &target.id,
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
@@ -123,7 +123,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
         .expect("JMAP flag mutation should apply locally");
     harness
         .service
-        .flush_account(&AccountId::from("jmap-stalwart"), &jmap_gateway)
+        .flush_account(&AccountId::test("jmap-stalwart"), &jmap_gateway)
         .await
         .expect("JMAP flag mutation should flush");
     sync_pair(&harness, &jmap_gateway, &imap_gateway).await;
@@ -151,7 +151,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     harness
         .service
         .replace_mailboxes(
-            &AccountId::from("jmap-stalwart"),
+            &AccountId::test("jmap-stalwart"),
             &jmap_target.id,
             &ReplaceMailboxesCommand {
                 mailbox_ids: vec![archive_id],
@@ -161,7 +161,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
         .expect("JMAP mailbox move should apply locally");
     harness
         .service
-        .flush_account(&AccountId::from("jmap-stalwart"), &jmap_gateway)
+        .flush_account(&AccountId::test("jmap-stalwart"), &jmap_gateway)
         .await
         .expect("JMAP mailbox move should flush");
     sync_pair(&harness, &jmap_gateway, &imap_gateway).await;
@@ -188,7 +188,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     harness
         .service
         .replace_mailboxes(
-            &AccountId::from("imap-stalwart"),
+            &AccountId::test("imap-stalwart"),
             &imap_move_target.id,
             &ReplaceMailboxesCommand {
                 mailbox_ids: vec![imap_archive_id],
@@ -198,7 +198,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
         .expect("IMAP mailbox move should apply locally");
     harness
         .service
-        .flush_account(&AccountId::from("imap-stalwart"), &imap_gateway)
+        .flush_account(&AccountId::test("imap-stalwart"), &imap_gateway)
         .await
         .expect("IMAP mailbox move should flush");
     sync_pair(&harness, &jmap_gateway, &imap_gateway).await;
@@ -224,12 +224,12 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     );
     harness
         .service
-        .destroy_message(&AccountId::from("jmap-stalwart"), &deleted.id)
+        .destroy_message(&AccountId::test("jmap-stalwart"), &deleted.id)
         .await
         .expect("JMAP delete should apply locally");
     harness
         .service
-        .flush_account(&AccountId::from("jmap-stalwart"), &jmap_gateway)
+        .flush_account(&AccountId::test("jmap-stalwart"), &jmap_gateway)
         .await
         .expect("JMAP delete should flush");
     sync_pair(&harness, &jmap_gateway, &imap_gateway).await;
@@ -254,7 +254,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     harness
         .service
         .enqueue_send(
-            &AccountId::from("jmap-stalwart"),
+            &AccountId::test("jmap-stalwart"),
             SendMessageRequest {
                 from: Some(Recipient {
                     name: Some("Dev Account".to_string()),
@@ -275,7 +275,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
         .expect("JMAP send should queue");
     harness
         .service
-        .flush_account(&AccountId::from("jmap-stalwart"), &jmap_gateway)
+        .flush_account(&AccountId::test("jmap-stalwart"), &jmap_gateway)
         .await
         .expect("JMAP send should flush");
     // Settle the JMAP self-send: the outgoing copy must file into Sent (the
@@ -309,7 +309,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
     harness
         .service
         .enqueue_send(
-            &AccountId::from("imap-stalwart"),
+            &AccountId::test("imap-stalwart"),
             SendMessageRequest {
                 from: Some(Recipient {
                     name: Some("Dev Account".to_string()),
@@ -330,7 +330,7 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
         .expect("SMTP send should queue");
     harness
         .service
-        .flush_account(&AccountId::from("imap-stalwart"), &imap_gateway)
+        .flush_account(&AccountId::test("imap-stalwart"), &imap_gateway)
         .await
         .expect("SMTP send should flush");
     // Settle the SMTP self-send: the SMTP path appends the outgoing copy to Sent

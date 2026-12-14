@@ -64,12 +64,12 @@ pub struct MailboxColorToml {
 }
 
 impl MailboxColorToml {
-    fn to_mailbox_color(&self) -> MailboxColor {
-        MailboxColor {
-            source_id: AccountId::from(self.source_id.as_str()),
-            mailbox_id: MailboxId::from(self.mailbox_id.as_str()),
+    fn to_mailbox_color(&self) -> Result<MailboxColor, String> {
+        Ok(MailboxColor {
+            source_id: AccountId::new(self.source_id.as_str()).map_err(|e| e.to_string())?,
+            mailbox_id: MailboxId::new(self.mailbox_id.as_str()).map_err(|e| e.to_string())?,
             hue: self.hue,
-        }
+        })
     }
 
     fn from_mailbox_color(color: &MailboxColor) -> Self {
@@ -396,7 +396,12 @@ impl AppToml {
     /// @spec docs/L1-accounts#toml-schema
     pub fn to_app_settings(&self) -> Result<AppSettings, String> {
         Ok(AppSettings {
-            default_account_id: self.default_source_id.as_deref().map(AccountId::from),
+            default_account_id: self
+                .default_source_id
+                .as_deref()
+                .map(AccountId::new)
+                .transpose()
+                .map_err(|e| e.to_string())?,
             cache_policy: self.cache.to_cache_policy(),
             automation_rules: self
                 .automations
@@ -414,7 +419,7 @@ impl AppToml {
                 .mailbox_colors
                 .iter()
                 .map(MailboxColorToml::to_mailbox_color)
-                .collect(),
+                .collect::<Result<_, _>>()?,
             tags: self
                 .tags
                 .iter()
@@ -423,13 +428,15 @@ impl AppToml {
             smart_mailbox_order: self
                 .smart_mailbox_order
                 .iter()
-                .map(|id| SmartMailboxId::from(id.as_str()))
-                .collect(),
+                .map(|id| SmartMailboxId::new(id.as_str()))
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?,
             account_order: self
                 .account_order
                 .iter()
-                .map(|id| AccountId::from(id.as_str()))
-                .collect(),
+                .map(|id| AccountId::new(id.as_str()))
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?,
             mailbox_groups: self
                 .mailbox_groups
                 .iter()

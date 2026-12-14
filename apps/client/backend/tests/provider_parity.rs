@@ -27,7 +27,7 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     harness.save_account("jmap", "JMAP", AccountDriver::Jmap);
     harness.save_account("imap", "IMAP", AccountDriver::ImapSmtp);
     let jmap_body = parity_body();
-    let imap_body = imap_body_from_raw_mime(&MessageId::from("unused"), parity_raw_mime())
+    let imap_body = imap_body_from_raw_mime(&MessageId::test("unused"), parity_raw_mime())
         .expect("IMAP body should parse");
     let jmap_gateway = StaticGateway::new(jmap_sync_batch(), jmap_body, parity_attachment_blob());
     let imap_batch = imap_sync_batch();
@@ -37,7 +37,7 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     harness
         .service
         .sync_account(
-            &AccountId::from("jmap"),
+            &AccountId::test("jmap"),
             SyncTrigger::Manual,
             &jmap_gateway,
             None,
@@ -47,7 +47,7 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     harness
         .service
         .sync_account(
-            &AccountId::from("imap"),
+            &AccountId::test("imap"),
             SyncTrigger::Manual,
             &imap_gateway,
             None,
@@ -58,8 +58,8 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     let jmap_detail = harness
         .service
         .get_message_detail(
-            &AccountId::from("jmap"),
-            &MessageId::from("jmap-message-1"),
+            &AccountId::test("jmap"),
+            &MessageId::test("jmap-message-1"),
             Some(&jmap_gateway),
         )
         .await
@@ -69,7 +69,7 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     let imap_detail = harness
         .service
         .get_message_detail(
-            &AccountId::from("imap"),
+            &AccountId::test("imap"),
             &imap_message_id,
             Some(&imap_gateway),
         )
@@ -103,8 +103,8 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     let jmap_blob = harness
         .service
         .download_blob(
-            &AccountId::from("jmap"),
-            &MessageId::from("jmap-message-1"),
+            &AccountId::test("jmap"),
+            &MessageId::test("jmap-message-1"),
             &jmap_detail.attachments[0].blob_id,
             &jmap_gateway,
         )
@@ -113,7 +113,7 @@ async fn imap_and_jmap_sync_and_lazy_body_project_equivalent_message_details() {
     let imap_blob = harness
         .service
         .download_blob(
-            &AccountId::from("imap"),
+            &AccountId::test("imap"),
             &imap_message_id,
             &imap_detail.attachments[0].blob_id,
             &imap_gateway,
@@ -148,7 +148,7 @@ async fn imap_single_label_vanish_converges_like_jmap_mailbox_removal() {
     harness
         .service
         .sync_account(
-            &AccountId::from("jmap-labels"),
+            &AccountId::test("jmap-labels"),
             SyncTrigger::Manual,
             &jmap_gateway,
             None,
@@ -158,7 +158,7 @@ async fn imap_single_label_vanish_converges_like_jmap_mailbox_removal() {
     harness
         .service
         .sync_account(
-            &AccountId::from("imap-labels"),
+            &AccountId::test("imap-labels"),
             SyncTrigger::Manual,
             &imap_gateway,
             None,
@@ -169,7 +169,7 @@ async fn imap_single_label_vanish_converges_like_jmap_mailbox_removal() {
     harness
         .service
         .sync_account(
-            &AccountId::from("jmap-labels"),
+            &AccountId::test("jmap-labels"),
             SyncTrigger::Manual,
             &jmap_gateway,
             None,
@@ -179,7 +179,7 @@ async fn imap_single_label_vanish_converges_like_jmap_mailbox_removal() {
     harness
         .service
         .sync_account(
-            &AccountId::from("imap-labels"),
+            &AccountId::test("imap-labels"),
             SyncTrigger::Manual,
             &imap_gateway,
             None,
@@ -217,7 +217,7 @@ async fn imap_flag_delta_updates_keywords_without_losing_existing_mailboxes() {
     harness
         .service
         .sync_account(
-            &AccountId::from("imap-flags"),
+            &AccountId::test("imap-flags"),
             SyncTrigger::Manual,
             &gateway,
             None,
@@ -227,7 +227,7 @@ async fn imap_flag_delta_updates_keywords_without_losing_existing_mailboxes() {
     harness
         .service
         .sync_account(
-            &AccountId::from("imap-flags"),
+            &AccountId::test("imap-flags"),
             SyncTrigger::Manual,
             &gateway,
             None,

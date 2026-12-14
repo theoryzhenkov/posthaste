@@ -19,7 +19,7 @@ const UID_VALIDITY: ImapUidValidity = ImapUidValidity(7);
 
 fn inbox_mailbox() -> posthaste_domain_model::MailboxRecord {
     posthaste_domain_model::MailboxRecord {
-        id: MailboxId::from(INBOX),
+        id: MailboxId::test(INBOX),
         name: "INBOX".to_string(),
         role: Some("inbox".to_string()),
         unread_emails: 0,
@@ -38,13 +38,13 @@ fn mailbox_snapshot_batch() -> SyncBatch {
 }
 
 fn message_id_for(uid: u32) -> MessageId {
-    MessageId::from(format!("imap:{}:{}", UID_VALIDITY.0, uid))
+    MessageId::test(format!("imap:{}:{}", UID_VALIDITY.0, uid))
 }
 
 fn location_for(uid: u32) -> ImapMessageLocation {
     ImapMessageLocation {
         message_id: message_id_for(uid),
-        mailbox_id: MailboxId::from(INBOX),
+        mailbox_id: MailboxId::test(INBOX),
         uid_validity: UID_VALIDITY,
         uid: ImapUid(uid),
         modseq: Some(ImapModSeq(u64::from(uid))),
@@ -54,7 +54,7 @@ fn location_for(uid: u32) -> ImapMessageLocation {
 
 fn partial_state(checkpoint: u32) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
-        mailbox_id: MailboxId::from(INBOX),
+        mailbox_id: MailboxId::test(INBOX),
         mailbox_name: "INBOX".to_string(),
         uid_validity: UID_VALIDITY,
         highest_uid: None,
@@ -66,7 +66,7 @@ fn partial_state(checkpoint: u32) -> ImapMailboxSyncState {
 
 fn finalized_state(highest_uid: u32) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
-        mailbox_id: MailboxId::from(INBOX),
+        mailbox_id: MailboxId::test(INBOX),
         mailbox_name: "INBOX".to_string(),
         uid_validity: UID_VALIDITY,
         highest_uid: Some(ImapUid(highest_uid)),
@@ -100,7 +100,7 @@ fn chunk_batch(uids: &[u32], state: ImapMailboxSyncState) -> SyncBatch {
 
 fn present_uids(store: &DatabaseStore, account: &AccountId) -> Result<Vec<u32>, StoreError> {
     Ok(store
-        .list_imap_mailbox_message_locations(account, &MailboxId::from(INBOX))?
+        .list_imap_mailbox_message_locations(account, &MailboxId::test(INBOX))?
         .into_iter()
         .map(|location| location.uid.0)
         .collect())
@@ -117,13 +117,13 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
 
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // A local sentinel that the "server" no longer has: it is absent from every
     // chunk. Upsert-only checkpoints must never prune it (DS1). Seeded via a
     // plain upsert so it starts present.
-    let sentinel = MessageId::from("imap:7:sentinel");
+    let sentinel = MessageId::test("imap:7:sentinel");
     store.apply_sync_batch(
         &account,
         &SyncBatch {
@@ -134,7 +134,7 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
             }],
             imap_message_locations: vec![ImapMessageLocation {
                 message_id: sentinel.clone(),
-                mailbox_id: MailboxId::from(INBOX),
+                mailbox_id: MailboxId::test(INBOX),
                 uid_validity: UID_VALIDITY,
                 uid: ImapUid(999),
                 modseq: Some(ImapModSeq(999)),
@@ -153,7 +153,7 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
 
     // --- Interrupted here (chunk 2 of 5 committed) ---
     let mid = store
-        .get_imap_mailbox_state(&account, &MailboxId::from(INBOX))?
+        .get_imap_mailbox_state(&account, &MailboxId::test(INBOX))?
         .expect("mailbox state after chunk 2");
     assert_eq!(
         mid.partial_initial_uid,
@@ -181,7 +181,7 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
     store.apply_sync_batch(&account, &chunk_batch(&chunks[4], finalized_state(10)))?;
 
     let done = store
-        .get_imap_mailbox_state(&account, &MailboxId::from(INBOX))?
+        .get_imap_mailbox_state(&account, &MailboxId::test(INBOX))?
         .expect("mailbox state after completion");
     assert_eq!(
         done.partial_initial_uid, None,
@@ -215,8 +215,8 @@ fn interrupted_initial_sync_resumes_from_committed_cursor_without_dup_or_skip(
         "uninterrupted baseline: the 10 messages, no sentinel",
     );
     assert_eq!(
-        store2.get_imap_mailbox_state(&account, &MailboxId::from(INBOX))?,
-        store.get_imap_mailbox_state(&account, &MailboxId::from(INBOX))?,
+        store2.get_imap_mailbox_state(&account, &MailboxId::test(INBOX))?,
+        store.get_imap_mailbox_state(&account, &MailboxId::test(INBOX))?,
         "resumed and uninterrupted syncs converge on the same mailbox state",
     );
 
@@ -229,7 +229,7 @@ fn resumed_chunk_replay_is_idempotent_by_uid() -> Result<(), StoreError> {
     // boundary), the UPSERT-by-UID keeps exactly one row — no duplicates.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     store.apply_sync_batch(&account, &mailbox_snapshot_batch())?;

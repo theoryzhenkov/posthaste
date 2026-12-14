@@ -9,11 +9,11 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
 ) -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
-    let message_id = MessageId::from("imap:gmail:rfc822msgid:canonical");
-    let sent_id = MailboxId::from("imap:sent");
-    let starred_id = MailboxId::from("imap:starred");
+    let message_id = MessageId::test("imap:gmail:rfc822msgid:canonical");
+    let sent_id = MailboxId::test("imap:sent");
+    let starred_id = MailboxId::test("imap:starred");
     let sent_mailbox = posthaste_domain_model::MailboxRecord {
         id: sent_id.clone(),
         name: "Sent".to_string(),
@@ -98,7 +98,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
     );
     assert_eq!(
         store.get_message_mailboxes(&account, &message_id)?,
-        vec![MailboxId::from("imap:sent")]
+        vec![MailboxId::test("imap:sent")]
     );
     Ok(())
 }
@@ -109,11 +109,11 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
 fn partial_imap_location_delete_removes_only_that_mailbox_membership() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
-    let message_id = MessageId::from("imap:gmail:rfc822msgid:canonical");
-    let archive_id = MailboxId::from("imap:archive");
-    let inbox_id = MailboxId::from("imap:inbox");
+    let message_id = MessageId::test("imap:gmail:rfc822msgid:canonical");
+    let archive_id = MailboxId::test("imap:archive");
+    let inbox_id = MailboxId::test("imap:inbox");
     let archive_location = ImapMessageLocation {
         message_id: message_id.clone(),
         mailbox_id: archive_id.clone(),
@@ -241,7 +241,7 @@ fn partial_imap_location_delete_removes_only_that_mailbox_membership() -> Result
 fn imap_inbox_location(message_id: &MessageId, uid: u32) -> ImapMessageLocation {
     ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:inbox"),
+        mailbox_id: MailboxId::test("imap:inbox"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(uid),
         modseq: Some(ImapModSeq(u64::from(90 + uid))),
@@ -258,10 +258,10 @@ fn seed_imap_inbox_messages(
     let mut messages = Vec::new();
     let mut locations = Vec::new();
     for i in 1..=count {
-        let id = MessageId::from(format!("imap:msg-{i}"));
+        let id = MessageId::test(format!("imap:msg-{i}"));
         let location = imap_inbox_location(&id, 10 + i);
         messages.push(MessageRecord {
-            mailbox_ids: vec![MailboxId::from("imap:inbox")],
+            mailbox_ids: vec![MailboxId::test("imap:inbox")],
             ..sample_message(id.as_str(), "imap:inbox", Some(&format!("mime-{i}")))
         });
         locations.push(location.clone());
@@ -286,7 +286,7 @@ fn imap_absence_floor_guard_refuses_drastic_absence_deletion() -> Result<(), Sto
     // survives.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     let seeded = seed_imap_inbox_messages(&store, &account, 4)?;
 
@@ -316,7 +316,7 @@ fn imap_vanished_deletions_bypass_the_absence_floor_guard() -> Result<(), StoreE
     // when it removes more than the floor fraction of the local store.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     let seeded = seed_imap_inbox_messages(&store, &account, 4)?;
 
@@ -348,7 +348,7 @@ fn imap_absence_deletion_below_floor_still_prunes() -> Result<(), StoreError> {
     // deletion (well under the floor) still prunes normally.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     let seeded = seed_imap_inbox_messages(&store, &account, 4)?;
 

@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::prefixed_id;
 
 /// Build a stable local message ID for an IMAP message.
 ///
@@ -11,12 +12,15 @@ pub fn imap_message_id(
     uid_validity: ImapUidValidity,
     uid: ImapUid,
 ) -> MessageId {
-    MessageId(format!(
-        "imap:{}:{}:{}",
-        uid_validity.0,
-        uid.0,
-        hex_encode(mailbox_id.as_str().as_bytes())
-    ))
+    prefixed_id(
+        "imap:",
+        format_args!(
+            "{}:{}:{}",
+            uid_validity.0,
+            uid.0,
+            hex_encode(mailbox_id.as_str().as_bytes())
+        ),
+    )
 }
 
 /// Build a stable local message ID from Gmail's `X-GM-MSGID`.
@@ -26,14 +30,14 @@ pub fn imap_message_id(
 ///
 /// @spec docs/L0-providers#identity-and-threading
 pub fn gmail_message_id(gmail_id: GmailMessageId) -> MessageId {
-    MessageId(format!("imap:gmail:msgid:{}", gmail_id.0))
+    prefixed_id("imap:gmail:msgid:", gmail_id.0)
 }
 
 /// Build a stable local thread ID from Gmail's `X-GM-THRID`.
 ///
 /// @spec docs/L0-providers#identity-and-threading
 pub fn gmail_thread_id(gmail_id: GmailThreadId) -> posthaste_domain_model::ThreadId {
-    posthaste_domain_model::ThreadId(format!("imap:gmail:thrid:{}", gmail_id.0))
+    prefixed_id("imap:gmail:thrid:", gmail_id.0)
 }
 
 fn hex_encode(bytes: &[u8]) -> String {

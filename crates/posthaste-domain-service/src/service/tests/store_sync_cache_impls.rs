@@ -291,7 +291,7 @@ impl MessageOverlayStore for TestStore {
             .lock()
             .expect("overlay rows lock poisoned")
             .keys()
-            .map(|id| MessageId::from(id.as_str()))
+            .map(|id| MessageId::test(id.as_str()))
             .collect())
     }
 
@@ -356,11 +356,12 @@ impl MessageOverlayStore for TestStore {
             return Ok(None);
         }
         Ok(Some(MessageRecord {
-            id: message_id.clone(),
-            source_thread_id: posthaste_domain_model::ThreadId::from("thread-1"),
             received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
             mailbox_ids: state.mailbox_ids.clone(),
-            ..Default::default()
+            ..MessageRecord::blank(
+                message_id.clone(),
+                posthaste_domain_model::ThreadId::test("thread-1"),
+            )
         }))
     }
 
@@ -392,11 +393,12 @@ impl MessageOverlayStore for TestStore {
                     None
                 } else {
                     Some(MessageRecord {
-                        id: message_id.clone(),
-                        source_thread_id: posthaste_domain_model::ThreadId::from("thread-1"),
                         received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
                         mailbox_ids: state.mailbox_ids.clone(),
-                        ..Default::default()
+                        ..MessageRecord::blank(
+                            message_id.clone(),
+                            posthaste_domain_model::ThreadId::test("thread-1"),
+                        )
                     })
                 }
             }
@@ -513,11 +515,12 @@ impl MessageOverlayStore for TestStore {
                         None
                     } else {
                         Some(MessageRecord {
-                            id: row_id.clone(),
-                            source_thread_id: posthaste_domain_model::ThreadId::from("thread-1"),
                             received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
                             mailbox_ids: state.mailbox_ids.clone(),
-                            ..Default::default()
+                            ..MessageRecord::blank(
+                                row_id.clone(),
+                                posthaste_domain_model::ThreadId::test("thread-1"),
+                            )
                         })
                     }
                 }

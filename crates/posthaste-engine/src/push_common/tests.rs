@@ -17,11 +17,11 @@ fn ws_push_filters_by_server_account_and_emits_local_account() {
     .expect("push object");
 
     let notification =
-        convert_ws_push_object(&AccountId::from("local-account"), "server-account", push)
+        convert_ws_push_object(&AccountId::test("local-account"), "server-account", push)
             .expect("conversion")
             .expect("notification");
 
-    assert_eq!(notification.account_id, AccountId::from("local-account"));
+    assert_eq!(notification.account_id, AccountId::test("local-account"));
     assert_eq!(notification.checkpoint, None);
     assert_eq!(notification.changed.len(), 2);
     assert!(notification.changed.contains(&"Email".to_string()));
@@ -41,7 +41,7 @@ fn ws_push_ignores_other_server_accounts() {
     .expect("push object");
 
     let notification =
-        convert_ws_push_object(&AccountId::from("local-account"), "server-account", push)
+        convert_ws_push_object(&AccountId::test("local-account"), "server-account", push)
             .expect("conversion");
 
     assert!(notification.is_none());
@@ -54,11 +54,11 @@ fn sse_push_filters_by_server_account_and_preserves_checkpoint() {
     );
 
     let notification =
-        convert_sse_push_notification(&AccountId::from("local-account"), "server-account", push)
+        convert_sse_push_notification(&AccountId::test("local-account"), "server-account", push)
             .expect("conversion")
             .expect("notification");
 
-    assert_eq!(notification.account_id, AccountId::from("local-account"));
+    assert_eq!(notification.account_id, AccountId::test("local-account"));
     assert_eq!(notification.checkpoint, Some("event-42".to_string()));
     assert_eq!(notification.changed.len(), 2);
     assert!(notification.changed.contains(&"Email".to_string()));
@@ -72,11 +72,11 @@ fn sse_push_ignores_other_server_accounts() {
     );
 
     let notification =
-        convert_sse_push_notification(&AccountId::from("local-account"), "missing-account", push)
+        convert_sse_push_notification(&AccountId::test("local-account"), "missing-account", push)
             .expect("conversion");
 
     let notification = notification.expect("checkpoint-only notification");
-    assert_eq!(notification.account_id, AccountId::from("local-account"));
+    assert_eq!(notification.account_id, AccountId::test("local-account"));
     assert_eq!(notification.checkpoint, Some("event-42".to_string()));
     assert!(notification.changed.is_empty());
 }

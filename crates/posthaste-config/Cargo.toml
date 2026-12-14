@@ -14,6 +14,7 @@ toml = { workspace = true }
 toml_edit = "0.22"
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 tempfile = { workspace = true }
 
 [lints]

@@ -7,7 +7,7 @@ impl SourceToml {
     /// @spec docs/L1-accounts#toml-schema
     pub fn to_account_settings(&self) -> Result<AccountSettings, String> {
         let settings = AccountSettings {
-            id: AccountId::from(self.id.as_str()),
+            id: AccountId::new(self.id.as_str()).map_err(|e| e.to_string())?,
             name: self.name.clone(),
             full_name: self.full_name.clone(),
             signature: self.signature.clone(),

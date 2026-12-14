@@ -37,7 +37,7 @@ impl MailboxReadStore for DatabaseStore {
         let rows = statement
             .query_map(params![account_id.as_str()], |row| {
                 Ok(MailboxSummary {
-                    id: MailboxId(row.get(0)?),
+                    id: id_column::<MailboxId>(row, 0)?,
                     name: row.get(1)?,
                     role: row.get(2)?,
                     unread_emails: row.get(3)?,

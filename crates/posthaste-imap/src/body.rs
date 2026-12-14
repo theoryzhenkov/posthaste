@@ -191,7 +191,9 @@ pub fn parse_imap_attachment_blob_id(
         return Err(ImapAdapterError::InvalidBlobId(blob_id.to_string()));
     }
 
-    Ok((MessageId::from(message_id), attachment_index))
+    let message_id = MessageId::new(message_id)
+        .map_err(|_| ImapAdapterError::InvalidBlobId(blob_id.to_string()))?;
+    Ok((message_id, attachment_index))
 }
 
 pub fn imap_attachment_bytes_from_raw_mime(
@@ -242,11 +244,14 @@ fn imap_attachment_from_part(
 }
 
 fn imap_attachment_blob_id(message_id: &MessageId, index: usize) -> BlobId {
-    BlobId::from(format!(
-        "imap:blob:{}:{}",
-        hex::encode(message_id.as_str().as_bytes()),
-        index + 1
-    ))
+    posthaste_domain_model::prefixed_id(
+        "imap:blob:",
+        format_args!(
+            "{}:{}",
+            hex::encode(message_id.as_str().as_bytes()),
+            index + 1
+        ),
+    )
 }
 
 #[cfg(test)]

@@ -30,11 +30,11 @@ fn recipient() -> domain::Recipient {
 
 fn message_summary() -> domain::MessageSummary {
     domain::MessageSummary {
-        id: "m1".into(),
-        source_id: "a1".into(),
+        id: domain::MessageId::test("m1"),
+        source_id: domain::AccountId::test("a1"),
         source_name: "Work".into(),
-        source_thread_id: "t1".into(),
-        conversation_id: "c1".into(),
+        source_thread_id: domain::ThreadId::test("t1"),
+        conversation_id: domain::ConversationId::test("c1"),
         subject: Some("Subject".into()),
         from_name: Some("Ada".into()),
         from_email: Some("ada@example.com".into()),
@@ -47,7 +47,7 @@ fn message_summary() -> domain::MessageSummary {
         has_attachment: true,
         is_read: false,
         is_flagged: true,
-        mailbox_ids: vec!["inbox".into()],
+        mailbox_ids: vec![domain::MailboxId::test("inbox")],
         keywords: vec!["$flagged".into()],
         version: Some(7),
         rfc_message_id: Some("<x@example.com>".into()),
@@ -108,7 +108,7 @@ fn structs_decode_strictly_from_domain_serialization() {
     assert_mirrors::<mirror::MailboxSummary>(
         "MailboxSummary",
         &domain::MailboxSummary {
-            id: "inbox".into(),
+            id: domain::MailboxId::test("inbox"),
             name: "Inbox".into(),
             role: Some("inbox".into()),
             unread_emails: 3,
@@ -119,7 +119,7 @@ fn structs_decode_strictly_from_domain_serialization() {
         "MessageAttachment",
         &domain::MessageAttachment {
             id: "att1".into(),
-            blob_id: "b1".into(),
+            blob_id: domain::BlobId::test("b1"),
             part_id: Some("2".into()),
             filename: Some("file.pdf".into()),
             mime_type: "application/pdf".into(),
@@ -140,7 +140,7 @@ fn structs_decode_strictly_from_domain_serialization() {
     assert_mirrors::<mirror::ThreadView>(
         "ThreadView",
         &domain::ThreadView {
-            id: "t1".into(),
+            id: domain::ThreadId::test("t1"),
             messages: vec![message_summary()],
         },
     );
@@ -154,7 +154,7 @@ fn structs_decode_strictly_from_domain_serialization() {
     assert_mirrors::<mirror::ReplaceMailboxesCommand>(
         "ReplaceMailboxesCommand",
         &domain::ReplaceMailboxesCommand {
-            mailbox_ids: vec!["archive".into()],
+            mailbox_ids: vec![domain::MailboxId::test("archive")],
         },
     );
     assert_mirrors::<mirror::SendMessageRequest>(
@@ -181,9 +181,9 @@ fn structs_decode_strictly_from_domain_serialization() {
     assert_mirrors::<mirror::MessageUpdatedPayload>(
         "MessageUpdatedPayload",
         &domain::MessageUpdatedPayload {
-            message_id: "m1".into(),
-            source_thread_id: "t1".into(),
-            conversation_id: "c1".into(),
+            message_id: domain::MessageId::test("m1"),
+            source_thread_id: domain::ThreadId::test("t1"),
+            conversation_id: domain::ConversationId::test("c1"),
             created: true,
             changes: domain::MessageChangeFlags {
                 keywords: true,
@@ -191,15 +191,15 @@ fn structs_decode_strictly_from_domain_serialization() {
                 arrived: true,
             },
             keywords: vec!["$seen".into()],
-            mailbox_ids: vec!["inbox".into()],
-            arrived_mailbox_ids: vec!["inbox".into()],
+            mailbox_ids: vec![domain::MailboxId::test("inbox")],
+            arrived_mailbox_ids: vec![domain::MailboxId::test("inbox")],
             projection: Some(message_summary()),
         },
     );
     assert_mirrors::<mirror::OperationSettlement>(
         "OperationSettlement",
         &domain::OperationSettlement {
-            id: "op1".into(),
+            id: domain::OperationId::test("op1"),
             outcome: domain::OperationOutcome::Applied,
             assigned_entity_id: Some("m2".into()),
             error: Some("boom".into()),
@@ -219,7 +219,7 @@ fn structs_decode_strictly_from_domain_serialization() {
             resources: vec![domain::SyncResourceRef {
                 kind: "sync".into(),
                 operation: "completed".into(),
-                account_id: "a1".into(),
+                account_id: domain::AccountId::test("a1"),
                 mode: Some(domain::SyncMode::Incremental),
             }],
             post_commit_errors: vec!["automation_flush_failed".into()],
@@ -293,7 +293,7 @@ fn automation_rule() -> domain::AutomationRule {
         actions: vec![
             domain::AutomationAction::ApplyTag { tag: "work".into() },
             domain::AutomationAction::MoveToMailbox {
-                mailbox_id: "archive".into(),
+                mailbox_id: domain::MailboxId::test("archive"),
             },
         ],
         backfill: true,
@@ -315,7 +315,7 @@ fn query_ast_and_settings_mirrors_decode_domain_values() {
     assert_mirrors::<mirror::AppSettings>(
         "AppSettings",
         &domain::AppSettings {
-            default_account_id: Some("a1".into()),
+            default_account_id: Some(domain::AccountId::test("a1")),
             cache_policy: domain::CachePolicy::default(),
             automation_rules: vec![automation_rule()],
             automation_drafts: vec![automation_rule()],
@@ -347,8 +347,8 @@ fn query_ast_and_settings_mirrors_decode_domain_values() {
                 sound: Some(false),
             }),
             mailbox_colors: vec![domain::MailboxColor {
-                source_id: "a1".into(),
-                mailbox_id: "inbox".into(),
+                source_id: domain::AccountId::test("a1"),
+                mailbox_id: domain::MailboxId::test("inbox"),
                 hue: 128,
             }],
             tags: vec![domain::TagAppearance {
@@ -357,8 +357,8 @@ fn query_ast_and_settings_mirrors_decode_domain_values() {
                 bg: Some("#dbeafe".into()),
                 icon: Some("briefcase".into()),
             }],
-            smart_mailbox_order: vec!["sm-1".into()],
-            account_order: vec!["a1".into()],
+            smart_mailbox_order: vec![domain::SmartMailboxId::test("sm-1")],
+            account_order: vec![domain::AccountId::test("a1")],
             mailbox_groups: vec![domain::MailboxGroup {
                 id: "g1".into(),
                 name: "Projects".into(),
@@ -439,16 +439,16 @@ fn rev_log_mirrors_decode_domain_values() {
 
 #[test]
 fn ids_decode_as_plain_strings() {
-    assert_mirrors::<mirror::AccountId>("AccountId", &domain::AccountId::from("a1"));
-    assert_mirrors::<mirror::MailboxId>("MailboxId", &domain::MailboxId::from("mb1"));
-    assert_mirrors::<mirror::MessageId>("MessageId", &domain::MessageId::from("m1"));
-    assert_mirrors::<mirror::ThreadId>("ThreadId", &domain::ThreadId::from("t1"));
-    assert_mirrors::<mirror::ConversationId>("ConversationId", &domain::ConversationId::from("c1"));
-    assert_mirrors::<mirror::BlobId>("BlobId", &domain::BlobId::from("b1"));
-    assert_mirrors::<mirror::OperationId>("OperationId", &domain::OperationId::from("op1"));
+    assert_mirrors::<mirror::AccountId>("AccountId", &domain::AccountId::test("a1"));
+    assert_mirrors::<mirror::MailboxId>("MailboxId", &domain::MailboxId::test("mb1"));
+    assert_mirrors::<mirror::MessageId>("MessageId", &domain::MessageId::test("m1"));
+    assert_mirrors::<mirror::ThreadId>("ThreadId", &domain::ThreadId::test("t1"));
+    assert_mirrors::<mirror::ConversationId>("ConversationId", &domain::ConversationId::test("c1"));
+    assert_mirrors::<mirror::BlobId>("BlobId", &domain::BlobId::test("b1"));
+    assert_mirrors::<mirror::OperationId>("OperationId", &domain::OperationId::test("op1"));
     assert_mirrors::<mirror::SmartMailboxId>(
         "SmartMailboxId",
-        &domain::SmartMailboxId::from("sm1"),
+        &domain::SmartMailboxId::test("sm1"),
     );
 }
 
@@ -762,7 +762,7 @@ fn wire_envelopes_serialize_the_documented_shapes() {
     use posthaste_client_models as models;
 
     let query = models::Query::MailList(models::MailListQuery {
-        mailbox_id: Some("inbox".into()),
+        mailbox_id: Some(domain::MailboxId::test("inbox")),
         ..Default::default()
     });
     assert_eq!(
@@ -793,8 +793,8 @@ fn wire_envelopes_serialize_the_documented_shapes() {
     let command = models::CommandEnvelope {
         id: "01J".into(),
         command: models::Command::Destroy(models::DestroyMessageIntent {
-            account_id: "a1".into(),
-            message_id: "m1".into(),
+            account_id: domain::AccountId::test("a1"),
+            message_id: domain::MessageId::test("m1"),
         }),
     };
     assert_eq!(
@@ -833,7 +833,7 @@ fn secret_material_has_exactly_one_wire_shape() {
     // The dedicated secret-bearing command: material appears only under an
     // explicit `replace`.
     let command = models::Command::SetAccountSecret(models::SetAccountSecretIntent {
-        account_id: "a1".into(),
+        account_id: domain::AccountId::test("a1"),
         change: models::AccountSecretChange::Replace {
             secret: "hunter2".into(),
         },
@@ -850,7 +850,7 @@ fn secret_material_has_exactly_one_wire_shape() {
 
     // Keep/clear carry no material at all.
     let command = models::Command::SetAccountSecret(models::SetAccountSecretIntent {
-        account_id: "a1".into(),
+        account_id: domain::AccountId::test("a1"),
         change: models::AccountSecretChange::Clear,
     });
     assert_eq!(
@@ -868,7 +868,7 @@ fn field_patches_serialize_keep_set_and_clear() {
 
     // The three patch states have the documented tagged shapes.
     let intent = models::UpdateAccountIntent {
-        account_id: "a1".into(),
+        account_id: domain::AccountId::test("a1"),
         name: None,
         full_name: FieldPatch::Set {
             value: "Ada Lovelace".into(),

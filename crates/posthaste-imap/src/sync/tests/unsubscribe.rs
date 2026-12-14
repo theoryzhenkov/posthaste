@@ -6,7 +6,7 @@ use super::*;
 
 fn selected_inbox() -> ImapSelectedMailbox {
     ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
@@ -16,7 +16,7 @@ fn selected_inbox() -> ImapSelectedMailbox {
 
 fn fetched_with_headers(headers: &[u8]) -> ImapFetchedHeader {
     ImapFetchedHeader {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         uid: ImapUid(12),
         modseq: None,
         flags: Vec::new(),
@@ -100,7 +100,7 @@ fn body_fetch_re_extracts_unsubscribe_targets_for_backfill() {
                 Hello\r\n"
         .to_vec();
     let body =
-        crate::imap_body_from_raw_mime(&MessageId::from("message-1"), raw).expect("body parsed");
+        crate::imap_body_from_raw_mime(&MessageId::test("message-1"), raw).expect("body parsed");
 
     let targets = body
         .list_unsubscribe

@@ -58,20 +58,20 @@ fn rejects_keywords_that_are_not_valid_imap_atoms() {
 fn computes_mailbox_replacement_delta() {
     let delta = imap_mailbox_replacement_delta(
         &[
-            MailboxId::from("imap:mailbox:inbox"),
-            MailboxId::from("imap:mailbox:archive"),
+            MailboxId::test("imap:mailbox:inbox"),
+            MailboxId::test("imap:mailbox:archive"),
         ],
         &[
-            MailboxId::from("imap:mailbox:archive"),
-            MailboxId::from("imap:mailbox:trash"),
+            MailboxId::test("imap:mailbox:archive"),
+            MailboxId::test("imap:mailbox:trash"),
         ],
     );
 
     assert_eq!(
         delta,
         ImapMailboxReplacementDelta {
-            add: vec![MailboxId::from("imap:mailbox:trash")],
-            remove: vec![MailboxId::from("imap:mailbox:inbox")],
+            add: vec![MailboxId::test("imap:mailbox:trash")],
+            remove: vec![MailboxId::test("imap:mailbox:inbox")],
         }
     );
 }
@@ -85,13 +85,13 @@ fn computes_mailbox_replacement_delta() {
 fn gmail_archive_shape_is_a_remove_only_delta() {
     let delta = imap_mailbox_replacement_delta(
         &[
-            MailboxId::from("imap:mailbox:inbox"),
-            MailboxId::from("imap:mailbox:allmail"),
-            MailboxId::from("imap:mailbox:starred"),
+            MailboxId::test("imap:mailbox:inbox"),
+            MailboxId::test("imap:mailbox:allmail"),
+            MailboxId::test("imap:mailbox:starred"),
         ],
         &[
-            MailboxId::from("imap:mailbox:allmail"),
-            MailboxId::from("imap:mailbox:starred"),
+            MailboxId::test("imap:mailbox:allmail"),
+            MailboxId::test("imap:mailbox:starred"),
         ],
     );
 
@@ -99,7 +99,7 @@ fn gmail_archive_shape_is_a_remove_only_delta() {
         delta,
         ImapMailboxReplacementDelta {
             add: Vec::new(),
-            remove: vec![MailboxId::from("imap:mailbox:inbox")],
+            remove: vec![MailboxId::test("imap:mailbox:inbox")],
         }
     );
 }
@@ -130,8 +130,8 @@ fn uid_expunge_task_uses_uid_expunge_command_body() {
 
 fn location() -> ImapMessageLocation {
     ImapMessageLocation {
-        message_id: MessageId::from("message-1"),
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        message_id: MessageId::test("message-1"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(42),
         modseq: None,

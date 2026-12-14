@@ -53,7 +53,7 @@ proptest! {
     fn message_snapshot_prune_respects_floor_and_empty_guard((n, keep) in snapshot_case(16)) {
         let root = temp_root();
         let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data")).unwrap();
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary").unwrap();
 
         let ids: Vec<String> = (0..n).map(|i| format!("msg-{i:03}")).collect();
@@ -131,7 +131,7 @@ proptest! {
     fn mailbox_snapshot_prune_respects_floor_and_empty_guard((n, keep) in snapshot_case(12)) {
         let root = temp_root();
         let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data")).unwrap();
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary").unwrap();
 
         let ids: Vec<String> = (0..n).map(|i| format!("mbx-{i:03}")).collect();
@@ -199,7 +199,7 @@ proptest! {
     ) {
         let root = temp_root();
         let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data")).unwrap();
-        let account = AccountId::from("primary");
+        let account = AccountId::test("primary");
         setup_source(&store, &account, "Primary").unwrap();
 
         let ids: Vec<String> = (0..n).map(|i| format!("msg-{i:03}")).collect();
@@ -216,7 +216,7 @@ proptest! {
             .map(|(id, _)| id)
             .collect();
         let remote_ids: BTreeSet<MessageId> =
-            remote_present.iter().map(|id| MessageId::from(id.as_str())).collect();
+            remote_present.iter().map(|id| MessageId::test(id.as_str())).collect();
 
         store
             .write_transaction(|tx| -> Result<(), StoreError> {
@@ -254,7 +254,7 @@ proptest! {
 
 fn mailbox_record(id: &str) -> posthaste_domain_model::MailboxRecord {
     posthaste_domain_model::MailboxRecord {
-        id: MailboxId::from(id),
+        id: MailboxId::test(id),
         name: id.to_string(),
         role: None,
         unread_emails: 0,

@@ -21,7 +21,7 @@ async fn fetch_identity_uses_configured_sender_identity() {
     };
 
     let identity = gateway
-        .fetch_identity(&AccountId::from("primary"))
+        .fetch_identity(&AccountId::test("primary"))
         .await
         .expect("identity");
 
@@ -120,9 +120,9 @@ fn mailbox_status_requires_matching_modseq_when_available() {
 
 #[test]
 fn detects_missing_uid_locations_from_current_uid_listing() {
-    let mailbox_id = MailboxId::from("imap:mailbox:inbox");
+    let mailbox_id = MailboxId::test("imap:mailbox:inbox");
     let kept = ImapMessageLocation {
-        message_id: MessageId::from("message-kept"),
+        message_id: MessageId::test("message-kept"),
         mailbox_id: mailbox_id.clone(),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(10),
@@ -130,7 +130,7 @@ fn detects_missing_uid_locations_from_current_uid_listing() {
         updated_at: "2026-04-27T00:00:00Z".to_string(),
     };
     let missing = ImapMessageLocation {
-        message_id: MessageId::from("message-missing"),
+        message_id: MessageId::test("message-missing"),
         uid: ImapUid(11),
         ..kept.clone()
     };
@@ -142,9 +142,9 @@ fn detects_missing_uid_locations_from_current_uid_listing() {
 
 #[test]
 fn accumulator_builds_partial_delta_batch_from_explicit_deleted_uids() {
-    let account_id = AccountId::from("primary");
-    let mailbox_id = MailboxId::from("imap:mailbox:inbox");
-    let message_id = MessageId::from("message-missing");
+    let account_id = AccountId::test("primary");
+    let mailbox_id = MailboxId::test("imap:mailbox:inbox");
+    let message_id = MessageId::test("message-missing");
     let local_location = ImapMessageLocation {
         message_id: message_id.clone(),
         mailbox_id: mailbox_id.clone(),
@@ -205,7 +205,7 @@ async fn fetch_body_reports_clear_unsupported_error() {
     };
 
     let error = gateway
-        .fetch_message_body(&AccountId::from("primary"), &MessageId::from("message"))
+        .fetch_message_body(&AccountId::test("primary"), &MessageId::test("message"))
         .await
         .expect_err("body fetch is not implemented");
 
@@ -215,8 +215,8 @@ async fn fetch_body_reports_clear_unsupported_error() {
 #[test]
 fn simple_move_uses_uid_move_when_server_supports_move() {
     let delta = crate::ImapMailboxReplacementDelta {
-        add: vec![MailboxId::from("archive")],
-        remove: vec![MailboxId::from("inbox")],
+        add: vec![MailboxId::test("archive")],
+        remove: vec![MailboxId::test("inbox")],
     };
 
     let planned = simple_imap_move_mailboxes(&ImapCapabilities::from_tokens(["MOVE"]), &delta)
@@ -224,15 +224,15 @@ fn simple_move_uses_uid_move_when_server_supports_move() {
 
     assert_eq!(
         planned,
-        Some((MailboxId::from("inbox"), MailboxId::from("archive")))
+        Some((MailboxId::test("inbox"), MailboxId::test("archive")))
     );
 }
 
 #[test]
 fn simple_move_falls_back_when_move_is_unavailable() {
     let delta = crate::ImapMailboxReplacementDelta {
-        add: vec![MailboxId::from("archive")],
-        remove: vec![MailboxId::from("inbox")],
+        add: vec![MailboxId::test("archive")],
+        remove: vec![MailboxId::test("inbox")],
     };
 
     let planned = simple_imap_move_mailboxes(&ImapCapabilities::from_tokens(["IMAP4rev1"]), &delta);
@@ -243,12 +243,12 @@ fn simple_move_falls_back_when_move_is_unavailable() {
 #[test]
 fn simple_move_does_not_apply_to_copy_or_multi_mailbox_changes() {
     let copy_delta = crate::ImapMailboxReplacementDelta {
-        add: vec![MailboxId::from("archive")],
+        add: vec![MailboxId::test("archive")],
         remove: Vec::new(),
     };
     let multi_delta = crate::ImapMailboxReplacementDelta {
-        add: vec![MailboxId::from("archive"), MailboxId::from("project")],
-        remove: vec![MailboxId::from("inbox")],
+        add: vec![MailboxId::test("archive"), MailboxId::test("project")],
+        remove: vec![MailboxId::test("inbox")],
     };
     let capabilities = ImapCapabilities::from_tokens(["MOVE", "UIDPLUS"]);
 
@@ -283,7 +283,7 @@ fn test_smtp_config() -> SmtpConnectionConfig {
 
 fn imap_mailbox_state(highest_uid: Option<ImapUid>) -> ImapMailboxSyncState {
     ImapMailboxSyncState {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         highest_uid,

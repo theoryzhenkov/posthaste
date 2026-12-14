@@ -11,11 +11,11 @@ use super::*;
 
 #[tokio::test]
 async fn auto_return_moves_due_snoozed_messages_to_inbox() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("m-1", &["snoozed"]));
     // Due: until = 100, now = 200 (100 <= 200).
     store
-        .insert_snooze(&account, &MessageId::from("m-1"), 100)
+        .insert_snooze(&account, &MessageId::test("m-1"), 100)
         .expect("insert snooze");
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -39,7 +39,7 @@ async fn auto_return_moves_due_snoozed_messages_to_inbox() {
         .expect("a mailbox replace folds to a row, not a tombstone");
     assert_eq!(
         row.mailbox_ids,
-        vec![MailboxId::from("inbox")],
+        vec![MailboxId::test("inbox")],
         "the due snoozed message's overlay row holds inbox membership",
     );
     drop(overlay);
@@ -55,11 +55,11 @@ async fn auto_return_moves_due_snoozed_messages_to_inbox() {
 
 #[tokio::test]
 async fn auto_return_leaves_not_yet_due_snoozes_alone() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("m-1", &["snoozed"]));
     // Not yet due: until = 300, now = 200 (300 > 200).
     store
-        .insert_snooze(&account, &MessageId::from("m-1"), 300)
+        .insert_snooze(&account, &MessageId::test("m-1"), 300)
         .expect("insert snooze");
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -71,9 +71,9 @@ async fn auto_return_leaves_not_yet_due_snoozes_alone() {
     assert_eq!(count, 0, "a not-yet-due snooze is left alone");
     assert_eq!(
         store
-            .get_message_mailboxes(&account, &MessageId::from("m-1"))
+            .get_message_mailboxes(&account, &MessageId::test("m-1"))
             .expect("projection mailbox lookup"),
-        vec![MailboxId::from("snoozed")],
+        vec![MailboxId::test("snoozed")],
         "the not-yet-due message stays in the snoozed mailbox",
     );
 }

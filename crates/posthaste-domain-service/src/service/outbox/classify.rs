@@ -45,6 +45,13 @@ impl FlushError {
     }
 }
 
+/// An empty id in a stored operation is an un-decodable local payload.
+impl From<posthaste_domain_model::EmptyId> for FlushError {
+    fn from(error: posthaste_domain_model::EmptyId) -> Self {
+        Self::permanent(error.to_string())
+    }
+}
+
 /// Classify a gateway failure into its typed retryability verdict plus the
 /// message recorded on the operation. Exhaustive over [`GatewayError`] by design
 /// (the M29 gate): a new variant fails to compile here until its terminality is

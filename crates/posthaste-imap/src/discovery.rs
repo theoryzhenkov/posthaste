@@ -219,7 +219,7 @@ pub fn map_imap_mailbox_with_provider(
 
 /// Build an opaque stable mailbox ID from an IMAP mailbox name.
 pub fn imap_mailbox_id(name: &str) -> MailboxId {
-    MailboxId(format!("imap:mailbox:{}", hex::encode(name.as_bytes())))
+    posthaste_domain_model::prefixed_id("imap:mailbox:", hex::encode(name.as_bytes()))
 }
 
 fn map_client_mailbox(

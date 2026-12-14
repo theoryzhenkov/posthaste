@@ -53,7 +53,7 @@ impl SecretStore for MemorySecretStore {
 fn mock_account(id: &str) -> AccountSettings {
     let now = now_iso8601().expect("clock");
     AccountSettings {
-        id: id.into(),
+        id: AccountId::test(id),
         name: format!("Mock {id}"),
         full_name: None,
         signature: None,
@@ -113,7 +113,7 @@ async fn mock_account_runtime_syncs_to_ready_and_publishes_events() {
     assert_eq!(state.supervisor.account_count(), 1);
 
     // The startup sync against the mock gateway drives the account to Ready.
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let mut status = AccountStatus::Offline;
     for _ in 0..100 {
         status = state.supervisor.runtime_overview(&account_id).await.status;
@@ -212,7 +212,7 @@ async fn automation_backfill_job_drains_through_the_account_runtime() {
 
     // The runtime's backfill arm drains the durable job after the startup
     // sync settles (initial delay, then bounded batches).
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
         let job = state

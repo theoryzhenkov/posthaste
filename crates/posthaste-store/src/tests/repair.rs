@@ -48,7 +48,7 @@ fn open_quarantines_and_rebuilds_a_corrupt_database() -> Result<(), StoreError> 
         .contains(".corrupt-"));
 
     // The rebuilt database is usable.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     Ok(())
 }
@@ -80,7 +80,7 @@ fn repair_marker_forces_rebuild_and_is_consumed() -> Result<(), StoreError> {
     // Create a healthy database with some content.
     {
         let (store, _) = DatabaseStore::open_with_repair(&db_path, &state_root)?;
-        setup_source(&store, &AccountId::from("primary"), "Primary")?;
+        setup_source(&store, &AccountId::test("primary"), "Primary")?;
     }
 
     let marker = state_root.join(REPAIR_MARKER_FILE);
@@ -93,7 +93,7 @@ fn repair_marker_forces_rebuild_and_is_consumed() -> Result<(), StoreError> {
     assert!(!marker.exists(), "marker should be consumed");
 
     // The rebuilt database is usable (the previous source was quarantined away).
-    setup_source(&store, &AccountId::from("primary"), "Primary")?;
+    setup_source(&store, &AccountId::test("primary"), "Primary")?;
     Ok(())
 }
 
@@ -109,7 +109,7 @@ fn repair_salvages_the_op_log() -> Result<(), StoreError> {
 
     {
         let (store, _) = DatabaseStore::open_with_repair(&db_path, &state_root)?;
-        setup_source(&store, &AccountId::from("primary"), "Primary")?;
+        setup_source(&store, &AccountId::test("primary"), "Primary")?;
     }
     // Seed the log directly, preserving insertion (rowid) order: a parked
     // content op, then a pending intent, then the draft's identity alias.
@@ -194,6 +194,6 @@ fn repair_salvage_tolerates_an_unreadable_file() -> Result<(), StoreError> {
     // The bytes are retained on disk for manual recovery.
     assert!(report.quarantined_path.exists());
     // The rebuilt database is usable.
-    setup_source(&store, &AccountId::from("primary"), "Primary")?;
+    setup_source(&store, &AccountId::test("primary"), "Primary")?;
     Ok(())
 }

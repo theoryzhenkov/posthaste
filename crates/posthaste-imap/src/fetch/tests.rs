@@ -12,7 +12,7 @@ use super::*;
 
 fn selected_mailbox() -> ImapSelectedMailbox {
     ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,

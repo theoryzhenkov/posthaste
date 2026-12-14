@@ -13,7 +13,7 @@ fn message_record_prefers_sent_at_over_server_received_at() {
     .expect("deserialize JMAP email");
 
     assert_eq!(
-        to_message_record(&email).received_at,
+        to_message_record(&email).unwrap().received_at,
         "2026-03-01T12:34:56Z"
     );
 }
@@ -28,7 +28,7 @@ fn message_record_falls_back_to_received_at_when_sent_at_is_missing() {
     .expect("deserialize JMAP email");
 
     assert_eq!(
-        to_message_record(&email).received_at,
+        to_message_record(&email).unwrap().received_at,
         "2026-04-22T19:04:20Z"
     );
 }
@@ -44,7 +44,7 @@ fn message_record_reads_the_draft_id_header() {
     .expect("deserialize JMAP email");
 
     assert_eq!(
-        to_message_record(&email).draft_id.as_deref(),
+        to_message_record(&email).unwrap().draft_id.as_deref(),
         Some("draft-local-stable")
     );
 }
@@ -58,7 +58,7 @@ fn message_record_has_no_draft_id_without_the_header() {
     }))
     .expect("deserialize JMAP email");
 
-    assert_eq!(to_message_record(&email).draft_id, None);
+    assert_eq!(to_message_record(&email).unwrap().draft_id, None);
 }
 
 #[test]
@@ -74,6 +74,7 @@ fn message_record_parses_the_list_unsubscribe_headers() {
     .expect("deserialize JMAP email");
 
     let parsed = to_message_record(&email)
+        .unwrap()
         .list_unsubscribe
         .expect("targets parsed");
     assert_eq!(
@@ -98,6 +99,7 @@ fn message_record_without_post_header_is_not_one_click() {
     .expect("deserialize JMAP email");
 
     let parsed = to_message_record(&email)
+        .unwrap()
         .list_unsubscribe
         .expect("targets parsed");
     assert!(!parsed.one_click);
@@ -121,9 +123,40 @@ fn message_record_has_no_unsubscribe_without_the_header_or_with_junk() {
         let email: jmap_client::email::Email =
             serde_json::from_value(fixture).expect("deserialize JMAP email");
         assert_eq!(
-            to_message_record(&email).list_unsubscribe,
+            to_message_record(&email).unwrap().list_unsubscribe,
             None,
             "header: {header:?}"
         );
     }
+}
+
+fn assert_rejected(result: Result<impl std::fmt::Debug, GatewayError>) {
+    match result {
+        Err(GatewayError::Rejected(message)) => assert!(message.contains("empty"), "{message}"),
+        other => panic!("expected GatewayError::Rejected, got {other:?}"),
+    }
+}
+
+#[test]
+fn message_record_rejects_a_missing_id() {
+    let email: jmap_client::email::Email =
+        serde_json::from_value(json!({ "threadId": "thread-1" })).expect("deserialize");
+
+    assert_rejected(to_message_record(&email));
+}
+
+#[test]
+fn message_record_rejects_a_missing_thread_id() {
+    let email: jmap_client::email::Email =
+        serde_json::from_value(json!({ "id": "message-1" })).expect("deserialize");
+
+    assert_rejected(to_message_record(&email));
+}
+
+#[test]
+fn mailbox_record_rejects_a_missing_id() {
+    let mailbox: jmap_client::mailbox::Mailbox =
+        serde_json::from_value(json!({ "name": "Inbox" })).expect("deserialize");
+
+    assert_rejected(to_mailbox_record(&mailbox));
 }

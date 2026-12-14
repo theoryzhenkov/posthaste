@@ -26,7 +26,7 @@ pub fn default_smart_mailboxes() -> Vec<SmartMailbox> {
 fn role_mailbox(id: &str, name: &str, default_key: &str, role: &str) -> SmartMailbox {
     let timestamp = RFC3339_EPOCH.to_string();
     SmartMailbox {
-        id: SmartMailboxId::from(id),
+        id: SmartMailboxId::new(id).expect("default smart mailbox ids are non-empty literals"),
         name: name.to_string(),
         kind: SmartMailboxKind::Default,
         default_key: Some(default_key.to_string()),
@@ -54,7 +54,7 @@ fn role_mailbox(id: &str, name: &str, default_key: &str, role: &str) -> SmartMai
 fn all_mail_mailbox() -> SmartMailbox {
     let timestamp = RFC3339_EPOCH.to_string();
     SmartMailbox {
-        id: SmartMailboxId::from("default-all-mail"),
+        id: SmartMailboxId::new("default-all-mail").expect("literal id is non-empty"),
         name: "All Mail".to_string(),
         kind: SmartMailboxKind::Default,
         default_key: Some("all-mail".to_string()),

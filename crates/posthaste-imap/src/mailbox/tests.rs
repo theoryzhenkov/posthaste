@@ -31,7 +31,7 @@ fn selected_mailbox_maps_uidvalidity_and_uidnext() {
 
     assert_eq!(
         selected.mailbox_id,
-        MailboxId::from("imap:mailbox:494e424f58")
+        MailboxId::test("imap:mailbox:494e424f58")
     );
     assert_eq!(selected.uid_validity, ImapUidValidity(42));
     assert_eq!(selected.uid_next, Some(ImapUid(100)));

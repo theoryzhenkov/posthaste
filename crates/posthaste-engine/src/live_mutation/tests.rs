@@ -8,7 +8,7 @@ fn set_keywords_request_uses_null_to_remove_seen() {
     let request = set_keywords_request_body(
         "account-1",
         Some("state-1"),
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         &SetKeywordsCommand {
             add: vec!["$flagged".to_string()],
             remove: vec!["$seen".to_string()],
@@ -31,7 +31,7 @@ fn set_mailbox_role_request_uses_null_to_clear_role() {
     let request = set_mailbox_role_request_body(
         "account-1",
         Some("mailbox-state-1"),
-        &MailboxId::from("mailbox-1"),
+        &MailboxId::test("mailbox-1"),
         None,
     );
 
@@ -47,7 +47,7 @@ fn set_mailbox_role_request_sets_archive_role() {
     let request = set_mailbox_role_request_body(
         "account-1",
         None,
-        &MailboxId::from("mailbox-1"),
+        &MailboxId::test("mailbox-1"),
         Some("archive"),
     );
 
@@ -63,7 +63,7 @@ fn set_mailbox_role_request_clears_role() {
     let request = set_mailbox_role_request_body(
         "account-1",
         Some("mailbox-state-1"),
-        &MailboxId::from("archive-owner"),
+        &MailboxId::test("archive-owner"),
         None,
     );
 
@@ -94,7 +94,7 @@ fn rename_mailbox_request_patches_only_the_name() {
     let request = rename_mailbox_request_body(
         "account-1",
         Some("mailbox-state-1"),
-        &MailboxId::from("mailbox-1"),
+        &MailboxId::test("mailbox-1"),
         "Receipts",
     );
 
@@ -111,7 +111,7 @@ fn rename_mailbox_request_patches_only_the_name() {
 
 #[test]
 fn destroy_mailbox_request_carries_id_and_on_destroy_remove_emails_true() {
-    let request = destroy_mailbox_request_body("account-1", &MailboxId::from("MB123"), true);
+    let request = destroy_mailbox_request_body("account-1", &MailboxId::test("MB123"), true);
 
     let args = &request["methodCalls"][0][1];
     assert_eq!(request["methodCalls"][0][0], "Mailbox/set");
@@ -123,7 +123,7 @@ fn destroy_mailbox_request_carries_id_and_on_destroy_remove_emails_true() {
 fn destroy_mailbox_request_sets_on_destroy_remove_emails_false() {
     // onDestroyRemoveEmails=false makes the SERVER refuse a non-empty destroy
     // (mailboxHasEmail) — the wire must faithfully carry the unconfirmed flag.
-    let request = destroy_mailbox_request_body("account-1", &MailboxId::from("MB123"), false);
+    let request = destroy_mailbox_request_body("account-1", &MailboxId::test("MB123"), false);
     assert_eq!(
         request["methodCalls"][0][1]["onDestroyRemoveEmails"],
         Value::Bool(false)
@@ -140,7 +140,7 @@ fn destroyed_mailbox_parses_destroyed_list_as_success() {
     }))
     .expect("destroy response should deserialize");
 
-    destroyed_mailbox(response, &MailboxId::from("MB123")).expect("destroyed id is a success");
+    destroyed_mailbox(response, &MailboxId::test("MB123")).expect("destroyed id is a success");
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn destroyed_mailbox_maps_mailbox_has_email_to_typed_not_empty() {
     }))
     .expect("destroy response should deserialize");
 
-    let error = destroyed_mailbox(response, &MailboxId::from("MB123"))
+    let error = destroyed_mailbox(response, &MailboxId::test("MB123"))
         .expect_err("a non-empty destroy must not be treated as success");
     assert!(
         matches!(error, GatewayError::MailboxNotEmpty { .. }),
@@ -197,7 +197,7 @@ fn set_keywords_outcome_requires_target_id_to_be_updated() {
     }))
     .expect("set response should deserialize");
 
-    let error = set_keywords_mutation_outcome(response, &MessageId::from("message-1"))
+    let error = set_keywords_mutation_outcome(response, &MessageId::test("message-1"))
         .expect_err("notUpdated must not be treated as success");
 
     match error {
@@ -220,7 +220,7 @@ fn mailbox_mutation_outcome_wraps_mailbox_cursor() {
     }))
     .expect("set response should deserialize");
 
-    let outcome = mailbox_mutation_outcome(response, &MailboxId::from("archive"))
+    let outcome = mailbox_mutation_outcome(response, &MailboxId::test("archive"))
         .expect("cursor should build");
     let cursor = outcome.cursor.expect("cursor should be present");
     assert_eq!(cursor.object_type, SyncObject::Mailbox);
@@ -240,7 +240,7 @@ fn mailbox_mutation_outcome_wraps_target_cursor_when_other_ids_updated() {
     }))
     .expect("set response should deserialize");
 
-    let outcome = mailbox_mutation_outcome(response, &MailboxId::from("archive-target"))
+    let outcome = mailbox_mutation_outcome(response, &MailboxId::test("archive-target"))
         .expect("cursor should build");
     let cursor = outcome.cursor.expect("cursor should be present");
     assert_eq!(cursor.object_type, SyncObject::Mailbox);

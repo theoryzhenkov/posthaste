@@ -4,11 +4,11 @@ use super::*;
 fn full_message_snapshot_removes_stale_local_messages() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mailbox = posthaste_domain_model::MailboxRecord {
-        id: MailboxId::from("inbox"),
+        id: MailboxId::test("inbox"),
         name: "Inbox".to_string(),
         role: Some("inbox".to_string()),
         unread_emails: 0,
@@ -55,9 +55,9 @@ fn full_message_snapshot_removes_stale_local_messages() -> Result<(), StoreError
 
     let messages = store.list_messages(&account, None)?;
     assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].id, MessageId::from("message-2"));
+    assert_eq!(messages[0].id, MessageId::test("message-2"));
     assert!(store
-        .get_message_detail(&account, &MessageId::from("message-1"))?
+        .get_message_detail(&account, &MessageId::test("message-1"))?
         .is_none());
     Ok(())
 }
@@ -66,7 +66,7 @@ fn full_message_snapshot_removes_stale_local_messages() -> Result<(), StoreError
 fn message_draft_id_round_trips_through_apply_and_detail() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut draft = sample_message("draft-1", "drafts", Some("draft-mime"));
@@ -83,14 +83,14 @@ fn message_draft_id_round_trips_through_apply_and_detail() -> Result<(), StoreEr
 
     // The stable draft identity survives apply + read; a non-draft message has none.
     let draft_detail = store
-        .get_message_detail(&account, &MessageId::from("draft-1"))?
+        .get_message_detail(&account, &MessageId::test("draft-1"))?
         .expect("draft detail");
     assert_eq!(
         draft_detail.summary.draft_id.as_deref(),
         Some("draft-local-stable")
     );
     let plain_detail = store
-        .get_message_detail(&account, &MessageId::from("message-1"))?
+        .get_message_detail(&account, &MessageId::test("message-1"))?
         .expect("message detail");
     assert_eq!(plain_detail.summary.draft_id, None);
     Ok(())
@@ -102,7 +102,7 @@ fn message_summary_read_agrees_with_detail_summary() -> Result<(), StoreError> {
     // the full detail read — so metadata-only callers can drop the body load.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     store.apply_sync_batch(
         &account,
@@ -113,21 +113,21 @@ fn message_summary_read_agrees_with_detail_summary() -> Result<(), StoreError> {
     )?;
 
     let summary = store
-        .get_message_summary(&account, &MessageId::from("message-1"))?
+        .get_message_summary(&account, &MessageId::test("message-1"))?
         .expect("message summary");
     let detail = store
-        .get_message_detail(&account, &MessageId::from("message-1"))?
+        .get_message_detail(&account, &MessageId::test("message-1"))?
         .expect("message detail");
     assert_eq!(summary.id, detail.summary.id);
     assert_eq!(summary.subject, detail.summary.subject);
     assert_eq!(summary.mailbox_ids, detail.summary.mailbox_ids);
     assert_eq!(summary.keywords, detail.summary.keywords);
     assert_eq!(summary.has_attachment, detail.summary.has_attachment);
-    assert_eq!(summary.mailbox_ids, vec![MailboxId::from("inbox")]);
+    assert_eq!(summary.mailbox_ids, vec![MailboxId::test("inbox")]);
 
     // A missing message reads as None on the summary path too.
     assert!(store
-        .get_message_summary(&account, &MessageId::from("absent"))?
+        .get_message_summary(&account, &MessageId::test("absent"))?
         .is_none());
     Ok(())
 }
@@ -138,7 +138,7 @@ fn message_detail_without_body_keeps_header_and_attachments() -> Result<(), Stor
     // full read, but never the body — the detail surface's read tier.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     store.apply_sync_batch(
         &account,
@@ -149,10 +149,10 @@ fn message_detail_without_body_keeps_header_and_attachments() -> Result<(), Stor
     )?;
 
     let full = store
-        .get_message_detail(&account, &MessageId::from("message-1"))?
+        .get_message_detail(&account, &MessageId::test("message-1"))?
         .expect("detail");
     let header = store
-        .get_message_detail_without_body(&account, &MessageId::from("message-1"))?
+        .get_message_detail_without_body(&account, &MessageId::test("message-1"))?
         .expect("header detail");
 
     assert!(full.body_html.is_some(), "fixture has a body");
@@ -168,7 +168,7 @@ fn message_detail_without_body_keeps_header_and_attachments() -> Result<(), Stor
     assert_eq!(header.summary.draft_id, full.summary.draft_id);
 
     assert!(store
-        .get_message_detail_without_body(&account, &MessageId::from("absent"))?
+        .get_message_detail_without_body(&account, &MessageId::test("absent"))?
         .is_none());
     Ok(())
 }

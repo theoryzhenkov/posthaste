@@ -4,20 +4,20 @@ use super::*;
 fn mailbox_role_override_survives_full_mailbox_snapshot() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let batch = SyncBatch {
         mailboxes: vec![
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
                 total_emails: 0,
             },
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("all-mail"),
+                id: MailboxId::test("all-mail"),
                 name: "All Mail".to_string(),
                 role: None,
                 unread_emails: 0,
@@ -40,7 +40,7 @@ fn mailbox_role_override_survives_full_mailbox_snapshot() -> Result<(), StoreErr
     store.apply_sync_batch(&account, &batch)?;
     store.set_mailbox_role_override(
         &account,
-        &MailboxId::from("all-mail"),
+        &MailboxId::test("all-mail"),
         Some("archive"),
         None,
     )?;
@@ -61,20 +61,20 @@ fn mailbox_role_override_survives_full_mailbox_snapshot() -> Result<(), StoreErr
 fn mailbox_role_override_can_clear_discovered_previous_owner() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let batch = SyncBatch {
         mailboxes: vec![
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("server-archive"),
+                id: MailboxId::test("server-archive"),
                 name: "Archive".to_string(),
                 role: Some("archive".to_string()),
                 unread_emails: 0,
                 total_emails: 0,
             },
             posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("all-mail"),
+                id: MailboxId::test("all-mail"),
                 name: "All Mail".to_string(),
                 role: None,
                 unread_emails: 0,
@@ -97,9 +97,9 @@ fn mailbox_role_override_can_clear_discovered_previous_owner() -> Result<(), Sto
     store.apply_sync_batch(&account, &batch)?;
     store.set_mailbox_role_override(
         &account,
-        &MailboxId::from("all-mail"),
+        &MailboxId::test("all-mail"),
         Some("archive"),
-        Some(&MailboxId::from("server-archive")),
+        Some(&MailboxId::test("server-archive")),
     )?;
     store.apply_sync_batch(&account, &batch)?;
 
@@ -125,7 +125,7 @@ fn mailbox_role_override_can_clear_discovered_previous_owner() -> Result<(), Sto
 fn mailbox_role_override_rejects_duplicate_role_without_clear() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     store.apply_sync_batch(
@@ -133,14 +133,14 @@ fn mailbox_role_override_rejects_duplicate_role_without_clear() -> Result<(), St
         &SyncBatch {
             mailboxes: vec![
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("server-archive"),
+                    id: MailboxId::test("server-archive"),
                     name: "Archive".to_string(),
                     role: Some("archive".to_string()),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("all-mail"),
+                    id: MailboxId::test("all-mail"),
                     name: "All Mail".to_string(),
                     role: None,
                     unread_emails: 0,
@@ -164,7 +164,7 @@ fn mailbox_role_override_rejects_duplicate_role_without_clear() -> Result<(), St
     let error = store
         .set_mailbox_role_override(
             &account,
-            &MailboxId::from("all-mail"),
+            &MailboxId::test("all-mail"),
             Some("archive"),
             None,
         )
@@ -178,13 +178,13 @@ fn mailbox_role_override_rejects_duplicate_role_without_clear() -> Result<(), St
 fn mailbox_role_override_rejects_unsupported_role() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let error = store
         .set_mailbox_role_override(
             &account,
-            &MailboxId::from("all-mail"),
+            &MailboxId::test("all-mail"),
             Some("important"),
             None,
         )

@@ -15,21 +15,19 @@ fn sample_message(
     raw_mime: Option<&str>,
 ) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(message_id),
-        source_thread_id: ThreadId::from("thread-1"),
         subject: Some("Hello".to_string()),
         from_name: Some("Alice".to_string()),
         from_email: Some("alice@example.com".to_string()),
         preview: Some("Preview".to_string()),
         received_at: "2026-03-31T10:00:00Z".to_string(),
         size: 42,
-        mailbox_ids: vec![MailboxId::from(account_mailbox)],
+        mailbox_ids: vec![MailboxId::test(account_mailbox)],
         keywords: vec!["$seen".to_string()],
         body_html: Some("<p>Hello</p>".to_string()),
         body_text: Some("Hello".to_string()),
         raw_mime: raw_mime.map(str::to_string),
         rfc_message_id: Some(format!("<{message_id}@example.test>")),
-        ..Default::default()
+        ..MessageRecord::blank(MessageId::test(message_id), ThreadId::test("thread-1"))
     }
 }
 
@@ -60,14 +58,14 @@ fn seed_messages(
         &SyncBatch {
             mailboxes: vec![
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("inbox"),
+                    id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
                     role: Some("inbox".to_string()),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
-                    id: MailboxId::from("archive"),
+                    id: MailboxId::test("archive"),
                     name: "Archive".to_string(),
                     role: Some("archive".to_string()),
                     unread_emails: 0,

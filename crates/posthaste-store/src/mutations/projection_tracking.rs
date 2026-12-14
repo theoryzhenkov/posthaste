@@ -118,21 +118,19 @@ pub(crate) fn delete_message_and_track_projection_inputs(
         .query_row_cached(
             "SELECT thread_id FROM message WHERE account_id = ?1 AND id = ?2",
             params![account_id.as_str(), message_id.as_str()],
-            |row| row.get::<_, String>(0),
+            |row| id_column::<ThreadId>(row, 0),
         )
         .optional()
-        .map_err(sql_to_store_error)?
-        .map(ThreadId);
+        .map_err(sql_to_store_error)?;
     let conversation_id = tx
         .query_row_cached(
             "SELECT conversation_id FROM message WHERE account_id = ?1 AND id = ?2",
             params![account_id.as_str(), message_id.as_str()],
-            |row| row.get::<_, Option<String>>(0),
+            |row| optional_id_column::<ConversationId>(row, 0),
         )
         .optional()
         .map_err(sql_to_store_error)?
-        .flatten()
-        .map(ConversationId);
+        .flatten();
     delete_message_tx(tx, account_id, message_id)?;
     // Tear down the sync-owned IMAP coordinates here, on the server-confirmed
     // (VANISHED/absence) delete path — NOT in `delete_message_tx`, so the

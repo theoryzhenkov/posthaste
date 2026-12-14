@@ -23,7 +23,7 @@ pub(super) fn parity_body() -> FetchedBody {
         raw_mime: None,
         attachments: vec![posthaste_domain_model::MessageAttachment {
             id: "attachment-1".to_string(),
-            blob_id: BlobId::from("jmap-blob-1"),
+            blob_id: BlobId::test("jmap-blob-1"),
             part_id: Some("1".to_string()),
             filename: Some("notes.txt".to_string()),
             mime_type: "text/plain".to_string(),

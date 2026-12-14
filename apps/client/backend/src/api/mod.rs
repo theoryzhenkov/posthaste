@@ -51,6 +51,12 @@ use posthaste_domain_model::AccountId;
 use crate::AppState;
 pub(crate) use failure::ApiFailure;
 
+/// Domain events always name an account, but app-wide ones (settings, smart
+/// mailboxes) belong to none; they carry this pseudo id.
+pub(super) fn app_event_account_id() -> AccountId {
+    AccountId::new("app").expect("the literal \"app\" is non-empty")
+}
+
 /// Default page size for a mail list when the query carries no limit.
 const DEFAULT_LIST_LIMIT: usize = 50;
 

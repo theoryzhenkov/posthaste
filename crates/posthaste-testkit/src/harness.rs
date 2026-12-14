@@ -11,6 +11,7 @@ use posthaste_store::DatabaseStore;
 
 use crate::fixture::{Fixture, FixtureAccount, FixtureDriver, FixtureError, FixtureMessage};
 use crate::guard::TempDirGuard;
+use crate::id;
 use crate::paths::temp_root;
 
 /// Disposable integration harness: a config repository, a SQLite store, and a
@@ -60,7 +61,7 @@ impl Harness {
     ) {
         self.service
             .save_source(&AccountSettings {
-                id: AccountId::from(id),
+                id: crate::id::<AccountId>(id),
                 name: name.to_string(),
                 full_name: Some("Dev Account".to_string()),
                 signature: None,
@@ -111,7 +112,7 @@ impl Harness {
         let mailboxes: Vec<MailboxRecord> = mailbox_ids
             .iter()
             .map(|mb| MailboxRecord {
-                id: MailboxId::from(*mb),
+                id: id::<MailboxId>(*mb),
                 name: mb.to_string(),
                 role: Some((*mb).to_string()),
                 unread_emails: 0,
@@ -175,7 +176,7 @@ impl Harness {
     fn load_fixture_account(&self, account: FixtureAccount) -> Result<AccountId, FixtureError> {
         match account.driver {
             FixtureDriver::Mock => {
-                let id = AccountId::from(account.id.as_str());
+                let id = id::<AccountId>(account.id.as_str());
                 self.save_account(
                     &account.id,
                     &account.id,

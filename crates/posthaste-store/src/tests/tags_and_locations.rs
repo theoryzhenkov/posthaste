@@ -4,19 +4,19 @@ use super::*;
 fn list_tags_returns_user_keywords_with_counts() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
         &account,
         vec![
             MessageRecord {
-                id: MessageId::from("read-newsletter"),
+                id: MessageId::test("read-newsletter"),
                 keywords: vec!["$seen".to_string(), "newsletter".to_string()],
                 ..sample_message("read-newsletter", "inbox", Some("mime-read-newsletter"))
             },
             MessageRecord {
-                id: MessageId::from("unread-newsletter"),
+                id: MessageId::test("unread-newsletter"),
                 keywords: vec![
                     "newsletter".to_string(),
                     "work".to_string(),
@@ -56,19 +56,19 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
 
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // An IMAP message present in two mailboxes at different modseqs: the summary
     // version is the max (the message's latest authority state). modseq is
     // stored as TEXT, so this also covers the numeric (not lexical) ordering:
     // 1000 > 999 numerically, but "1000" < "999" lexically.
-    let imap_id = MessageId::from("imap-msg");
+    let imap_id = MessageId::test("imap-msg");
     store.apply_sync_batch(
         &account,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -82,7 +82,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
             imap_message_locations: vec![
                 ImapMessageLocation {
                     message_id: imap_id.clone(),
-                    mailbox_id: MailboxId::from("imap:inbox"),
+                    mailbox_id: MailboxId::test("imap:inbox"),
                     uid_validity: ImapUidValidity(10),
                     uid: ImapUid(101),
                     modseq: Some(ImapModSeq(999)),
@@ -90,7 +90,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
                 },
                 ImapMessageLocation {
                     message_id: imap_id.clone(),
-                    mailbox_id: MailboxId::from("imap:all"),
+                    mailbox_id: MailboxId::test("imap:all"),
                     uid_validity: ImapUidValidity(10),
                     uid: ImapUid(102),
                     modseq: Some(ImapModSeq(1000)),
@@ -116,7 +116,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
 
     // A message with no IMAP location (JMAP / mock / local): no version.
     let local_summary = store
-        .get_message_summary(&account, &MessageId::from("local-msg"))?
+        .get_message_summary(&account, &MessageId::test("local-msg"))?
         .expect("local message summary");
     assert_eq!(local_summary.version, None);
     Ok(())
@@ -126,19 +126,19 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
 fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
-    let message_id = MessageId::from("message-1");
+    let message_id = MessageId::test("message-1");
     let location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:inbox"),
+        mailbox_id: MailboxId::test("imap:inbox"),
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(999)),
         updated_at: "2026-04-25T00:00:00Z".to_string(),
     };
     let mailbox_state = ImapMailboxSyncState {
-        mailbox_id: MailboxId::from("imap:inbox"),
+        mailbox_id: MailboxId::test("imap:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(10),
         highest_uid: Some(ImapUid(101)),
@@ -151,7 +151,7 @@ fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreE
         &account,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -176,7 +176,7 @@ fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreE
         vec![location]
     );
     assert_eq!(
-        store.get_imap_mailbox_state(&account, &MailboxId::from("imap:inbox"))?,
+        store.get_imap_mailbox_state(&account, &MailboxId::test("imap:inbox"))?,
         Some(mailbox_state)
     );
 

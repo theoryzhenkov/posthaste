@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn maps_header_metadata_without_fetching_body() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -53,7 +53,7 @@ fn maps_header_metadata_without_fetching_body() {
 #[test]
 fn maps_typed_gmail_identity_and_preserves_imap_location_addressability() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -102,7 +102,7 @@ fn maps_typed_gmail_identity_and_preserves_imap_location_addressability() {
 #[test]
 fn malformed_headers_return_typed_error() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -149,7 +149,7 @@ fn maps_custom_imap_keywords_to_jmap_keywords() {
 #[test]
 fn parses_the_draft_id_header_into_the_message_record() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "Drafts".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -179,7 +179,7 @@ fn parses_the_draft_id_header_into_the_message_record() {
 #[test]
 fn no_draft_id_when_the_header_is_absent() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,

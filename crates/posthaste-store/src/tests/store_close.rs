@@ -44,7 +44,7 @@ fn close_truncates_the_wal() -> Result<(), StoreError> {
     let root = crate::test_support::temp_root();
     let db_path = root.join("mail.sqlite");
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -72,14 +72,14 @@ fn close_truncates_the_wal() -> Result<(), StoreError> {
 fn rolled_back_txn_leaves_no_orphan_body() -> Result<(), StoreError> {
     let root = crate::test_support::temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     // The message does not exist, so `apply_message_body` stages the `.eml` then
     // rolls back when the txn fails — the guard must sweep the staged file.
     let result = store.apply_message_body(
         &account,
-        &MessageId::from("ghost"),
+        &MessageId::test("ghost"),
         &fetched_body(Some("orphan mime")),
     );
     assert!(
@@ -99,7 +99,7 @@ fn rolled_back_txn_leaves_no_orphan_body() -> Result<(), StoreError> {
 fn committed_body_survives() -> Result<(), StoreError> {
     let root = crate::test_support::temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     // Seed a metadata-only message (no raw_mime, no body) so seeding stages no
     // `.eml`; the body we apply below is the only file on disk.
@@ -117,7 +117,7 @@ fn committed_body_survives() -> Result<(), StoreError> {
 
     store.apply_message_body(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         &fetched_body(Some("kept mime")),
     )?;
     assert_eq!(
@@ -134,7 +134,7 @@ fn double_close_is_idempotent() -> Result<(), StoreError> {
     let root = crate::test_support::temp_root();
     let db_path = root.join("mail.sqlite");
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -161,7 +161,7 @@ fn double_close_is_idempotent() -> Result<(), StoreError> {
 fn post_close_write_errors_cleanly() -> Result<(), StoreError> {
     let root = crate::test_support::temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     store.close();

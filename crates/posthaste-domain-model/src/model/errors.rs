@@ -140,6 +140,20 @@ pub enum ServiceError {
     Config(#[from] crate::ConfigError),
 }
 
+/// An empty id read back from the local store is a corrupt row.
+impl From<EmptyId> for StoreError {
+    fn from(error: EmptyId) -> Self {
+        Self::Corruption(format!("row holds an {error}"))
+    }
+}
+
+/// An empty id in a provider response is a provider fault, not our decode bug.
+impl From<EmptyId> for GatewayError {
+    fn from(error: EmptyId) -> Self {
+        Self::Rejected(format!("provider returned an {error}"))
+    }
+}
+
 /// Stable service error category for exhaustive API status mapping.
 ///
 /// @spec docs/L1-api#error-code-mapping

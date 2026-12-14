@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn body_cache_worker_fetches_admitted_candidates_and_marks_cached() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![sample_cache_fetch_candidate(
             "message-1",
@@ -30,7 +30,7 @@ async fn body_cache_worker_fetches_admitted_candidates_and_marks_cached() {
             .fetch_attempts
             .lock()
             .expect("fetch attempts lock poisoned"),
-        vec![MessageId::from("message-1")]
+        vec![MessageId::test("message-1")]
     );
     assert_eq!(
         *store
@@ -38,7 +38,7 @@ async fn body_cache_worker_fetches_admitted_candidates_and_marks_cached() {
             .lock()
             .expect("applied bodies lock poisoned"),
         vec![(
-            MessageId::from("message-1"),
+            MessageId::test("message-1"),
             None,
             Some("Cached body".to_string())
         )]
@@ -50,18 +50,18 @@ async fn body_cache_worker_fetches_admitted_candidates_and_marks_cached() {
             .expect("cache state changes lock poisoned"),
         vec![
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Fetching,
                 None
             ),
-            (MessageId::from("message-1"), CacheObjectState::Cached, None),
+            (MessageId::test("message-1"), CacheObjectState::Cached, None),
         ]
     );
 }
 
 #[tokio::test]
 async fn body_cache_worker_marks_gateway_failures_and_continues() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![sample_cache_fetch_candidate(
             "message-1",
@@ -97,12 +97,12 @@ async fn body_cache_worker_marks_gateway_failures_and_continues() {
             .expect("cache state changes lock poisoned"),
         vec![
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Fetching,
                 None
             ),
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Failed,
                 Some("network_error".to_string())
             ),
@@ -115,7 +115,7 @@ async fn body_cache_worker_marks_gateway_failures_and_continues() {
 async fn body_cache_worker_returns_under_its_batch_budget_when_the_source_hangs() {
     use posthaste_domain_model::BODY_CACHE_BATCH_BUDGET;
 
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![
             sample_cache_fetch_candidate("message-1", 32 * 1024),
@@ -162,12 +162,12 @@ async fn body_cache_worker_returns_under_its_batch_budget_when_the_source_hangs(
             .expect("cache state changes lock poisoned"),
         vec![
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Fetching,
                 None
             ),
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Failed,
                 Some("batch_deadline".to_string())
             ),
@@ -180,7 +180,7 @@ async fn body_cache_worker_returns_under_its_batch_budget_when_the_source_hangs(
 async fn body_cache_worker_keeps_partial_work_from_a_slow_but_progressing_source() {
     use posthaste_domain_model::BODY_CACHE_BATCH_BUDGET;
 
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![
             sample_cache_fetch_candidate("message-1", 32 * 1024),
@@ -222,7 +222,7 @@ async fn body_cache_worker_keeps_partial_work_from_a_slow_but_progressing_source
 
 #[tokio::test]
 async fn body_cache_worker_surfaces_store_failures() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![sample_cache_fetch_candidate(
             "message-1",
@@ -248,12 +248,12 @@ async fn body_cache_worker_surfaces_store_failures() {
             .expect("cache state changes lock poisoned"),
         vec![
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Fetching,
                 None
             ),
             (
-                MessageId::from("message-1"),
+                MessageId::test("message-1"),
                 CacheObjectState::Failed,
                 Some("storage_failure".to_string())
             )

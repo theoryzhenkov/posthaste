@@ -53,10 +53,10 @@ fn server_deleted_batch(message_id: &MessageId) -> SyncBatch {
 fn optimistic_destroy_retains_imap_locations_until_server_confirms() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
-    let message_id = MessageId::from("imap:primary:msgid:42");
+    let message_id = MessageId::test("imap:primary:msgid:42");
     seed_messages(
         &store,
         &account,
@@ -71,7 +71,7 @@ fn optimistic_destroy_retains_imap_locations_until_server_confirms() -> Result<(
     // The sync-owned IMAP coordinates the flush needs to address the delete.
     let location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("inbox"),
+        mailbox_id: MailboxId::test("inbox"),
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(7)),

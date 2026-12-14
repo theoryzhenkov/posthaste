@@ -7,7 +7,8 @@ impl MailService {
         if selector.is_empty() {
             return Ok(None);
         }
-        let id = SmartMailboxId::from(selector);
+        let id = SmartMailboxId::new(selector)
+            .map_err(|error| posthaste_domain_model::ConfigError::Validation(error.to_string()))?;
         if let Some(mailbox) = self.config.get_smart_mailbox(&id)? {
             return Ok(Some(mailbox));
         }

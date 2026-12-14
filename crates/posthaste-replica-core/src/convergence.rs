@@ -10,11 +10,68 @@ use crate::message::{replay_message, MessageAssertion, MessageFoldState};
 /// ([replication L1 §4.1](../replication/L1.md)). It is preserved as the mutation
 /// is forwarded along the chain so the far node's confirmation matches back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct MutationId(pub String);
+#[serde(try_from = "String", into = "String")]
+pub struct MutationId(String);
+
+/// An empty string is not a mutation id. This crate stays dependency-free and
+/// wasm-portable, so it carries its own twin of the domain model's id error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmptyMutationId;
+
+impl std::fmt::Display for EmptyMutationId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("empty MutationId id")
+    }
+}
+
+impl std::error::Error for EmptyMutationId {}
 
 impl MutationId {
+    /// Builds an id, rejecting the empty string.
+    pub fn new(value: impl Into<String>) -> Result<Self, EmptyMutationId> {
+        let value = value.into();
+        if value.is_empty() {
+            Err(EmptyMutationId)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn into_string(self) -> String {
+        self.0
+    }
+
+    /// Test-only constructor; panics on an empty string.
+    #[cfg(test)]
+    #[track_caller]
+    fn test(value: impl Into<String>) -> Self {
+        Self::new(value).expect("test mutation ids are non-empty")
+    }
+}
+
+impl TryFrom<String> for MutationId {
+    type Error = EmptyMutationId;
+
+    fn try_from(value: String) -> Result<Self, EmptyMutationId> {
+        Self::new(value)
+    }
+}
+
+impl TryFrom<&str> for MutationId {
+    type Error = EmptyMutationId;
+
+    fn try_from(value: &str) -> Result<Self, EmptyMutationId> {
+        Self::new(value)
+    }
+}
+
+impl From<MutationId> for String {
+    fn from(value: MutationId) -> String {
+        value.0
     }
 }
 
@@ -551,6 +608,19 @@ pub type PendingMessageMutation = PendingMutation<MessageConvergence>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mutation_id_rejects_empty_and_keeps_a_plain_string_wire_form() {
+        assert_eq!(MutationId::new(""), Err(EmptyMutationId));
+        assert_eq!(MutationId::try_from(""), Err(EmptyMutationId));
+        assert!(serde_json::from_str::<MutationId>("\"\"").is_err());
+
+        let id = MutationId::new("op1").unwrap();
+        let json = serde_json::to_string(&id).unwrap();
+        assert_eq!(json, "\"op1\"");
+        assert_eq!(serde_json::from_str::<MutationId>(&json).unwrap(), id);
+    }
+
     use crate::message::MessageOutcome;
 
     fn state(keywords: &[&str], mailboxes: &[&str]) -> MessageFoldState {
@@ -562,7 +632,7 @@ mod tests {
 
     fn flag(id: &str, message_id: &str) -> PendingMessageMutation {
         PendingMessageMutation {
-            id: MutationId(id.into()),
+            id: MutationId::test(id),
             key: message_id.into(),
             effect: MessageAssertion::SetKeywords {
                 add: vec!["$flagged".into()],
@@ -596,7 +666,7 @@ mod tests {
         replica.set_base("m1".to_string(), state(&[], &["inbox"]));
         replica.accept(flag("op1", "m1"));
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
-        let result = replica.settle(&MutationId("op1".into()), SettlementOutcome::Confirmed);
+        let result = replica.settle(&MutationId::test("op1"), SettlementOutcome::Confirmed);
         assert!(result.retired && !result.reverted);
         assert!(!replica.has_pending());
         assert_eq!(
@@ -638,7 +708,7 @@ mod tests {
         replica.accept(flag("op1", "m1"));
         replica.accept(flag("op2", "m1"));
         replica.accept(flag("op3", "m1"));
-        replica.settle(&MutationId("op2".into()), SettlementOutcome::Confirmed);
+        replica.settle(&MutationId::test("op2"), SettlementOutcome::Confirmed);
         let ids: Vec<&str> = replica.pending().iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["op1", "op3"]);
     }
@@ -652,7 +722,7 @@ mod tests {
             present(&replica, "m1").keywords,
             vec!["$flagged".to_string()]
         );
-        let result = replica.settle(&MutationId("op1".into()), SettlementOutcome::Failed);
+        let result = replica.settle(&MutationId::test("op1"), SettlementOutcome::Failed);
         assert!(result.retired && result.reverted);
         assert!(present(&replica, "m1").keywords.is_empty());
     }
@@ -660,7 +730,7 @@ mod tests {
     #[test]
     fn settling_an_unknown_mutation_is_a_no_op() {
         let mut replica = MessageReplica::new();
-        let result = replica.settle(&MutationId("ghost".into()), SettlementOutcome::Confirmed);
+        let result = replica.settle(&MutationId::test("ghost"), SettlementOutcome::Confirmed);
         assert_eq!(result, SettlementResult::default());
     }
 
@@ -669,7 +739,7 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.set_base("m1".to_string(), state(&[], &["inbox"]));
         replica.accept(PendingMessageMutation {
-            id: MutationId("op1".into()),
+            id: MutationId::test("op1"),
             key: "m1".into(),
             effect: MessageAssertion::Destroy,
         });
@@ -678,7 +748,7 @@ mod tests {
             Some(MessageOutcome::Removed)
         );
         replica.remove_base(&"m1".to_string());
-        replica.settle(&MutationId("op1".into()), SettlementOutcome::Confirmed);
+        replica.settle(&MutationId::test("op1"), SettlementOutcome::Confirmed);
         assert_eq!(replica.project(&"m1".to_string()), None);
         assert!(!replica.has_pending());
     }
@@ -704,7 +774,7 @@ mod tests {
         // ...but the op only retires once the authority confirms it.
         assert!(
             replica
-                .settle(&MutationId("op1".into()), SettlementOutcome::Confirmed)
+                .settle(&MutationId::test("op1"), SettlementOutcome::Confirmed)
                 .retired
         );
         assert!(!replica.has_pending());
@@ -750,7 +820,7 @@ mod tests {
         // op1: flag; op2: mark read.
         replica.accept(flag("op1", "m1"));
         replica.accept(PendingMessageMutation {
-            id: MutationId("op2".into()),
+            id: MutationId::test("op2"),
             key: "m1".into(),
             effect: MessageAssertion::SetKeywords {
                 add: vec!["$seen".into()],
@@ -761,7 +831,7 @@ mod tests {
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
         assert!(
             replica
-                .settle(&MutationId("op1".into()), SettlementOutcome::Confirmed)
+                .settle(&MutationId::test("op1"), SettlementOutcome::Confirmed)
                 .retired
         );
         let ids: Vec<&str> = replica.pending().iter().map(|p| p.id.as_str()).collect();
@@ -785,7 +855,7 @@ mod tests {
             state(&["$seen", "$flagged"], &["inbox"]),
         );
         replica.accept(PendingMessageMutation {
-            id: MutationId("op1".into()),
+            id: MutationId::test("op1"),
             key: "m1".into(),
             effect: MessageAssertion::SetKeywords {
                 add: vec!["$flagged".into()],
@@ -794,7 +864,7 @@ mod tests {
         });
         assert!(
             replica
-                .settle(&MutationId("op1".into()), SettlementOutcome::Confirmed)
+                .settle(&MutationId::test("op1"), SettlementOutcome::Confirmed)
                 .retired
         );
         assert!(!replica.has_pending());
@@ -809,7 +879,7 @@ mod tests {
         replica.accept(flag("op1", "m1"));
         assert!(
             replica
-                .settle(&MutationId("op1".into()), SettlementOutcome::Confirmed)
+                .settle(&MutationId::test("op1"), SettlementOutcome::Confirmed)
                 .retired
         );
         assert!(!replica.has_pending());
@@ -830,12 +900,12 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.accept(flag("op1", "m1"));
         replica.accept(flag("op2", "m2"));
-        replica.mark_confirmed(&MutationId("op1".into()));
-        assert!(replica.drop_pending(&MutationId("op1".into())));
+        replica.mark_confirmed(&MutationId::test("op1"));
+        assert!(replica.drop_pending(&MutationId::test("op1")));
         let ids: Vec<&str> = replica.pending().iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["op2"]);
         // Idempotent: dropping an unknown id removes nothing.
-        assert!(!replica.drop_pending(&MutationId("op1".into())));
+        assert!(!replica.drop_pending(&MutationId::test("op1")));
     }
 
     #[test]
@@ -845,7 +915,7 @@ mod tests {
         replica.set_base("m2".to_string(), state(&[], &["inbox"]));
         replica.accept(flag("op1", "m1"));
         replica.accept(flag("op2", "m2"));
-        replica.settle(&MutationId("op1".into()), SettlementOutcome::Confirmed);
+        replica.settle(&MutationId::test("op1"), SettlementOutcome::Confirmed);
         let ids: Vec<&str> = replica.pending().iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["op2"]);
     }
@@ -862,7 +932,7 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.set_base("m1".to_string(), state(&[], &["inbox"]));
         replica.accept_at(flag("op1", "m1"), Some(5));
-        replica.mark_confirmed(&MutationId("op1".into()));
+        replica.mark_confirmed(&MutationId::test("op1"));
         // Base carries the flag, but the version has not bumped.
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
         assert!(
@@ -875,7 +945,7 @@ mod tests {
         // The real modseq bump: strictly higher, absorbed, confirmed → retire.
         assert_eq!(
             replica.retire_absorbed_at(&"m1".to_string(), Some(6)),
-            vec![MutationId("op1".into())]
+            vec![MutationId::test("op1")]
         );
         assert!(!replica.has_pending());
     }
@@ -888,11 +958,11 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
         replica.accept_at(flag("op1", "m1"), Some(5));
-        replica.mark_confirmed(&MutationId("op1".into()));
+        replica.mark_confirmed(&MutationId::test("op1"));
         assert!(replica.retire_absorbed(&"m1".to_string()).is_empty());
         assert!(
             !replica
-                .settle(&MutationId("op1".into()), SettlementOutcome::Confirmed)
+                .settle(&MutationId::test("op1"), SettlementOutcome::Confirmed)
                 .retired
         );
         assert!(replica.has_pending());
@@ -906,10 +976,10 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
         replica.accept_at(flag("op1", "m1"), None);
-        replica.mark_confirmed(&MutationId("op1".into()));
+        replica.mark_confirmed(&MutationId::test("op1"));
         assert_eq!(
             replica.retire_absorbed_at(&"m1".to_string(), Some(5)),
-            vec![MutationId("op1".into())]
+            vec![MutationId::test("op1")]
         );
     }
 
@@ -921,14 +991,14 @@ mod tests {
         let mut replica = MessageReplica::new();
         replica.set_base("m1".to_string(), state(&[], &["inbox"]));
         replica.accept_at(flag("op1", "m1"), Some(5));
-        replica.settle(&MutationId("op1".into()), SettlementOutcome::Failed);
+        replica.settle(&MutationId::test("op1"), SettlementOutcome::Failed);
         // Re-accept the same id with no version: it must retire ungated.
         replica.accept_at(flag("op1", "m1"), None);
         replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
-        replica.mark_confirmed(&MutationId("op1".into()));
+        replica.mark_confirmed(&MutationId::test("op1"));
         assert_eq!(
             replica.retire_absorbed(&"m1".to_string()),
-            vec![MutationId("op1".into())]
+            vec![MutationId::test("op1")]
         );
     }
 
@@ -946,11 +1016,11 @@ mod tests {
                 }
                 other => panic!("expected present, got {other:?}"),
             }
-            replica.mark_confirmed(&MutationId("op1".into()));
+            replica.mark_confirmed(&MutationId::test("op1"));
             replica.set_base("m1".to_string(), state(&["$flagged"], &["inbox"]));
             assert_eq!(
                 replica.retire_absorbed_at(&"m1".to_string(), Some(2)),
-                vec![MutationId("op1".into())]
+                vec![MutationId::test("op1")]
             );
             assert!(!replica.has_pending());
         }

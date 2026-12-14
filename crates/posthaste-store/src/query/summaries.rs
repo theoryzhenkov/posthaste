@@ -233,11 +233,11 @@ pub(crate) fn row_to_message_summary_row(
     row: &rusqlite::Row<'_>,
 ) -> Result<MessageSummaryRow, rusqlite::Error> {
     Ok(MessageSummaryRow {
-        id: MessageId(row.get(0)?),
-        source_id: AccountId(row.get(1)?),
+        id: id_column::<MessageId>(row, 0)?,
+        source_id: id_column::<AccountId>(row, 1)?,
         source_name: row.get(2)?,
-        source_thread_id: ThreadId(row.get(3)?),
-        conversation_id: ConversationId(row.get(4)?),
+        source_thread_id: id_column::<ThreadId>(row, 3)?,
+        conversation_id: id_column::<ConversationId>(row, 4)?,
         subject: row.get(5)?,
         from_name: row.get(6)?,
         from_email: row.get(7)?,
@@ -265,7 +265,7 @@ fn fetch_mailbox_ids_bulk(
         rows,
         "message_mailbox_effective",
         "mailbox_id",
-        |row| Ok(MailboxId(row.get(1)?)),
+        |row| id_column::<MailboxId>(row, 1),
     )
 }
 

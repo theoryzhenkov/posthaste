@@ -87,7 +87,7 @@ mod tests {
     fn event() -> DomainEvent {
         DomainEvent {
             seq: 1,
-            account_id: AccountId::from("a1"),
+            account_id: AccountId::test("a1"),
             topic: "message.updated".to_string(),
             occurred_at: "2026-01-01T00:00:00Z".to_string(),
             mailbox_id: None,

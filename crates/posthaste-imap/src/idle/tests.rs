@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn idle_notification_is_an_observation_hint_without_changed_ids() {
     let notification = imap_idle_notification(
-        AccountId::from("primary"),
+        AccountId::test("primary"),
         "2026-04-29T00:00:00Z".to_string(),
     );
 

@@ -213,7 +213,7 @@ fn imap_thread_id(
         .map(String::as_str)
         .or(rfc_message_id)
         .unwrap_or_else(|| message_id.as_str());
-    ThreadId(format!("imap:thread:{}", hex::encode(root.as_bytes())))
+    posthaste_domain_model::prefixed_id("imap:thread:", hex::encode(root.as_bytes()))
 }
 
 #[cfg(test)]

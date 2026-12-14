@@ -26,7 +26,7 @@ pub(crate) fn assign_conversation_id_tx(
         .optional()
         .map_err(sql_to_store_error)?
     {
-        return Ok(ConversationId::from(conversation_id.as_str()));
+        return Ok(ConversationId::new(conversation_id)?);
     }
 
     Ok(generate_conversation_id(account_id, message))
@@ -156,5 +156,5 @@ fn generate_conversation_id(
     let mut hasher = Sha256::new();
     hasher.update(account_id.as_str().as_bytes());
     hasher.update(message.source_thread_id.as_str().as_bytes());
-    ConversationId(format!("conv-{}", hex_encode(hasher.finalize())))
+    posthaste_domain_model::prefixed_id("conv-", hex_encode(hasher.finalize()))
 }

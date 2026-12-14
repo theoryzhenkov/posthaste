@@ -21,6 +21,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 # `start_paused` virtual-time tests for the IDLE re-issue cycle.
 tokio = { workspace = true, features = ["test-util"] }
 

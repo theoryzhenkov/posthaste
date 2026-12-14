@@ -4,7 +4,7 @@ use super::*;
 fn stale_rescore_priority_stays_below_local_signal_work() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     insert_message_metadata(&store, "stale-high", "2026-04-20T00:00:00Z")?;
     insert_message_metadata(&store, "visible", "2026-04-27T00:00:00Z")?;
     store.upsert_cache_candidates(&[candidate("stale-high", 500.0, 4096)])?;
@@ -87,7 +87,7 @@ fn stale_cache_objects_are_queued_for_rescore_in_bounded_oldest_first_batches(
 ) -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     for message_id in ["oldest", "middle", "fresh"] {
         insert_message_metadata(&store, message_id, "2026-04-27T00:00:00Z")?;
         store.upsert_cache_candidates(&[candidate(message_id, 1.0, 4096)])?;
@@ -116,7 +116,7 @@ fn stale_cache_objects_are_queued_for_rescore_in_bounded_oldest_first_batches(
 fn stale_rescore_queue_skips_already_queued_and_fetching_objects() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     for message_id in ["already-queued", "fetching", "stale"] {
         insert_message_metadata(&store, message_id, "2026-04-27T00:00:00Z")?;
         store.upsert_cache_candidates(&[candidate(message_id, 1.0, 4096)])?;
@@ -135,7 +135,7 @@ fn stale_rescore_queue_skips_already_queued_and_fetching_objects() -> Result<(),
     }])?;
     store.mark_cache_object_state(
         &account,
-        &MessageId::from("fetching"),
+        &MessageId::test("fetching"),
         CacheLayer::Body,
         None,
         CacheObjectState::Fetching,

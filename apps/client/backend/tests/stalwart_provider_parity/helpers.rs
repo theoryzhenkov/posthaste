@@ -15,7 +15,7 @@ pub(super) async fn sync_pair(
     harness
         .service
         .sync_account(
-            &AccountId::from("jmap-stalwart"),
+            &AccountId::test("jmap-stalwart"),
             SyncTrigger::Manual,
             jmap_gateway,
             None,
@@ -25,7 +25,7 @@ pub(super) async fn sync_pair(
     harness
         .service
         .sync_account(
-            &AccountId::from("imap-stalwart"),
+            &AccountId::test("imap-stalwart"),
             SyncTrigger::Manual,
             imap_gateway,
             None,
@@ -56,7 +56,7 @@ pub(super) const QUARANTINED_TRASH_SUBJECT: &str = "Build failure on obsolete br
 pub(super) fn normalized_messages(harness: &Harness, account_id: &str) -> Vec<String> {
     let mut messages = harness
         .service
-        .list_messages(&AccountId::from(account_id), None)
+        .list_messages(&AccountId::test(account_id), None)
         .expect("messages should list")
         .into_iter()
         .map(|message| {
@@ -98,14 +98,14 @@ pub(super) fn mailbox_roles_across_copies(
 ) -> BTreeSet<String> {
     let mailboxes = harness
         .service
-        .list_mailboxes(&AccountId::from(account_id))
+        .list_mailboxes(&AccountId::test(account_id))
         .expect("mailboxes should list")
         .into_iter()
         .map(|mailbox| (mailbox.id.clone(), mailbox_label(&mailbox)))
         .collect::<std::collections::BTreeMap<_, _>>();
     harness
         .service
-        .list_messages(&AccountId::from(account_id), None)
+        .list_messages(&AccountId::test(account_id), None)
         .expect("messages should list")
         .into_iter()
         .filter(|message| message.subject.as_deref() == Some(subject))
@@ -163,7 +163,7 @@ pub(super) fn maybe_message_by_subject(
 ) -> Option<MessageSummary> {
     harness
         .service
-        .list_messages(&AccountId::from(account_id), None)
+        .list_messages(&AccountId::test(account_id), None)
         .expect("messages should list")
         .into_iter()
         .find(|message| message.subject.as_deref() == Some(subject))
@@ -172,7 +172,7 @@ pub(super) fn maybe_message_by_subject(
 pub(super) fn mailbox_id_by_label(harness: &Harness, account_id: &str, label: &str) -> MailboxId {
     harness
         .service
-        .list_mailboxes(&AccountId::from(account_id))
+        .list_mailboxes(&AccountId::test(account_id))
         .expect("mailboxes should list")
         .into_iter()
         .find(|mailbox| mailbox_label(mailbox) == label)
@@ -187,7 +187,7 @@ pub(super) fn mailbox_labels_for_subject(
 ) -> BTreeSet<String> {
     let mailboxes = harness
         .service
-        .list_mailboxes(&AccountId::from(account_id))
+        .list_mailboxes(&AccountId::test(account_id))
         .expect("mailboxes should list")
         .into_iter()
         .map(|mailbox| (mailbox.id.clone(), mailbox_label(&mailbox)))
@@ -214,13 +214,13 @@ fn mailbox_label(mailbox: &MailboxSummary) -> String {
 pub(super) fn imap_location_count(harness: &Harness) -> usize {
     harness
         .service
-        .list_messages(&AccountId::from("imap-stalwart"), None)
+        .list_messages(&AccountId::test("imap-stalwart"), None)
         .expect("IMAP messages should list")
         .into_iter()
         .map(|message| {
             harness
                 .store
-                .list_imap_message_locations(&AccountId::from("imap-stalwart"), &message.id)
+                .list_imap_message_locations(&AccountId::test("imap-stalwart"), &message.id)
                 .expect("IMAP locations should list")
                 .len()
         })

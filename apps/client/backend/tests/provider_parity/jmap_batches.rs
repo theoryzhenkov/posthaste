@@ -5,7 +5,7 @@ use posthaste_domain_model::{
 pub(super) fn jmap_sync_batch() -> SyncBatch {
     SyncBatch {
         mailboxes: vec![MailboxRecord {
-            id: MailboxId::from("inbox"),
+            id: MailboxId::test("inbox"),
             name: "Inbox".to_string(),
             role: Some("inbox".to_string()),
             unread_emails: 0,
@@ -15,8 +15,8 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
-            id: MessageId::from("jmap-message-1"),
-            source_thread_id: ThreadId::from("thread-1"),
+            id: MessageId::test("jmap-message-1"),
+            source_thread_id: ThreadId::test("thread-1"),
             remote_blob_id: None,
             subject: Some("Parity subject".to_string()),
             from_name: Some("Alice".to_string()),
@@ -26,7 +26,7 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
             received_at: "2026-04-25T12:00:00Z".to_string(),
             has_attachment: true,
             size: 512,
-            mailbox_ids: vec![MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("inbox")],
             keywords: vec!["$flagged".to_string(), "$seen".to_string()],
             body_html: None,
             body_text: None,
@@ -64,29 +64,29 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
 pub(super) fn jmap_label_initial_batch() -> SyncBatch {
     jmap_label_batch(
         vec![
-            MailboxId::from("jmap-inbox"),
-            MailboxId::from("jmap-archive"),
+            MailboxId::test("jmap-inbox"),
+            MailboxId::test("jmap-archive"),
         ],
         "jmap-label-state-1",
     )
 }
 
 pub(super) fn jmap_label_removed_batch() -> SyncBatch {
-    jmap_label_batch(vec![MailboxId::from("jmap-archive")], "jmap-label-state-2")
+    jmap_label_batch(vec![MailboxId::test("jmap-archive")], "jmap-label-state-2")
 }
 
 fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
     SyncBatch {
         mailboxes: vec![
             MailboxRecord {
-                id: MailboxId::from("jmap-inbox"),
+                id: MailboxId::test("jmap-inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
                 total_emails: 1,
             },
             MailboxRecord {
-                id: MailboxId::from("jmap-archive"),
+                id: MailboxId::test("jmap-archive"),
                 name: "Archive".to_string(),
                 role: Some("archive".to_string()),
                 unread_emails: 0,
@@ -97,8 +97,8 @@ fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
             cc: Vec::new(),
             bcc: Vec::new(),
             reply_to: Vec::new(),
-            id: MessageId::from("jmap-label-message"),
-            source_thread_id: ThreadId::from("jmap-label-thread"),
+            id: MessageId::test("jmap-label-message"),
+            source_thread_id: ThreadId::test("jmap-label-thread"),
             remote_blob_id: None,
             subject: Some("Label parity".to_string()),
             from_name: Some("Alice".to_string()),

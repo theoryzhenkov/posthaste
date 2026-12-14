@@ -18,7 +18,7 @@ async fn streamed_sync_applies_chunks_progressively_then_reconciles() {
     let gateway = MutationGateway::with_stream(
         vec![chunk("message-1"), chunk("message-2")],
         posthaste_domain_model::SyncReconciliation {
-            remote_message_ids: vec![MessageId::from("message-1"), MessageId::from("message-2")],
+            remote_message_ids: vec![MessageId::test("message-1"), MessageId::test("message-2")],
             remote_mailbox_ids: Vec::new(),
             prune_messages: true,
             prune_mailboxes: false,

@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn body_cache_worker_skips_candidates_that_do_not_fit_budget() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![sample_cache_fetch_candidate(
             "message-1",
@@ -50,7 +50,7 @@ async fn body_cache_worker_skips_candidates_that_do_not_fit_budget() {
 
 #[tokio::test]
 async fn body_cache_worker_scans_past_large_candidates_to_find_one_that_fits() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![
             sample_cache_fetch_candidate("too-large", 2 * 1024),
@@ -89,13 +89,13 @@ async fn body_cache_worker_scans_past_large_candidates_to_find_one_that_fits() {
             .fetch_attempts
             .lock()
             .expect("fetch attempts lock poisoned"),
-        vec![MessageId::from("small-enough")]
+        vec![MessageId::test("small-enough")]
     );
 }
 
 #[tokio::test]
 async fn body_cache_worker_respects_fetch_byte_lease() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_fetch_candidates: Mutex::new(vec![
             sample_cache_fetch_candidate("too-large-for-lease", 2 * 1024),
@@ -122,6 +122,6 @@ async fn body_cache_worker_respects_fetch_byte_lease() {
             .fetch_attempts
             .lock()
             .expect("fetch attempts lock poisoned"),
-        vec![MessageId::from("fits-lease")]
+        vec![MessageId::test("fits-lease")]
     );
 }

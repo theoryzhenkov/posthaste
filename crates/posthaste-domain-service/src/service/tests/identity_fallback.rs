@@ -5,7 +5,7 @@ async fn fetch_identity_falls_back_to_configured_sender() {
     // The gateway exposes no identity (Stalwart's Identity/get is empty); the
     // service falls back to the account's configured address + display name so
     // compose still gets a default `from`.
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let mut account = sample_source();
     account.full_name = Some("Casey Jones".to_string());
     account.email_patterns = vec!["casey@stalwart.example".to_string()];
@@ -32,7 +32,7 @@ async fn fetch_identity_overrides_provider_name_with_configured_full_name() {
     // name; the account's `full_name` overrides it. The server `id` and
     // `email` are preserved so submission still references a valid provider
     // identity and delivery uses the real address.
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let mut account = sample_source();
     account.full_name = Some("Theo Ryzhenkov".to_string());
     let config = Arc::new(TestConfig {
@@ -58,7 +58,7 @@ async fn fetch_identity_overrides_provider_name_with_configured_full_name() {
 #[tokio::test]
 async fn fetch_identity_keeps_provider_name_when_full_name_unset() {
     // No `full_name` configured: the provider identity wins unchanged.
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let config = Arc::new(TestConfig {
         sources: vec![sample_source()],
         ..Default::default()
@@ -80,7 +80,7 @@ async fn fetch_identity_keeps_provider_name_when_full_name_unset() {
 #[tokio::test]
 async fn fetch_identity_propagates_error_without_a_configured_address() {
     // No configured address to fall back to: surface the gateway error.
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let config = Arc::new(TestConfig {
         sources: vec![sample_source()],
         ..Default::default()

@@ -7,8 +7,8 @@ use super::*;
 fn messages_remain_visible_without_source_projection_row() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,

@@ -44,7 +44,7 @@ fn settled_send(service: &MailService, account_id: &AccountId, send_entity_id: &
 
 #[tokio::test]
 async fn state_assertion_on_a_provisional_send_retargets_to_the_adopted_id() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -81,7 +81,7 @@ async fn state_assertion_on_a_provisional_send_retargets_to_the_adopted_id() {
     // The destroy retargeted to the adopted real id (not send-<id>).
     assert_eq!(
         gateway.message_mutation_targets.lock().unwrap().as_slice(),
-        &[MessageId::from("adopted-id")],
+        &[MessageId::test("adopted-id")],
         "the destroy retargeted to the adopted real id"
     );
     // The destroy settled + left the log (readback settlement).
@@ -93,7 +93,7 @@ async fn state_assertion_on_a_provisional_send_retargets_to_the_adopted_id() {
 
 #[tokio::test]
 async fn state_assertion_on_an_unadopted_send_defers_without_blocking_the_drain() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -165,7 +165,7 @@ async fn state_assertion_on_an_unadopted_send_defers_without_blocking_the_drain(
 
 #[tokio::test]
 async fn state_assertion_on_a_failed_send_no_ops_without_a_gateway_call() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -215,7 +215,7 @@ async fn state_assertion_on_a_failed_send_no_ops_without_a_gateway_call() {
 
 #[tokio::test]
 async fn state_assertion_on_a_discarded_send_no_ops() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);

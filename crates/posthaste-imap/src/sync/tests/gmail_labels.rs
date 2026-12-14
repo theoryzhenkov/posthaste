@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword() {
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -37,7 +37,7 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
     .expect("all mail header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -57,11 +57,11 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
     assert_eq!(
         batch.messages[0].mailbox_ids,
         vec![
-            MailboxId::from("imap:mailbox:494e424f58"),
-            MailboxId::from("imap:mailbox:50726f6a65637420416c706861"),
-            MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
-            MailboxId::from("imap:mailbox:5b476d61696c5d2f496d706f7274616e74"),
-            MailboxId::from("imap:mailbox:5b476d61696c5d2f53746172726564"),
+            MailboxId::test("imap:mailbox:494e424f58"),
+            MailboxId::test("imap:mailbox:50726f6a65637420416c706861"),
+            MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+            MailboxId::test("imap:mailbox:5b476d61696c5d2f496d706f7274616e74"),
+            MailboxId::test("imap:mailbox:5b476d61696c5d2f53746172726564"),
         ]
     );
     assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
@@ -75,7 +75,7 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
 #[test]
 fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -101,10 +101,10 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
         },
     )
     .expect("all mail header");
-    let message_id = MessageId::from("imap:gmail:msgid:998877");
+    let message_id = MessageId::test("imap:gmail:msgid:998877");
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         uid_validity: ImapUidValidity(7),
         uid: ImapUid(12),
         modseq: Some(ImapModSeq(600)),
@@ -112,7 +112,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
     };
     let starred_location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f53746172726564"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f53746172726564"),
         uid_validity: ImapUidValidity(9),
         uid: ImapUid(13),
         modseq: Some(ImapModSeq(601)),
@@ -125,7 +125,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
     let stale_location_keys = vec![inbox_location.key(), starred_location.key()];
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -145,7 +145,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
     assert_eq!(batch.messages.len(), 1);
     assert_eq!(
         batch.messages[0].mailbox_ids,
-        vec![MailboxId::from(
+        vec![MailboxId::test(
             "imap:mailbox:5b476d61696c5d2f416c6c204d61696c"
         )]
     );
@@ -158,7 +158,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
 #[test]
 fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
     let inbox = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
@@ -184,14 +184,14 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
         },
     )
     .expect("inbox header");
-    let message_id = MessageId::from("imap:gmail:msgid:887766");
+    let message_id = MessageId::test("imap:gmail:msgid:887766");
     let inbox_location = ImapMessageLocation {
         message_id: message_id.clone(),
         ..header.location.clone()
     };
     let all_mail_location = ImapMessageLocation {
         message_id,
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         uid_validity: ImapUidValidity(8),
         uid: ImapUid(88),
         modseq: Some(ImapModSeq(800)),
@@ -199,7 +199,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
     };
 
     let batch = imap_condstore_delta_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "QRESYNC", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -220,8 +220,8 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
     assert_eq!(
         batch.messages[0].mailbox_ids,
         vec![
-            MailboxId::from("imap:mailbox:494e424f58"),
-            MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+            MailboxId::test("imap:mailbox:494e424f58"),
+            MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         ]
     );
     assert_eq!(batch.messages[0].keywords, vec!["$seen"]);
@@ -233,7 +233,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
 #[test]
 fn gmail_custom_label_without_discovered_mailbox_does_not_become_keyword() {
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
+        mailbox_id: MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -261,7 +261,7 @@ fn gmail_custom_label_without_discovered_mailbox_does_not_become_keyword() {
     .expect("all mail header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![map_imap_mailbox("[Gmail]/All Mail", ["\\All"])],
@@ -273,7 +273,7 @@ fn gmail_custom_label_without_discovered_mailbox_does_not_become_keyword() {
 
     assert_eq!(
         batch.messages[0].mailbox_ids,
-        vec![MailboxId::from(
+        vec![MailboxId::test(
             "imap:mailbox:5b476d61696c5d2f416c6c204d61696c"
         )]
     );

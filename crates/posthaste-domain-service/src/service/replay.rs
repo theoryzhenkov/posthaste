@@ -74,7 +74,7 @@ pub(crate) fn synthesize_sent_record(
         .unwrap_or("posthaste.local");
     MessageRecord {
         id: row_id.clone(),
-        source_thread_id: ThreadId::from(row_id.as_str()),
+        source_thread_id: ThreadId::new(row_id.as_str()).expect("a MessageId is never empty"),
         remote_blob_id: None,
         subject: {
             let subject = request.subject.trim();
@@ -148,7 +148,9 @@ pub(crate) fn synthesize_draft_record(
         source_thread_id: prior
             .as_ref()
             .map(|record| record.source_thread_id.clone())
-            .unwrap_or_else(|| ThreadId::from(live_id.as_str())),
+            .unwrap_or_else(|| {
+                ThreadId::new(live_id.as_str()).expect("a MessageId is never empty")
+            }),
         remote_blob_id: None,
         subject: {
             let subject = request.subject.trim();
@@ -243,7 +245,7 @@ fn op_row_touches_with(
     Ok(match op.entity.kind {
         OperationEntityKind::Message if op.kind == OperationKind::Send => {
             let mut touches = vec![(
-                MessageId::from(op.entity.id.as_str()),
+                MessageId::new(op.entity.id.as_str())?,
                 OpRowRole::Entity(EntityFoldRole::SendRow),
             )];
             // A malformed send payload contributes no consumed-draft touch;
@@ -256,7 +258,7 @@ fn op_row_touches_with(
                 let consumed_live = resolve(&key)?.unwrap_or(key);
                 if consumed_live != op.entity.id {
                     touches.push((
-                        MessageId::from(consumed_live.as_str()),
+                        MessageId::new(consumed_live.as_str())?,
                         OpRowRole::Entity(EntityFoldRole::SendConsumedDraft),
                     ));
                 }
@@ -264,13 +266,13 @@ fn op_row_touches_with(
             touches
         }
         OperationEntityKind::Message if op.kind.is_state_assertion() => {
-            vec![(MessageId::from(op.entity.id.as_str()), OpRowRole::Assertion)]
+            vec![(MessageId::new(op.entity.id.as_str())?, OpRowRole::Assertion)]
         }
         OperationEntityKind::Message => Vec::new(),
         OperationEntityKind::Draft => {
             let live = resolve(&op.entity.id)?.unwrap_or_else(|| op.entity.id.clone());
             vec![(
-                MessageId::from(live.as_str()),
+                MessageId::new(live.as_str())?,
                 OpRowRole::Entity(EntityFoldRole::DraftKey),
             )]
         }

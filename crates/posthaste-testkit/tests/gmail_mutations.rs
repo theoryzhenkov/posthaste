@@ -94,7 +94,7 @@ fn assert_no_mailbox_wide_expunge(commands: &[String]) {
 async fn gmail_archive_expunges_the_removed_inbox_location() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-archive");
+    let account = AccountId::test("gmail-archive");
     let gateway = connect_account(&harness, &gmail, "gmail-archive").await;
 
     let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);
@@ -173,7 +173,7 @@ async fn gmail_archive_expunges_the_removed_inbox_location() {
 async fn gmail_simple_move_to_trash_uses_uid_move() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-move");
+    let account = AccountId::test("gmail-move");
     let gateway = connect_account(&harness, &gmail, "gmail-move").await;
 
     let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);
@@ -231,7 +231,7 @@ async fn gmail_simple_move_to_trash_uses_uid_move() {
 async fn gmail_trash_flow_tolerates_gmail_stripping_labels_on_copy() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-trash");
+    let account = AccountId::test("gmail-trash");
     let gateway = connect_account(&harness, &gmail, "gmail-trash").await;
 
     let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);
@@ -292,7 +292,7 @@ async fn gmail_trash_flow_tolerates_gmail_stripping_labels_on_copy() {
 async fn generic_non_simple_move_expunges_the_removed_location() {
     let imap = GmailImapFixture::start_generic_uidplus().await;
     let harness = Harness::new();
-    let account = AccountId::from("generic-move");
+    let account = AccountId::test("generic-move");
     let gateway = connect_account(&harness, &imap, "generic-move").await;
 
     let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);
@@ -340,7 +340,7 @@ async fn generic_non_simple_move_expunges_the_removed_location() {
 async fn non_uidplus_removal_falls_back_to_mark_deleted_without_expunge() {
     let imap = GmailImapFixture::start_generic_without_uidplus().await;
     let harness = Harness::new();
-    let account = AccountId::from("generic-basic");
+    let account = AccountId::test("generic-basic");
     let gateway = connect_account(&harness, &imap, "generic-basic").await;
 
     let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);

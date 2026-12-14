@@ -32,10 +32,10 @@ pub(crate) fn created_mailbox_id(
     create_id: &str,
 ) -> Result<MailboxId, GatewayError> {
     let created = response.created(create_id).map_err(map_gateway_error)?;
-    created
+    let id = created
         .id()
-        .map(MailboxId::from)
-        .ok_or_else(|| GatewayError::Rejected("Mailbox/set create returned no id".to_string()))
+        .ok_or_else(|| GatewayError::Rejected("Mailbox/set create returned no id".to_string()))?;
+    Ok(MailboxId::new(id)?)
 }
 
 /// Parse a `Mailbox/set` destroy response for a single mailbox.

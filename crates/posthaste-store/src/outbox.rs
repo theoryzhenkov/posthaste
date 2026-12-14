@@ -130,8 +130,8 @@ fn row_to_operation(row: &Row) -> rusqlite::Result<Result<Operation, StoreError>
         let payload: Value = serde_json::from_str(&payload_str)
             .map_err(|error| StoreError::Failure(format!("invalid outbox payload: {error}")))?;
         Ok(Operation {
-            id: OperationId::from(id),
-            account_id: AccountId::from(account_id),
+            id: OperationId::new(id)?,
+            account_id: AccountId::new(account_id)?,
             entity: OperationEntity {
                 kind: parse_entity_kind(&entity_kind_str)?,
                 id: entity_id,

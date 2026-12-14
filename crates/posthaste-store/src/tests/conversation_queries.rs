@@ -4,14 +4,14 @@ use super::*;
 fn list_conversations_preserves_source_names_with_commas() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary, Inc.")?;
 
     store.apply_sync_batch(
         &account,
         &SyncBatch {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
-                id: MailboxId::from("inbox"),
+                id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
                 role: Some("inbox".to_string()),
                 unread_emails: 0,
@@ -63,17 +63,17 @@ fn query_conversations_by_rule_excludes_other_accounts() -> Result<(), StoreErro
     // a colliding subject in `secondary` must never surface.
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let primary = AccountId::from("primary");
-    let secondary = AccountId::from("secondary");
+    let primary = AccountId::test("primary");
+    let secondary = AccountId::test("secondary");
     setup_source(&store, &primary, "Primary")?;
     setup_source(&store, &secondary, "Secondary")?;
     seed_messages(
         &store,
         &primary,
         vec![MessageRecord {
-            id: MessageId::from("primary-match"),
+            id: MessageId::test("primary-match"),
             subject: Some("Shared subject line".to_string()),
-            mailbox_ids: vec![MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("inbox")],
             ..sample_message("primary-match", "inbox", Some("mime-primary"))
         }],
         "primary-state",
@@ -82,9 +82,9 @@ fn query_conversations_by_rule_excludes_other_accounts() -> Result<(), StoreErro
         &store,
         &secondary,
         vec![MessageRecord {
-            id: MessageId::from("secondary-match"),
+            id: MessageId::test("secondary-match"),
             subject: Some("Shared subject line".to_string()),
-            mailbox_ids: vec![MailboxId::from("inbox")],
+            mailbox_ids: vec![MailboxId::test("inbox")],
             ..sample_message("secondary-match", "inbox", Some("mime-secondary"))
         }],
         "secondary-state",

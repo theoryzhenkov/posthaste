@@ -4,12 +4,12 @@ use super::*;
 fn priority_updates_requeue_failed_candidates_as_wanted() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     insert_message_metadata(&store, "message-1", "2026-04-27T00:00:00Z")?;
     store.upsert_cache_candidates(&[candidate("message-1", 0.5, 4096)])?;
     store.mark_cache_object_state(
         &account,
-        &MessageId::from("message-1"),
+        &MessageId::test("message-1"),
         CacheLayer::Body,
         None,
         CacheObjectState::Failed,
@@ -40,7 +40,7 @@ fn priority_updates_requeue_failed_candidates_as_wanted() -> Result<(), StoreErr
 fn signal_updates_materialize_missing_body_cache_objects() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     insert_message_metadata(&store, "missing", "2026-04-27T00:00:00Z")?;
     insert_message_metadata(&store, "wanted", "2026-04-27T00:00:00Z")?;
     store.upsert_cache_candidates(&[candidate("wanted", 0.5, 4096)])?;

@@ -45,6 +45,7 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+posthaste-domain-model = { path = "../../../crates/posthaste-domain-model", features = ["test-support"] }
 posthaste-testkit = { path = "../../../crates/posthaste-testkit" }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }

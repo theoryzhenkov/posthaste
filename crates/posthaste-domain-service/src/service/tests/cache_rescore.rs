@@ -17,7 +17,7 @@ fn search_visibility_records_ranked_cache_signal_updates() {
         .record_cache_search_visibility(&page, 100, 2)
         .expect("visibility recording should succeed");
 
-    assert_eq!(account_ids, vec![AccountId::from("primary")]);
+    assert_eq!(account_ids, vec![AccountId::test("primary")]);
     let updates = store
         .cache_signal_updates
         .lock()
@@ -33,7 +33,7 @@ fn search_visibility_records_ranked_cache_signal_updates() {
 
 #[test]
 fn cache_rescore_batch_applies_search_signal_priority() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         cache_rescore_candidates: Mutex::new(vec![sample_cache_rescore_candidate("message-1")]),
         ..Default::default()
@@ -99,7 +99,7 @@ fn cache_rescore_batch_rebuilds_imap_body_fetch_cost_from_metadata() {
 // spec: docs/L1-sync#cache-stale-rescore
 #[test]
 fn stale_cache_rescore_batch_queues_bounded_cutoff() {
-    let account_id = AccountId::from("primary");
+    let account_id = AccountId::test("primary");
     let store = Arc::new(TestStore {
         stale_cache_rescore_result: 7,
         ..Default::default()

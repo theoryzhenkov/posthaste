@@ -5,8 +5,8 @@ use super::*;
 fn sync_batch_creates_body_cache_object_for_metadata_only_message() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
 
     seed_messages(
         &store,
@@ -32,8 +32,8 @@ fn sync_batch_creates_body_cache_object_for_metadata_only_message() -> Result<()
 fn sync_batch_marks_body_cache_object_cached_when_body_is_present() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
 
     seed_messages(
         &store,
@@ -52,8 +52,8 @@ fn sync_batch_marks_body_cache_object_cached_when_body_is_present() -> Result<()
 fn apply_message_body_marks_body_cache_object_cached() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -99,8 +99,8 @@ fn apply_message_body_marks_body_cache_object_cached() -> Result<(), StoreError>
 fn read_raw_message_returns_cached_raw_bytes() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,

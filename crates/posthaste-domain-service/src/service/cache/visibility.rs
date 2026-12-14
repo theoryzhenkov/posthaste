@@ -38,10 +38,12 @@ impl MailService {
         self.cache_store.record_cache_signal_updates(&updates)?;
         let account_ids = updates
             .iter()
-            .map(|update| AccountId::from(update.account_id.as_str()))
+            .map(|update| update.account_id.as_str())
             .collect::<HashSet<_>>()
             .into_iter()
-            .collect::<Vec<_>>();
+            .map(AccountId::new)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)?;
         ph_debug!(
             events::CACHE_SEARCH_VISIBILITY_RECORDED,
             message_count = updates.len(),

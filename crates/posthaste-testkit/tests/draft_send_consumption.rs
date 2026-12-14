@@ -54,7 +54,7 @@ async fn save_and_flush_draft(
     fixture: &GmailImapFixture,
     subject: &str,
 ) -> MessageId {
-    let draft_key = MessageId::from("compose-session-1");
+    let draft_key = MessageId::test("compose-session-1");
     harness
         .service
         .save_draft(
@@ -92,7 +92,7 @@ fn append_commands_into(commands: &[String], mailbox: &str) -> Vec<String> {
 async fn gmail_send_consumes_the_draft_with_exactly_one_sent_copy() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-send-draft");
+    let account = AccountId::test("gmail-send-draft");
     let gateway = connect_account(&harness, &gmail, "gmail-send-draft").await;
 
     let draft_key =
@@ -167,7 +167,7 @@ async fn gmail_send_consumes_the_draft_with_exactly_one_sent_copy() {
 async fn generic_send_consumes_the_draft_and_appends_the_single_sent_copy() {
     let imap = GmailImapFixture::start_generic_uidplus().await;
     let harness = Harness::new();
-    let account = AccountId::from("generic-send-draft");
+    let account = AccountId::test("generic-send-draft");
     let gateway = connect_account(&harness, &imap, "generic-send-draft").await;
 
     let draft_key =
@@ -233,7 +233,7 @@ async fn generic_send_consumes_the_draft_and_appends_the_single_sent_copy() {
 async fn send_without_draft_id_leaves_saved_drafts_untouched() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-send-plain");
+    let account = AccountId::test("gmail-send-plain");
     let gateway = connect_account(&harness, &gmail, "gmail-send-plain").await;
 
     save_and_flush_draft(&harness, &account, &gateway, &gmail, "Unrelated draft").await;
@@ -274,7 +274,7 @@ async fn send_without_draft_id_leaves_saved_drafts_untouched() {
 async fn gmail_draft_save_reconciles_to_the_synced_canonical_id_with_no_twin() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
-    let account = AccountId::from("gmail-draft-twin");
+    let account = AccountId::test("gmail-draft-twin");
     let gateway = connect_account(&harness, &gmail, "gmail-draft-twin").await;
 
     // Save + flush + sync (asserts one provider Drafts message internally).

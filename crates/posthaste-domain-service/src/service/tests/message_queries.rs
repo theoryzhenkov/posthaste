@@ -33,7 +33,7 @@ async fn get_message_detail_skips_body_fetch_for_a_provisional_send_row() {
         .enqueue_send(&account_id, draft_request("Send now"))
         .await
         .expect("send queues");
-    let send_row_id = MessageId::from(send_op.entity.id.as_str());
+    let send_row_id = MessageId::test(send_op.entity.id.as_str());
     assert!(
         posthaste_domain_model::is_provisional_sent_id(send_row_id.as_str()),
         "the send op's entity id is a provisional send-<id>"

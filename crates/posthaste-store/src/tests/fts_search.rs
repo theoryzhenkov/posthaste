@@ -38,7 +38,7 @@ fn search_ids(store: &DatabaseStore, query: &str) -> Result<Vec<String>, StoreEr
 fn fts_search_matches_subject_terms_and_tracks_writes() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -72,7 +72,7 @@ fn fts_search_matches_subject_terms_and_tracks_writes() -> Result<(), StoreError
 
     // The external-content index is trigger-maintained: a delete must drop the
     // row from search results too.
-    store.destroy_message(&account, &MessageId::from("m-1"), None)?;
+    store.destroy_message(&account, &MessageId::test("m-1"), None)?;
     let after_delete = store.fts_search_messages(&account, "invoice", 50)?;
     assert_eq!(after_delete.len(), 1);
     assert_eq!(after_delete[0].id.as_str(), "m-3");
@@ -89,8 +89,8 @@ fn fts_search_matches_subject_terms_and_tracks_writes() -> Result<(), StoreError
 fn body_search_hits_only_after_body_cache_write() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("m-lazy");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("m-lazy");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -144,7 +144,7 @@ fn body_search_hits_only_after_body_cache_write() -> Result<(), StoreError> {
 fn body_scope_is_pinned_against_header_scopes() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -190,7 +190,7 @@ fn body_scope_is_pinned_against_header_scopes() -> Result<(), StoreError> {
 fn body_search_with_only_metacharacters_matches_nothing() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -210,7 +210,7 @@ fn body_search_with_only_metacharacters_matches_nothing() -> Result<(), StoreErr
 fn subject_hits_rank_above_body_only_hits() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -253,7 +253,7 @@ fn subject_hits_rank_above_body_only_hits() -> Result<(), StoreError> {
 fn backfill_message_fts_rebuilds_only_an_empty_index() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -304,7 +304,7 @@ fn backfill_message_fts_rebuilds_only_an_empty_index() -> Result<(), StoreError>
 fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -319,7 +319,7 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
     // Lazy body fetch: message_body INSERT…
     store.apply_message_body(
         &account,
-        &MessageId::from("m-1"),
+        &MessageId::test("m-1"),
         &FetchedBody {
             cc: Vec::new(),
             bcc: Vec::new(),
@@ -334,7 +334,7 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
     // …then a re-fetch: message_body UPDATE replacing the text.
     store.apply_message_body(
         &account,
-        &MessageId::from("m-1"),
+        &MessageId::test("m-1"),
         &FetchedBody {
             cc: Vec::new(),
             bcc: Vec::new(),
@@ -368,7 +368,7 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
     // Keyword flip: another message UPDATE path.
     store.set_keywords(
         &account,
-        &MessageId::from("m-1"),
+        &MessageId::test("m-1"),
         None,
         &SetKeywordsCommand {
             add: vec!["$flagged".to_string()],
@@ -377,7 +377,7 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
     )?;
 
     // Destroy: message + message_body rows go; the index row must too.
-    store.destroy_message(&account, &MessageId::from("m-1"), None)?;
+    store.destroy_message(&account, &MessageId::test("m-1"), None)?;
     assert!(search_ids(&store, "body:axolotl")?.is_empty());
 
     assert_fts_integrity(&store)?;
@@ -390,7 +390,7 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
 fn to_prefix_matches_recipients_end_to_end() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -431,7 +431,7 @@ fn to_prefix_matches_recipients_end_to_end() -> Result<(), StoreError> {
 fn migration_from_header_only_fts_schema_reindexes_bodies() -> Result<(), StoreError> {
     let root = temp_root();
     let db_path = root.join("mail.sqlite");
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     // 1. Build a database with real content (message + cached body).
     {

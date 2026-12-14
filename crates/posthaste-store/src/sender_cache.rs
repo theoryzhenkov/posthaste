@@ -23,7 +23,7 @@ impl SenderAddressCacheStore for DatabaseStore {
         let rows = statement
             .query_map([], |row| {
                 Ok(CachedSenderAddress {
-                    source_id: AccountId::from(row.get::<_, String>(0)?),
+                    source_id: id_column::<AccountId>(row, 0)?,
                     name: row.get(1)?,
                     email: row.get(2)?,
                     last_used_at: row.get(3)?,

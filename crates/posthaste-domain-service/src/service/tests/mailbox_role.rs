@@ -13,8 +13,8 @@ async fn local_only_role_skips_the_gateway() {
     // This gateway's `set_mailbox_role` always rejects ("unused"), so an Ok
     // result proves the gateway round-trip was skipped.
     let gateway = MutationGateway::with_revision(1);
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("mb-junk");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("mb-junk");
 
     let events = service
         .set_mailbox_role(&account, &mailbox, Some("snooze"), &gateway)
@@ -35,8 +35,8 @@ async fn standard_role_still_uses_the_gateway() {
     // The gateway rejects `set_mailbox_role`, so a standard role (which routes
     // through the gateway) must surface that error rather than succeeding.
     let gateway = MutationGateway::with_revision(1);
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("mb-x");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("mb-x");
 
     let result = service
         .set_mailbox_role(&account, &mailbox, Some("archive"), &gateway)
@@ -56,7 +56,7 @@ async fn create_mailbox_creates_then_resyncs() {
     // batch carries the new mailbox; the mock gateway mints a deterministic id
     // (`mb-<name>`) so we can assert it threaded into the emitted event.
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     let events = service
         .create_mailbox(&account, "Receipts", &gateway)
@@ -84,8 +84,8 @@ async fn rename_mailbox_calls_the_gateway_then_resyncs() {
     // `rename_mailbox` runs a blocking gateway update then a resync readback;
     // an (empty) sync batch lets that readback complete.
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("archive");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("archive");
 
     let events = service
         .rename_mailbox(&account, &mailbox, "Stash", &gateway)
@@ -113,15 +113,15 @@ async fn rename_mailbox_preserves_role_and_counts() {
     let store = Arc::new(TestStore::default());
     store.rule_page.lock().expect("rule page poisoned").push({
         let mut summary = sample_message_summary("m-archive", Vec::new());
-        summary.mailbox_ids = vec![MailboxId::from("archive")];
+        summary.mailbox_ids = vec![MailboxId::test("archive")];
         summary
     });
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     // This gateway's `set_mailbox_role` always rejects, so the rename
     // succeeding also proves the role round-trip is never taken.
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("archive");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("archive");
     let before = service
         .list_mailboxes(&account)
         .expect("list before")
@@ -157,8 +157,8 @@ async fn rename_mailbox_provider_failure_surfaces_as_the_typed_rejection() {
         .push(Err(GatewayError::Rejected(
             "mailbox rename is not supported by this transport".to_string(),
         )));
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("archive");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("archive");
 
     let error = service
         .rename_mailbox(&account, &mailbox, "Stash", &gateway)
@@ -179,8 +179,8 @@ async fn rename_unknown_mailbox_refuses_before_the_gateway() {
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("ghost");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("ghost");
 
     let error = service
         .rename_mailbox(&account, &mailbox, "Stash", &gateway)
@@ -213,8 +213,8 @@ async fn destroy_empty_mailbox_calls_the_gateway_then_resyncs() {
     // Empty `rule_page` => the TestStore reports every mailbox with total 0, so
     // "inbox" is empty and the destroy needs no confirmation.
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("inbox");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("inbox");
 
     let events = service
         .destroy_mailbox(&account, &mailbox, false, &gateway)
@@ -245,13 +245,13 @@ async fn destroy_non_empty_without_remove_emails_refuses_and_never_calls_the_gat
     let store = Arc::new(TestStore::default());
     store.rule_page.lock().expect("rule page poisoned").push({
         let mut summary = sample_message_summary("m-archive", Vec::new());
-        summary.mailbox_ids = vec![MailboxId::from("archive")];
+        summary.mailbox_ids = vec![MailboxId::test("archive")];
         summary
     });
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("archive");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("archive");
 
     let error = service
         .destroy_mailbox(&account, &mailbox, false, &gateway)
@@ -284,13 +284,13 @@ async fn destroy_non_empty_with_remove_emails_calls_the_gateway() {
     let store = Arc::new(TestStore::default());
     store.rule_page.lock().expect("rule page poisoned").push({
         let mut summary = sample_message_summary("m-archive", Vec::new());
-        summary.mailbox_ids = vec![MailboxId::from("archive")];
+        summary.mailbox_ids = vec![MailboxId::test("archive")];
         summary
     });
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_sync_batch(1, SyncBatch::default());
-    let account = AccountId::from("primary");
-    let mailbox = MailboxId::from("archive");
+    let account = AccountId::test("primary");
+    let mailbox = MailboxId::test("archive");
 
     service
         .destroy_mailbox(&account, &mailbox, true, &gateway)

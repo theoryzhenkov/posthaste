@@ -335,13 +335,12 @@ pub(crate) fn prune_mailboxes_absent_from_remote_tx(
         .prepare("SELECT id FROM mailbox WHERE account_id = ?1")
         .map_err(sql_to_store_error)?;
     let local_mailbox_ids = statement
-        .query_map(params![account_id.as_str()], |row| row.get::<_, String>(0))
+        .query_map(params![account_id.as_str()], |row| {
+            id_column::<MailboxId>(row, 0)
+        })
         .map_err(sql_to_store_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(sql_to_store_error)?
-        .into_iter()
-        .map(MailboxId)
-        .collect::<BTreeSet<_>>();
+        .collect::<Result<BTreeSet<_>, _>>()
+        .map_err(sql_to_store_error)?;
 
     let local_count = local_mailbox_ids.len();
     if local_count > 0 {
@@ -403,13 +402,12 @@ pub(crate) fn prune_messages_absent_from_remote_tx(
         .prepare("SELECT id FROM message WHERE account_id = ?1")
         .map_err(sql_to_store_error)?;
     let local_message_ids = statement
-        .query_map(params![account_id.as_str()], |row| row.get::<_, String>(0))
+        .query_map(params![account_id.as_str()], |row| {
+            id_column::<MessageId>(row, 0)
+        })
         .map_err(sql_to_store_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(sql_to_store_error)?
-        .into_iter()
-        .map(MessageId)
-        .collect::<BTreeSet<_>>();
+        .collect::<Result<BTreeSet<_>, _>>()
+        .map_err(sql_to_store_error)?;
 
     if !force_full_prune {
         let local_count = local_message_ids.len();

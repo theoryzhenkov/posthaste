@@ -56,7 +56,7 @@ pub async fn connect_account(
     )
     .await
     .expect("IMAP gateway should connect to the mock");
-    sync(harness, &AccountId::from(id), &gateway).await;
+    sync(harness, &AccountId::test(id), &gateway).await;
     gateway
 }
 

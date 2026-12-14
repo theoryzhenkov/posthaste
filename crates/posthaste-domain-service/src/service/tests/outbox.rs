@@ -17,7 +17,7 @@ fn draft_entity(id: &str) -> OperationEntity {
 
 #[tokio::test]
 async fn save_draft_without_id_enqueues_a_create_with_a_temp_id() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -39,7 +39,7 @@ async fn save_draft_on_the_same_key_coalesces_into_the_queued_save() {
     // in place — same op id (the create idempotency identity), same kind — so
     // the outbox holds at most one queued save per compose session and no
     // dependency chain exists.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -48,7 +48,7 @@ async fn save_draft_on_the_same_key_coalesces_into_the_queued_save() {
         .await
         .expect("create")
         .0;
-    let draft_id = MessageId::from(create.entity.id.as_str());
+    let draft_id = MessageId::test(create.entity.id.as_str());
     let coalesced = service
         .save_draft(&account, Some(draft_id), draft_request("Edited"))
         .await
@@ -76,14 +76,14 @@ async fn save_draft_resuming_an_existing_provider_draft_updates_in_place() {
     // A draft resumed by its provider id (no alias — a legacy draft saved before
     // stable ids, or one created elsewhere) must edit in place, not duplicate.
     // `mailbox_ids` non-empty makes the draft "exist" in the projection.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("state-1", &["drafts"]));
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
     let op = service
         .save_draft(
             &account,
-            Some(MessageId::from("provider-draft-42")),
+            Some(MessageId::test("provider-draft-42")),
             draft_request("Edited"),
         )
         .await
@@ -98,14 +98,14 @@ async fn save_draft_resuming_an_existing_provider_draft_updates_in_place() {
 async fn save_draft_for_a_brand_new_key_still_creates() {
     // The same path with no existing message (empty mailbox set) is a genuine
     // new draft, so it creates rather than trying to replace a non-existent id.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
     let op = service
         .save_draft(
             &account,
-            Some(MessageId::from("draft-local-new")),
+            Some(MessageId::test("draft-local-new")),
             draft_request("Hello"),
         )
         .await
@@ -119,14 +119,14 @@ async fn save_draft_for_a_brand_new_key_still_creates() {
 async fn save_draft_stamps_the_stable_id_into_the_payload() {
     // The stable key is injected into the request payload so the gateway writes
     // it as the X-Posthaste-Draft-Id header.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
     let op = service
         .save_draft(
             &account,
-            Some(MessageId::from("draft-local-xyz")),
+            Some(MessageId::test("draft-local-xyz")),
             draft_request("Hello"),
         )
         .await
@@ -140,11 +140,11 @@ async fn save_draft_stamps_the_stable_id_into_the_payload() {
 
 #[tokio::test]
 async fn stable_draft_key_reuses_provider_id_across_flush() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-stable");
+    let key = MessageId::test("draft-local-stable");
 
     // First save creates; flushing assigns a provider id and updates the alias.
     service
@@ -176,7 +176,7 @@ async fn stable_draft_key_reuses_provider_id_across_flush() {
     let calls = gateway.save_draft_calls.lock().unwrap();
     assert_eq!(
         calls.as_slice(),
-        &[None, Some(MessageId::from("provider-draft-1"))]
+        &[None, Some(MessageId::test("provider-draft-1"))]
     );
 }
 
@@ -186,11 +186,11 @@ async fn stable_draft_key_reuses_provider_id_across_flush() {
 // on a retry (whose earlier attempt may already have destroyed the old draft).
 #[tokio::test]
 async fn ds3_draft_update_redelivery_flag_tracks_attempts() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-stable");
+    let key = MessageId::test("draft-stable");
 
     // Create + flush. A create carries no replace target → the flag is false.
     service
@@ -229,12 +229,12 @@ async fn ds3_draft_update_redelivery_flag_tracks_attempts() {
 
 #[tokio::test]
 async fn delete_draft_enqueues_a_delete() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
     let op = service
-        .delete_draft(&account, MessageId::from("provider-7"), false)
+        .delete_draft(&account, MessageId::test("provider-7"), false)
         .await
         .expect("delete draft")
         .0;
@@ -245,7 +245,7 @@ async fn delete_draft_enqueues_a_delete() {
 
 #[tokio::test]
 async fn flush_create_then_update_reconciles_temp_id_and_settles() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -296,13 +296,13 @@ async fn flush_create_then_update_reconciles_temp_id_and_settles() {
     let calls = gateway.save_draft_calls.lock().unwrap();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0], None);
-    assert_eq!(calls[1], Some(MessageId::from("provider-draft-1")));
+    assert_eq!(calls[1], Some(MessageId::test("provider-draft-1")));
     let _ = create;
 }
 
 #[tokio::test]
 async fn transient_failure_keeps_op_pending_and_stops_draining() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -343,7 +343,7 @@ async fn transient_failure_keeps_op_pending_and_stops_draining() {
 // id), so the server no-ops the duplicate — exactly ONE provider draft results.
 #[tokio::test]
 async fn draft_create_lost_response_retry_yields_one_draft() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -404,11 +404,11 @@ async fn draft_create_lost_response_retry_yields_one_draft() {
 // + P10 the DS2 audit found).
 #[tokio::test]
 async fn draft_update_lost_response_retry_yields_one_draft() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-stable");
+    let key = MessageId::test("draft-stable");
 
     // Create + flush → provider-draft-1.
     service
@@ -453,7 +453,7 @@ async fn draft_update_lost_response_retry_yields_one_draft() {
 
 #[tokio::test]
 async fn permanent_failure_marks_op_failed_and_settles() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -492,7 +492,7 @@ async fn permanent_failure_of_a_message_assertion_emits_a_base_correction() {
     // Tier 1: a failed message state-assertion leaves the read overlay, but the
     // served views need a recompute trigger to revert. The failure must emit a
     // message.updated base correction (in addition to operation.settled).
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -546,7 +546,7 @@ async fn permanent_failure_of_a_message_assertion_emits_a_base_correction() {
 async fn permanent_failure_of_a_draft_emits_no_base_correction() {
     // Drafts/sends don't fold into message reads, so a failure surfaces only via
     // operation.settled — no spurious message.updated.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -601,7 +601,7 @@ async fn permanently_failed_draft_stays_parked_with_its_row_and_body_visible() {
         .save_draft(&account_id, None, draft_request("Parked words"))
         .await
         .expect("save draft");
-    let live_id = MessageId::from(op.entity.id.as_str());
+    let live_id = MessageId::test(op.entity.id.as_str());
 
     service
         .flush_account(&account_id, &gateway)
@@ -700,7 +700,7 @@ async fn queue_and_fail_one(
 
 #[tokio::test]
 async fn discard_removes_a_failed_operation() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -719,7 +719,7 @@ async fn discard_removes_a_failed_operation() {
 
 #[tokio::test]
 async fn retry_re_arms_a_failed_operation_to_pending() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -733,7 +733,7 @@ async fn retry_re_arms_a_failed_operation_to_pending() {
 
 #[tokio::test]
 async fn retry_rejects_a_non_failed_operation() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     service
@@ -757,7 +757,7 @@ async fn failed_draft_save_no_longer_blocks_later_ops() {
     // D174: dependency chains are gone. A permanently-failed save rests
     // Failed (retryable/discardable), and a later save on the same key
     // flushes independently instead of being cancelled behind it.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -814,7 +814,7 @@ async fn failed_draft_save_no_longer_blocks_later_ops() {
 
 #[tokio::test]
 async fn enqueue_send_queues_then_flushes_once() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -857,7 +857,7 @@ async fn enqueue_send_queues_then_flushes_once() {
 
 #[tokio::test]
 async fn interrupted_inflight_send_parks_dispatch_uncertain_not_resent() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -907,7 +907,7 @@ async fn interrupted_inflight_send_parks_dispatch_uncertain_not_resent() {
 /// @spec docs/eph/RFC-L2-provider-reliability#32-send-exactly-once
 #[tokio::test]
 async fn s1_dispatch_uncertain_send_never_duplicates_across_reflush_and_retry() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -989,7 +989,7 @@ async fn s1_dispatch_uncertain_send_never_duplicates_across_reflush_and_retry() 
 /// auto-retries when the link returns, and then settles.
 #[tokio::test]
 async fn pre_write_network_send_error_retries_not_parked() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1056,11 +1056,11 @@ fn send_request_consuming(subject: &str, draft_key: &str) -> SendMessageRequest 
 /// registry mapping. No follow-up DraftDelete op exists anymore.
 #[tokio::test]
 async fn send_settlement_consumes_the_saved_draft_in_one_flush() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-stable");
+    let key = MessageId::test("draft-local-stable");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -1083,7 +1083,7 @@ async fn send_settlement_consumes_the_saved_draft_in_one_flush() {
     assert_eq!(gateway.send_calls.lock().unwrap().len(), 1);
     assert_eq!(
         gateway.send_consume_calls.lock().unwrap().as_slice(),
-        &[Some(MessageId::from("provider-draft-1"))],
+        &[Some(MessageId::test("provider-draft-1"))],
         "the send's own execution destroys the provider draft it consumes"
     );
     assert!(
@@ -1114,11 +1114,11 @@ async fn send_settlement_consumes_the_saved_draft_in_one_flush() {
 /// resting in the log; discarding the parked send restores the draft.
 #[tokio::test]
 async fn parked_send_keeps_its_row_until_settled_success() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-parked");
+    let key = MessageId::test("draft-local-parked");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -1153,7 +1153,7 @@ async fn parked_send_keeps_its_row_until_settled_success() {
     assert_eq!(pending[0].state, OperationState::DispatchUncertain);
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from(send.entity.id.as_str()))
+            .get_message_summary(&account, &MessageId::test(send.entity.id.as_str()))
             .expect("effective read")
             .is_some(),
         "a parked send keeps its provisional Sent row visible (content intact)"
@@ -1172,7 +1172,7 @@ async fn parked_send_keeps_its_row_until_settled_success() {
         .is_empty());
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from("provider-draft-1"))
+            .get_message_summary(&account, &MessageId::test("provider-draft-1"))
             .expect("effective read")
             .is_none(),
         "the settled retry keeps the draft consumed"
@@ -1186,11 +1186,11 @@ async fn parked_send_keeps_its_row_until_settled_success() {
 /// target.
 #[tokio::test]
 async fn redelivered_send_settlement_does_not_double_destroy() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-redelivered");
+    let key = MessageId::test("draft-local-redelivered");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -1211,7 +1211,7 @@ async fn redelivered_send_settlement_does_not_double_destroy() {
         .expect("flush send");
     assert_eq!(
         gateway.send_consume_calls.lock().unwrap().as_slice(),
-        &[Some(MessageId::from("provider-draft-1"))]
+        &[Some(MessageId::test("provider-draft-1"))]
     );
     // The settled send rests in the log; the consumed-draft mapping is forgotten.
     assert_eq!(
@@ -1238,7 +1238,7 @@ async fn redelivered_send_settlement_does_not_double_destroy() {
     );
     assert_eq!(
         gateway.send_consume_calls.lock().unwrap().as_slice(),
-        &[Some(MessageId::from("provider-draft-1"))],
+        &[Some(MessageId::test("provider-draft-1"))],
         "the consumed draft is never destroyed a second time",
     );
     let pending = service.list_pending_operations(&account).expect("pending");
@@ -1252,7 +1252,7 @@ async fn redelivered_send_settlement_does_not_double_destroy() {
 /// never-saved compose) settles without enqueueing any destroy.
 #[tokio::test]
 async fn send_with_an_unknown_draft_id_settles_without_a_destroy() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1286,7 +1286,7 @@ async fn send_with_an_unknown_draft_id_settles_without_a_destroy() {
 
 #[tokio::test]
 async fn delete_draft_flushes_and_settles() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1295,7 +1295,7 @@ async fn delete_draft_flushes_and_settles() {
     // the registry mapping, so the flush-time resolve targets the key itself
     // for this never-rotated provider id.
     service
-        .delete_draft(&account, MessageId::from("provider-7"), true)
+        .delete_draft(&account, MessageId::test("provider-7"), true)
         .await
         .expect("queue delete");
 
@@ -1316,7 +1316,7 @@ async fn delete_draft_flushes_and_settles() {
     assert_eq!(reconciling.payload["deleted"], true);
 
     let deletes = gateway.delete_draft_calls.lock().unwrap();
-    assert_eq!(deletes.as_slice(), &[MessageId::from("provider-7")]);
+    assert_eq!(deletes.as_slice(), &[MessageId::test("provider-7")]);
     // D133: the idempotent-redelivery flag reaches the gateway so the notFound
     // mask can be narrowed to that case only.
     assert_eq!(
@@ -1335,7 +1335,7 @@ async fn delete_draft_flushes_and_settles() {
 
 #[tokio::test]
 async fn discard_draft_removes_the_row_emits_deleted_and_queues_a_non_idempotent_delete() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     // Seed a live draft row (in the Drafts mailbox) so the discard resolves it.
     let store = Arc::new(TestStore::with_message_state("draft-1", &["drafts"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
@@ -1343,7 +1343,7 @@ async fn discard_draft_removes_the_row_emits_deleted_and_queues_a_non_idempotent
     // A user-initiated discard (D130): emits the reconciling event immediately
     // and queues a non-idempotent provider delete (D133).
     let ack = service
-        .discard_draft(&account, MessageId::from("draft-1"))
+        .discard_draft(&account, MessageId::test("draft-1"))
         .await
         .expect("discard ok");
     let reconciling = ack
@@ -1373,7 +1373,7 @@ async fn discard_of_a_synced_draft_resolves_via_the_sync_written_registry() {
     // list-row discard must resolve draft-local-X → E1 via the registry ALONE
     // (the projection fallback is deleted), NOT surface a spurious NotFound,
     // and target the LIVE Email id in the queued provider destroy.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("E1", &["drafts"]));
     store.draft_aliases.lock().unwrap().push((
         account.to_string(),
@@ -1383,7 +1383,7 @@ async fn discard_of_a_synced_draft_resolves_via_the_sync_written_registry() {
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     let ack = service
-        .discard_draft(&account, MessageId::from("draft-local-X"))
+        .discard_draft(&account, MessageId::test("draft-local-X"))
         .await
         .expect("synced-draft discard resolves via the registry, no NotFound");
     let reconciling = ack
@@ -1412,14 +1412,14 @@ async fn discard_of_a_synced_draft_resolves_via_the_sync_written_registry() {
         .expect("flush the discard");
     assert_eq!(
         gateway.delete_draft_calls.lock().unwrap().as_slice(),
-        &[MessageId::from("E1")],
+        &[MessageId::test("E1")],
         "the flush resolves the stable key to the live Email id before the destroy"
     );
 }
 
 #[tokio::test]
 async fn discard_of_an_unknown_draft_surfaces_not_found() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -1427,7 +1427,7 @@ async fn discard_of_an_unknown_draft_surfaces_not_found() {
     // surfaced failure (the client reverts the optimistic fold), not a silent
     // success.
     let result = service
-        .discard_draft(&account, MessageId::from("ghost-draft"))
+        .discard_draft(&account, MessageId::test("ghost-draft"))
         .await;
     assert!(
         result.is_err(),
@@ -1442,11 +1442,11 @@ async fn discard_of_an_unknown_draft_surfaces_not_found() {
 /// and destroy the post-rotation live id — not the id that was live at enqueue.
 #[tokio::test]
 async fn draft_delete_resolves_the_post_rotation_live_id_at_flush() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-race");
+    let key = MessageId::test("draft-local-race");
 
     // Save + flush: the registry maps the key to provider-draft-1.
     service
@@ -1482,7 +1482,7 @@ async fn draft_delete_resolves_the_post_rotation_live_id_at_flush() {
         .expect("delete flush");
     assert_eq!(
         gateway.delete_draft_calls.lock().unwrap().as_slice(),
-        &[MessageId::from("provider-draft-rotated")],
+        &[MessageId::test("provider-draft-rotated")],
         "the destroy targets the live id the registry knew at FLUSH, not at enqueue"
     );
 }
@@ -1492,11 +1492,11 @@ async fn draft_delete_resolves_the_post_rotation_live_id_at_flush() {
 /// only once the provider confirms the destroy.
 #[tokio::test]
 async fn draft_mapping_survives_enqueue_and_is_forgotten_at_settlement() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-settle");
+    let key = MessageId::test("draft-local-settle");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("v1"))
@@ -1532,7 +1532,7 @@ async fn draft_mapping_survives_enqueue_and_is_forgotten_at_settlement() {
     );
     assert_eq!(
         gateway.delete_draft_calls.lock().unwrap().as_slice(),
-        &[MessageId::from("provider-draft-1")],
+        &[MessageId::test("provider-draft-1")],
         "the settled destroy targeted the live id the key resolved to at flush"
     );
 }
@@ -1542,11 +1542,11 @@ async fn draft_mapping_survives_enqueue_and_is_forgotten_at_settlement() {
 /// (a retry or a later save still resolves it).
 #[tokio::test]
 async fn failed_draft_delete_keeps_the_mapping() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-failed-destroy");
+    let key = MessageId::test("draft-local-failed-destroy");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("v1"))
@@ -1591,11 +1591,11 @@ async fn failed_draft_delete_keeps_the_mapping() {
 /// the mapping ends forgotten exactly once, with nothing resurrected.
 #[tokio::test]
 async fn settlement_forget_converges_with_the_sync_observed_forget() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-converge");
+    let key = MessageId::test("draft-local-converge");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("v1"))
@@ -1643,11 +1643,11 @@ async fn settlement_forget_converges_with_the_sync_observed_forget() {
 /// keyed by), not the stable key the op carries.
 #[tokio::test]
 async fn settled_draft_delete_event_names_the_resolved_live_id() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-eventid");
+    let key = MessageId::test("draft-local-eventid");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("v1"))
@@ -1688,7 +1688,7 @@ fn scheduled_request(subject: &str, send_at: &str) -> SendMessageRequest {
 
 #[tokio::test]
 async fn scheduled_send_is_held_until_due_and_survives_restart() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1747,7 +1747,7 @@ async fn due_scheduled_send_flushes_and_a_past_send_at_sends_immediately() {
     // The pinned past-time policy: a `send_at` already in the past is DUE — it
     // sends on the next flush rather than rejecting (a lagging client clock
     // must never bounce an "immediate" send).
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1784,7 +1784,7 @@ async fn due_scheduled_send_flushes_and_a_past_send_at_sends_immediately() {
 
 #[tokio::test]
 async fn send_at_is_normalized_and_kept_out_of_the_payload() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -1828,7 +1828,7 @@ async fn send_at_is_normalized_and_kept_out_of_the_payload() {
 
 #[tokio::test]
 async fn invalid_send_at_is_rejected_and_nothing_is_queued() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -1847,7 +1847,7 @@ async fn invalid_send_at_is_rejected_and_nothing_is_queued() {
 async fn undo_before_due_cancels_cleanly_nothing_ever_submitted() {
     // The undo-send property: within the hold window a discard cancels the
     // send terminally — later flushes push nothing, the queue is empty.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1900,7 +1900,7 @@ async fn cancel_loses_cleanly_once_the_flush_has_claimed_the_send() {
     // provider call may be mid-flight. (The cancel-wins side is
     // `undo_before_due_cancels_cleanly_nothing_ever_submitted`; the two-sided
     // atomicity of the primitives themselves is pinned in the store tests.)
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -1932,7 +1932,7 @@ async fn cancel_loses_cleanly_once_the_flush_has_claimed_the_send() {
 /// stored, so no wall comparison can ever wedge the hold.
 #[tokio::test]
 async fn undo_hold_is_stamped_and_judged_on_the_monotonic_clock() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -1991,7 +1991,7 @@ async fn undo_hold_is_stamped_and_judged_on_the_monotonic_clock() {
 /// must not hold back a wall schedule that has passed.
 #[tokio::test]
 async fn wall_scheduled_send_is_judged_by_wall_regardless_of_monotonic_skew() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -2026,7 +2026,7 @@ async fn save_draft_folds_an_instant_overlay_row() {
     // The draft is VISIBLE the moment the save is queued: the fold writes the
     // overlay row and the returned echo carries the projection — no provider
     // round trip, no sync lag (the old 10-15s draft appearance).
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -2034,7 +2034,7 @@ async fn save_draft_folds_an_instant_overlay_row() {
         .save_draft(&account, None, draft_request("Hello"))
         .await
         .expect("save draft");
-    let live_id = MessageId::from(operation.entity.id.as_str());
+    let live_id = MessageId::test(operation.entity.id.as_str());
 
     let summary = store
         .get_message_summary(&account, &live_id)
@@ -2064,7 +2064,7 @@ async fn discard_of_a_never_flushed_draft_is_purely_local() {
     // A draft that never reached the provider (no base row, no save in
     // flight) discards with NO provider op at all: saves superseded, registry
     // forgotten, overlay entry removed, deletion echoed.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
@@ -2072,7 +2072,7 @@ async fn discard_of_a_never_flushed_draft_is_purely_local() {
         .save_draft(&account, None, draft_request("Hello"))
         .await
         .expect("save draft");
-    let key = MessageId::from(operation.entity.id.as_str());
+    let key = MessageId::test(operation.entity.id.as_str());
 
     let ack = service
         .discard_draft(&account, key.clone())
@@ -2112,10 +2112,10 @@ async fn discard_of_a_synced_draft_tombstones_and_enqueues_the_destroy() {
     // the overlay tombstone and queues the non-idempotent provider destroy —
     // base itself is UNTOUCHED (the NS1 seal; the old path's direct
     // destroy_message base write is dead).
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("state-1", &["drafts"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
-    let key = MessageId::from("provider-draft-42");
+    let key = MessageId::test("provider-draft-42");
 
     let ack = service
         .discard_draft(&account, key.clone())
@@ -2153,11 +2153,11 @@ async fn draft_save_settlement_carries_the_row_across_the_id_rotation() {
     // prune echo), the fold re-materializes at the new id (+ projection echo).
     // The draft never blinks out between settlement and the next sync, and the
     // op stays in the log until causal truncation confirms the provider copy.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("draft-local-rotate");
+    let key = MessageId::test("draft-local-rotate");
 
     let (save_op, _) = service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -2210,7 +2210,7 @@ async fn draft_save_settlement_carries_the_row_across_the_id_rotation() {
 async fn draft_content_resumes_from_the_queued_save() {
     // Offline compose resume: the overlay row carries no body, so the queued
     // save's payload IS the content authority until it settles.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
 
@@ -2218,7 +2218,7 @@ async fn draft_content_resumes_from_the_queued_save() {
         .save_draft(&account, None, draft_request("Hello"))
         .await
         .expect("save draft");
-    let live_id = MessageId::from(operation.entity.id.as_str());
+    let live_id = MessageId::test(operation.entity.id.as_str());
 
     let result = service
         .get_draft_content(&account, &live_id, None)
@@ -2237,7 +2237,7 @@ async fn send_settlement_carries_the_typed_filing_outcome() {
     // D154: the Sent-copy filing is a typed settlement field, not a
     // warn-and-forget boolean. Filed and PendingFiling both settle Applied —
     // only the filing detail differs.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -2284,10 +2284,10 @@ async fn immediate_send_folds_the_sent_row_and_consumes_the_draft_instantly() {
     // D172: an immediate (due) send's fold is [Tombstone(draft live row),
     // Upsert(provisional Sent row)] the moment it is queued — before any
     // provider call.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
-    let key = MessageId::from("draft-local-instant");
+    let key = MessageId::test("draft-local-instant");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -2298,7 +2298,7 @@ async fn immediate_send_folds_the_sent_row_and_consumes_the_draft_instantly() {
         .await
         .expect("send queues");
 
-    let send_row_id = MessageId::from(send.entity.id.as_str());
+    let send_row_id = MessageId::test(send.entity.id.as_str());
     let sent_row = store
         .get_message_summary(&account, &send_row_id)
         .expect("effective read")
@@ -2331,10 +2331,10 @@ async fn immediate_send_folds_the_sent_row_and_consumes_the_draft_instantly() {
 async fn held_send_folds_nothing_and_undo_needs_no_repair() {
     // D172 phase-awareness: a HELD send leaves the draft visible and creates
     // no Sent row — honest (still cancelable). Undo just removes the op.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
-    let key = MessageId::from("draft-local-held");
+    let key = MessageId::test("draft-local-held");
 
     service
         .save_draft(&account, Some(key.clone()), draft_request("Hello"))
@@ -2356,7 +2356,7 @@ async fn held_send_folds_nothing_and_undo_needs_no_repair() {
     );
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from(send.entity.id.as_str()))
+            .get_message_summary(&account, &MessageId::test(send.entity.id.as_str()))
             .expect("effective read")
             .is_none(),
         "a held send creates no provisional Sent row"
@@ -2408,7 +2408,7 @@ async fn provisional_sent_row_is_adopted_when_the_provider_copy_syncs() {
         .flush_account(&account_id, &gateway)
         .await
         .expect("flush settles the send");
-    let send_row_id = MessageId::from(send.entity.id.as_str());
+    let send_row_id = MessageId::test(send.entity.id.as_str());
     assert!(
         store
             .get_message_summary(&account_id, &send_row_id)
@@ -2469,7 +2469,7 @@ async fn undo_of_a_held_send_keeps_the_ensured_provider_draft() {
     // D173: one row, two steps — ensure-draft (eager) + submit (gated). Undo
     // cancels the SUBMIT; the ensured provider draft simply remains, still
     // reachable under its compose key.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -2495,7 +2495,7 @@ async fn undo_of_a_held_send_keeps_the_ensured_provider_draft() {
     assert!(gateway.send_calls.lock().unwrap().is_empty());
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from("provider-draft-1"))
+            .get_message_summary(&account, &MessageId::test("provider-draft-1"))
             .expect("effective read")
             .is_some(),
         "the ensured draft is visible locally at its provider id"
@@ -2509,13 +2509,13 @@ async fn undo_of_a_held_send_keeps_the_ensured_provider_draft() {
         .expect("the held send was discarded");
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from("provider-draft-1"))
+            .get_message_summary(&account, &MessageId::test("provider-draft-1"))
             .expect("effective read")
             .is_some(),
         "undo cancels the submit only — the ensured draft remains (D173)"
     );
     let kept = store
-        .get_message_summary(&account, &MessageId::from("provider-draft-1"))
+        .get_message_summary(&account, &MessageId::test("provider-draft-1"))
         .expect("effective read")
         .expect("kept draft row");
     assert_eq!(
@@ -2540,7 +2540,7 @@ async fn lingering_destroyed_draft_is_repaired_with_one_idempotent_delete() {
     });
     let service = MailService::new(store.clone(), config);
     let gateway = MutationGateway::with_revision(1);
-    let key = MessageId::from("provider-draft-42");
+    let key = MessageId::test("provider-draft-42");
 
     service
         .discard_draft(&account_id, key.clone())
@@ -2647,7 +2647,7 @@ async fn send_l2_nofile_reconciles() {
     let token = posthaste_domain_model::send_identity_token(send.id.as_str());
     let mut ghost = sample_message_record("ghost-1", 256, false);
     ghost.rfc_message_id = Some(format!("{token}@real.example"));
-    ghost.mailbox_ids = vec![MailboxId::from("drafts")];
+    ghost.mailbox_ids = vec![MailboxId::test("drafts")];
     let sync_gateway = MutationGateway::with_sync_batch(
         2,
         SyncBatch {
@@ -2679,12 +2679,12 @@ async fn send_l2_nofile_reconciles() {
     assert_eq!(pending[0].entity.id, "ghost-1");
     // The effective read already shows the copy IN SENT (the fold).
     let filed = store
-        .get_message_summary(&account_id, &MessageId::from("ghost-1"))
+        .get_message_summary(&account_id, &MessageId::test("ghost-1"))
         .expect("effective read")
         .expect("adopted copy visible");
     assert_eq!(
         filed.mailbox_ids,
-        vec![MailboxId::from("sent")],
+        vec![MailboxId::test("sent")],
         "Drafts→Sent converges on reconcile (no silent Drafts ghost)"
     );
 }
@@ -2694,7 +2694,7 @@ async fn send_l2_nofile_reconciles() {
 /// dispatch-uncertain op with its reason, and an explicit retry resolves it.
 #[tokio::test]
 async fn send_l2_verdict_survives_restart() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -2752,7 +2752,7 @@ async fn send_l2_verdict_survives_restart() {
 /// still flushes in the same pass.
 #[tokio::test]
 async fn send_l2_poison_does_not_wedge_outbox() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::default());
     let service = MailService::new(store, Arc::new(TestConfig::default()));
     let gateway = MutationGateway::with_revision(1);
@@ -2802,14 +2802,14 @@ async fn send_l2_poison_does_not_wedge_outbox() {
 /// pass; the dead op is never re-flushed.
 #[tokio::test]
 async fn permanently_failed_intent_leaves_lane_and_ops_behind_settle() {
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("message-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .set_keywords(
             &account,
-            &MessageId::from("m-poison"),
+            &MessageId::test("m-poison"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -2820,7 +2820,7 @@ async fn permanently_failed_intent_leaves_lane_and_ops_behind_settle() {
     service
         .set_keywords(
             &account,
-            &MessageId::from("m-healthy"),
+            &MessageId::test("m-healthy"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -2909,7 +2909,7 @@ async fn cancelled_draft_save_leaves_no_phantom_the_row_is_gone_with_its_op() {
         .save_draft(&account_id, None, draft_request("Never-a-phantom"))
         .await
         .expect("save draft");
-    let live_id = MessageId::from(op.entity.id.as_str());
+    let live_id = MessageId::test(op.entity.id.as_str());
     assert!(
         store
             .get_message_summary(&account_id, &live_id)

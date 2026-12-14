@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 async fn slow_write_does_not_block_concurrent_read() {
     let root = crate::test_support::temp_root();
     let store = Arc::new(DatabaseStore::open(root.join("mail.sqlite"), root.join("data")).unwrap());
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary").unwrap();
     seed_messages(
         &store,

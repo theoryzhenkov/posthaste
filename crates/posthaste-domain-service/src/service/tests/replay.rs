@@ -46,14 +46,14 @@ async fn rebuild_reproduces_pending_assertion_rows() {
     // Three pending message assertions (flag, move, destroy) each derived an
     // override row at command time. Wipe the derived plane entirely and run
     // the full rebuild: every row must reappear identically from (log, base).
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("state-1", &["inbox"]));
     let service = MailService::new(store.clone(), Arc::new(TestConfig::default()));
 
     service
         .set_keywords(
             &account,
-            &MessageId::from("m-flag"),
+            &MessageId::test("m-flag"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -64,15 +64,15 @@ async fn rebuild_reproduces_pending_assertion_rows() {
     service
         .replace_mailboxes(
             &account,
-            &MessageId::from("m-move"),
+            &MessageId::test("m-move"),
             &ReplaceMailboxesCommand {
-                mailbox_ids: vec![MailboxId::from("archive")],
+                mailbox_ids: vec![MailboxId::test("archive")],
             },
         )
         .await
         .expect("move queues");
     service
-        .destroy_message(&account, &MessageId::from("m-gone"))
+        .destroy_message(&account, &MessageId::test("m-gone"))
         .await
         .expect("destroy queues");
 
@@ -82,13 +82,13 @@ async fn rebuild_reproduces_pending_assertion_rows() {
         3,
         "each assertion derived one override row"
     );
-    let flag_summary = summary_value(&store, &account, &MessageId::from("m-flag"));
-    let move_summary = summary_value(&store, &account, &MessageId::from("m-move"));
+    let flag_summary = summary_value(&store, &account, &MessageId::test("m-flag"));
+    let move_summary = summary_value(&store, &account, &MessageId::test("m-move"));
 
     wipe_overlay(&store);
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from("m-gone"))
+            .get_message_summary(&account, &MessageId::test("m-gone"))
             .expect("effective read")
             .is_some(),
         "the wipe dropped the destroy tombstone: base shows through"
@@ -105,18 +105,18 @@ async fn rebuild_reproduces_pending_assertion_rows() {
         "the rebuilt overlay plane is identical to the command-time derivation"
     );
     assert_eq!(
-        summary_value(&store, &account, &MessageId::from("m-flag")),
+        summary_value(&store, &account, &MessageId::test("m-flag")),
         flag_summary,
         "the folded keyword survives the wipe"
     );
     assert_eq!(
-        summary_value(&store, &account, &MessageId::from("m-move")),
+        summary_value(&store, &account, &MessageId::test("m-move")),
         move_summary,
         "the folded membership survives the wipe"
     );
     assert!(
         store
-            .get_message_summary(&account, &MessageId::from("m-gone"))
+            .get_message_summary(&account, &MessageId::test("m-gone"))
             .expect("effective read")
             .is_none(),
         "the destroy tombstone reappears and hides its base row"
@@ -204,7 +204,7 @@ async fn sync_base_write_rederives_under_pending_op() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-sync");
+    let message_id = MessageId::test("m-sync");
 
     let mut original = sample_message_record("m-sync", 128, false);
     original.subject = Some("Old subject".to_string());
@@ -314,7 +314,7 @@ async fn assertion_over_vanished_base_row_stays_derivable() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-vanish");
+    let message_id = MessageId::test("m-vanish");
 
     let seed_gateway = MutationGateway::with_sync_batch(
         1,
@@ -406,7 +406,7 @@ async fn aborted_sync_cycle_still_rederives_applied_chunks() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-abort");
+    let message_id = MessageId::test("m-abort");
 
     let mut original = sample_message_record("m-abort", 128, false);
     original.subject = Some("Old subject".to_string());
@@ -496,7 +496,7 @@ async fn op_touched_row_ids_matches_refresh_relevance() {
     service
         .set_keywords(
             &account_id,
-            &MessageId::from("m-assert"),
+            &MessageId::test("m-assert"),
             &SetKeywordsCommand {
                 add: vec!["$seen".to_string()],
                 remove: Vec::new(),
@@ -528,12 +528,12 @@ async fn op_touched_row_ids_matches_refresh_relevance() {
             .expect("touched rows");
         match op.kind {
             OperationKind::SetKeywords => {
-                assert_eq!(touched, vec![MessageId::from("m-assert")]);
+                assert_eq!(touched, vec![MessageId::test("m-assert")]);
             }
             OperationKind::DraftCreate | OperationKind::DraftUpdate => {
                 assert_eq!(
                     touched,
-                    vec![MessageId::from(save_op.entity.id.as_str())],
+                    vec![MessageId::test(save_op.entity.id.as_str())],
                     "a draft op touches its key's registry-resolved live row"
                 );
             }
@@ -541,8 +541,8 @@ async fn op_touched_row_ids_matches_refresh_relevance() {
                 assert_eq!(
                     touched,
                     vec![
-                        MessageId::from(send_op.entity.id.as_str()),
-                        MessageId::from("provider-draft-42"),
+                        MessageId::test(send_op.entity.id.as_str()),
+                        MessageId::test("provider-draft-42"),
                     ],
                     "a send touches its own provisional row and the consumed \
                      draft's live row"
@@ -577,7 +577,7 @@ async fn settled_op_keeps_folding_until_truncation() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-bridge");
+    let message_id = MessageId::test("m-bridge");
 
     let base_batch = SyncBatch {
         messages: vec![sample_message_record("m-bridge", 128, false)],
@@ -705,7 +705,7 @@ async fn rebuild_reproduces_settled_op_rows() {
     service
         .set_keywords(
             &account_id,
-            &MessageId::from("m-settled"),
+            &MessageId::test("m-settled"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -772,7 +772,7 @@ async fn rebuild_reproduces_settled_content_op_rows() {
     service
         .save_draft(
             &account_id,
-            Some(MessageId::from("draft-local-keep")),
+            Some(MessageId::test("draft-local-keep")),
             draft_request("Parked draft"),
         )
         .await
@@ -863,12 +863,12 @@ async fn rebuild_reproduces_a_permanently_failed_content_op_row() {
         .save_draft(&account_id, None, draft_request("Parked draft"))
         .await
         .expect("save draft");
-    let draft_live_id = MessageId::from(save_op.entity.id.as_str());
+    let draft_live_id = MessageId::test(save_op.entity.id.as_str());
     let (send_op, _) = service
         .enqueue_send(&account_id, draft_request("Parked send"))
         .await
         .expect("send queues");
-    let send_row_id = MessageId::from(send_op.entity.id.as_str());
+    let send_row_id = MessageId::test(send_op.entity.id.as_str());
 
     service
         .flush_account(&account_id, &gateway)
@@ -921,7 +921,7 @@ async fn sync_base_write_rederives_under_settled_op() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-sync-settled");
+    let message_id = MessageId::test("m-sync-settled");
 
     let mut original = sample_message_record("m-sync-settled", 128, false);
     original.subject = Some("Old subject".to_string());
@@ -1027,7 +1027,7 @@ async fn jmap_watermark_truncates_when_state_chain_passes() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-watermark");
+    let message_id = MessageId::test("m-watermark");
 
     let mut flagged = sample_message_record("m-watermark", 128, false);
     flagged.keywords = vec!["$flagged".to_string()];
@@ -1129,7 +1129,7 @@ async fn imap_truncation_waits_for_cycle_started_after_settlement() {
     service
         .set_keywords(
             &account_id,
-            &MessageId::from("m-cycle"),
+            &MessageId::test("m-cycle"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -1192,7 +1192,7 @@ async fn premature_truncation_serves_base_and_self_corrects() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-flicker");
+    let message_id = MessageId::test("m-flicker");
 
     let stale_batch = SyncBatch {
         messages: vec![sample_message_record("m-flicker", 128, false)],
@@ -1318,7 +1318,7 @@ async fn settled_destroy_blocks_tombstone_repair() {
         ..Default::default()
     });
     let service = MailService::new(store.clone(), config);
-    let message_id = MessageId::from("m-lingering");
+    let message_id = MessageId::test("m-lingering");
 
     // Base holds the row across every sync in this test (the lost-expunge
     // provider shape).
@@ -1414,7 +1414,7 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
     // with it (no lost-update window). Hammer one row with refreshes racing
     // direct base mutations: no deadlock, no panic, and the overlay settles to
     // the one state `replay(log, base)` yields.
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let store = Arc::new(TestStore::with_message_state("state-1", &["inbox"]));
     let service = Arc::new(MailService::new(
         store.clone(),
@@ -1427,15 +1427,13 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
         .lock()
         .expect("applied")
         .push(MessageRecord {
-            id: MessageId::from("m"),
-            source_thread_id: ThreadId::from("m"),
-            mailbox_ids: vec![MailboxId::from("inbox")],
-            ..Default::default()
+            mailbox_ids: vec![MailboxId::test("inbox")],
+            ..MessageRecord::blank(MessageId::test("m"), ThreadId::test("m"))
         });
     service
         .set_keywords(
             &account,
-            &MessageId::from("m"),
+            &MessageId::test("m"),
             &SetKeywordsCommand {
                 add: vec!["$flagged".to_string()],
                 remove: Vec::new(),
@@ -1456,14 +1454,12 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
                 let mut applied = store.applied_messages.lock().expect("applied");
                 applied.retain(|r| r.id.as_str() != "m");
                 applied.push(MessageRecord {
-                    id: MessageId::from("m"),
-                    source_thread_id: ThreadId::from("m"),
-                    mailbox_ids: vec![MailboxId::from("inbox")],
-                    ..Default::default()
+                    mailbox_ids: vec![MailboxId::test("inbox")],
+                    ..MessageRecord::blank(MessageId::test("m"), ThreadId::test("m"))
                 });
             }
             service
-                .refresh_message_overlay(&account, &MessageId::from("m"))
+                .refresh_message_overlay(&account, &MessageId::test("m"))
                 .await
                 .expect("concurrent derive")
         }));
@@ -1476,7 +1472,7 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
     // pending, so the overlay must reflect base + the flag fold — never a
     // stale entry left by a racing refresh.
     service
-        .refresh_message_overlay(&account, &MessageId::from("m"))
+        .refresh_message_overlay(&account, &MessageId::test("m"))
         .await
         .expect("settle derive");
     let entry = store
@@ -1524,7 +1520,7 @@ async fn held_send_fold_is_time_independent_and_flips_only_on_dispatch() {
         )
         .await
         .expect("send queues");
-    let send_row_id = MessageId::from(send_op.entity.id.as_str());
+    let send_row_id = MessageId::test(send_op.entity.id.as_str());
 
     let rfc = || {
         store
@@ -1606,7 +1602,7 @@ async fn retried_send_stays_sent_across_a_transient_failure() {
         )
         .await
         .expect("send queues");
-    let send_row_id = MessageId::from(send_op.entity.id.as_str());
+    let send_row_id = MessageId::test(send_op.entity.id.as_str());
 
     // A transient failure: dispatched once, then re-queued Pending with
     // attempts > 0 and a (now-elapsed) undo hold still on the op.

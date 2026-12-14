@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
     let batch = imap_mailbox_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::default(),
             mailboxes: vec![
@@ -20,7 +20,7 @@ fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
     assert_eq!(batch.mailboxes.len(), 2);
     assert_eq!(
         batch.mailboxes[0].id,
-        MailboxId::from("imap:mailbox:494e424f58")
+        MailboxId::test("imap:mailbox:494e424f58")
     );
     assert_eq!(batch.mailboxes[0].role.as_deref(), Some("inbox"));
     assert_eq!(batch.mailboxes[1].role.as_deref(), Some("sent"));
@@ -38,7 +38,7 @@ fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
 #[test]
 fn full_snapshot_prune_set_is_the_complete_fetched_header_set() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -70,7 +70,7 @@ fn full_snapshot_prune_set_is_the_complete_fetched_header_set() {
         mapped.iter().map(|m| m.message.id.clone()).collect();
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::default(),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],
@@ -104,7 +104,7 @@ fn full_snapshot_prune_set_is_the_complete_fetched_header_set() {
 #[test]
 fn initial_snapshot_chunk_is_upsert_only_and_carries_the_checkpoint() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -175,7 +175,7 @@ fn initial_snapshot_chunk_is_upsert_only_and_carries_the_checkpoint() {
 #[test]
 fn full_sync_batch_carries_messages_and_imap_locations() {
     let selected = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:494e424f58"),
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(9),
         uid_next: None,
@@ -205,7 +205,7 @@ fn full_sync_batch_carries_messages_and_imap_locations() {
     };
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::default(),
             mailboxes: vec![map_imap_mailbox("INBOX", ["\\Inbox"])],

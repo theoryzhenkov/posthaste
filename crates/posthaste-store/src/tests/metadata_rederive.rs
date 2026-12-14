@@ -98,7 +98,7 @@ fn seeded_store(
     message_ids: &[&str],
 ) -> Result<(DatabaseStore, AccountId), StoreError> {
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
     seed_messages(
         &store,
@@ -116,7 +116,7 @@ fn seeded_store(
 fn rederive_fills_empty_columns_from_the_cached_raw_message() -> Result<(), StoreError> {
     let root = temp_root();
     let (store, account) = seeded_store(&root, &["old-1"])?;
-    let message_id = MessageId::from("old-1");
+    let message_id = MessageId::test("old-1");
     cache_body_as_pre_upgrade(&store, &account, &message_id, RAW_WITH_HEADERS)?;
 
     let before = store
@@ -148,7 +148,7 @@ fn rederive_fills_empty_columns_from_the_cached_raw_message() -> Result<(), Stor
 fn rederive_never_clobbers_a_populated_value() -> Result<(), StoreError> {
     let root = temp_root();
     let (store, account) = seeded_store(&root, &["kept-1"])?;
-    let message_id = MessageId::from("kept-1");
+    let message_id = MessageId::test("kept-1");
     // A stored Cc that disagrees with the cached bytes: whatever put it there
     // saw the message too, and these headers are immutable per message, so the
     // stored value is never second-guessed.
@@ -184,7 +184,7 @@ fn rederive_never_clobbers_a_populated_value() -> Result<(), StoreError> {
 fn a_second_rederive_writes_nothing() -> Result<(), StoreError> {
     let root = temp_root();
     let (store, account) = seeded_store(&root, &["old-1"])?;
-    let message_id = MessageId::from("old-1");
+    let message_id = MessageId::test("old-1");
     cache_body_as_pre_upgrade(&store, &account, &message_id, RAW_WITH_HEADERS)?;
 
     assert_eq!(store.rederive_message_metadata()?.filled, 1);
@@ -211,17 +211,17 @@ fn a_missing_or_corrupt_raw_object_is_skipped_not_fatal() -> Result<(), StoreErr
         // three identical bodies would share one file and damaging one would
         // damage all three.
         let raw = RAW_WITH_HEADERS.replace("Hello.", &format!("Hello {id}."));
-        cache_body_as_pre_upgrade(&store, &account, &MessageId::from(id), &raw)?;
+        cache_body_as_pre_upgrade(&store, &account, &MessageId::test(id), &raw)?;
     }
     // The cache prunes files out from under their rows; a repair that aborted
     // on the first one would never reach the messages it can still fix.
-    std::fs::remove_file(raw_path_of(&store, &account, &MessageId::from("gone-1"))?)
+    std::fs::remove_file(raw_path_of(&store, &account, &MessageId::test("gone-1"))?)
         .expect("prune the cached object");
     // Bytes that are not a message. The MIME parser is deliberately lenient,
     // so this usually parses into a message with no headers rather than
     // failing outright — either way the row derives nothing and is skipped.
     std::fs::write(
-        raw_path_of(&store, &account, &MessageId::from("junk-1"))?,
+        raw_path_of(&store, &account, &MessageId::test("junk-1"))?,
         [0xff, 0xfe, 0x00, 0x01],
     )
     .expect("corrupt the cached object");
@@ -234,12 +234,12 @@ fn a_missing_or_corrupt_raw_object_is_skipped_not_fatal() -> Result<(), StoreErr
         "the intact object still repairs; the corrupt one derives nothing"
     );
     let junk = store
-        .get_message_detail(&account, &MessageId::from("junk-1"))?
+        .get_message_detail(&account, &MessageId::test("junk-1"))?
         .expect("detail");
     assert!(junk.summary.cc.is_empty(), "and nothing invented for it");
 
     let good = store
-        .get_message_detail(&account, &MessageId::from("good-1"))?
+        .get_message_detail(&account, &MessageId::test("good-1"))?
         .expect("detail");
     assert_eq!(good.summary.cc, vec![named("Carol", "carol@example.test")]);
     Ok(())
@@ -258,7 +258,7 @@ fn a_message_with_no_cached_raw_is_left_alone() -> Result<(), StoreError> {
         "the pass is scoped to bodies it can actually read"
     );
     let detail = store
-        .get_message_detail(&account, &MessageId::from("headers-only-1"))?
+        .get_message_detail(&account, &MessageId::test("headers-only-1"))?
         .expect("detail");
     assert!(detail.summary.cc.is_empty());
     Ok(())
@@ -268,7 +268,7 @@ fn a_message_with_no_cached_raw_is_left_alone() -> Result<(), StoreError> {
 fn the_guarded_pass_runs_once_and_then_short_circuits() -> Result<(), StoreError> {
     let root = temp_root();
     let (store, account) = seeded_store(&root, &["old-1"])?;
-    let message_id = MessageId::from("old-1");
+    let message_id = MessageId::test("old-1");
     cache_body_as_pre_upgrade(&store, &account, &message_id, RAW_WITH_HEADERS)?;
 
     let first = store
@@ -337,7 +337,7 @@ fn the_at_open_fill_and_the_rederive_agree_on_the_same_bytes() -> Result<(), Sto
     let (store, account) = seeded_store(&root, &["filled-at-open", "repaired-offline"])?;
     // The at-open path, as a provider drives it: the gateway parses the raw
     // MIME and hands the fields over on the fetched body.
-    let at_open = MessageId::from("filled-at-open");
+    let at_open = MessageId::test("filled-at-open");
     let derived = posthaste_domain_service::derive_message_metadata(RAW_WITH_HEADERS.as_bytes())
         .expect("parses");
     store.apply_message_body(
@@ -356,7 +356,7 @@ fn the_at_open_fill_and_the_rederive_agree_on_the_same_bytes() -> Result<(), Sto
     )?;
 
     // The offline path, over the same bytes.
-    let offline = MessageId::from("repaired-offline");
+    let offline = MessageId::test("repaired-offline");
     cache_body_as_pre_upgrade(&store, &account, &offline, RAW_WITH_HEADERS)?;
     store.rederive_message_metadata()?;
 
@@ -387,7 +387,7 @@ fn rederive_pages_through_more_rows_than_one_chunk() -> Result<(), StoreError> {
         // Distinct bytes per message: the raw store is content-addressed, so
         // identical bodies would dedup to one file and one `raw_path`.
         let raw = RAW_WITH_HEADERS.replace("Hello.", &format!("Hello {index}."));
-        cache_body_as_pre_upgrade(&store, &account, &MessageId::from(id.as_str()), &raw)?;
+        cache_body_as_pre_upgrade(&store, &account, &MessageId::test(id.as_str()), &raw)?;
     }
 
     let report = store.rederive_message_metadata()?;
@@ -395,7 +395,7 @@ fn rederive_pages_through_more_rows_than_one_chunk() -> Result<(), StoreError> {
     assert_eq!(report.filled as usize, ids.len());
 
     let last = store
-        .get_message_detail(&account, &MessageId::from(ids.last().unwrap().as_str()))?
+        .get_message_detail(&account, &MessageId::test(ids.last().unwrap().as_str()))?
         .expect("detail");
     assert_eq!(last.summary.cc, vec![named("Carol", "carol@example.test")]);
     Ok(())
@@ -415,7 +415,7 @@ fn rederive_pages_through_more_rows_than_one_chunk() -> Result<(), StoreError> {
 fn a_synthesized_raw_message_still_carries_the_derived_headers() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     setup_source(&store, &account, "Primary")?;
 
     let mut message = sample_message("synth-1", "inbox", None);
@@ -426,7 +426,7 @@ fn a_synthesized_raw_message_still_carries_the_derived_headers() -> Result<(), S
     message.reply_to = vec![bare("replies@example.test")];
     seed_messages(&store, &account, vec![message], "state-1")?;
 
-    let message_id = MessageId::from("synth-1");
+    let message_id = MessageId::test("synth-1");
     blank_derived_columns(&store, &account, &message_id)?;
     store.rederive_message_metadata()?;
 

@@ -4,9 +4,9 @@ use super::*;
 fn imap_mailbox_state_round_trips_provider_cursors() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     let mut state = ImapMailboxSyncState::new(
-        MailboxId::from("imap:inbox"),
+        MailboxId::test("imap:inbox"),
         "INBOX".to_string(),
         ImapUidValidity(u32::MAX),
         "2026-04-25T00:00:00Z".to_string(),
@@ -17,7 +17,7 @@ fn imap_mailbox_state_round_trips_provider_cursors() -> Result<(), StoreError> {
     store.put_imap_mailbox_state(&account, &state)?;
 
     let loaded = store
-        .get_imap_mailbox_state(&account, &MailboxId::from("imap:inbox"))?
+        .get_imap_mailbox_state(&account, &MailboxId::test("imap:inbox"))?
         .expect("stored state");
     assert_eq!(loaded, state);
     assert_eq!(store.list_imap_mailbox_states(&account)?, vec![state]);
@@ -28,8 +28,8 @@ fn imap_mailbox_state_round_trips_provider_cursors() -> Result<(), StoreError> {
 fn sender_address_cache_upserts_by_account_and_normalized_email() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let primary = AccountId::from("primary");
-    let secondary = AccountId::from("secondary");
+    let primary = AccountId::test("primary");
+    let secondary = AccountId::test("secondary");
 
     store.remember_sender_address(
         &primary,
@@ -73,7 +73,7 @@ fn sender_address_cache_upserts_by_account_and_normalized_email() -> Result<(), 
 fn sender_address_cache_ignores_non_concrete_sender_addresses() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
 
     for email in [
         "*@example.test",
@@ -98,10 +98,10 @@ fn sender_address_cache_ignores_non_concrete_sender_addresses() -> Result<(), St
 fn imap_mailbox_state_delete_is_account_scoped() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let primary = AccountId::from("primary");
-    let secondary = AccountId::from("secondary");
+    let primary = AccountId::test("primary");
+    let secondary = AccountId::test("secondary");
     let state = ImapMailboxSyncState::new(
-        MailboxId::from("imap:inbox"),
+        MailboxId::test("imap:inbox"),
         "INBOX".to_string(),
         ImapUidValidity(1),
         "2026-04-25T00:00:00Z".to_string(),
@@ -109,13 +109,13 @@ fn imap_mailbox_state_delete_is_account_scoped() -> Result<(), StoreError> {
 
     store.put_imap_mailbox_state(&primary, &state)?;
     store.put_imap_mailbox_state(&secondary, &state)?;
-    store.delete_imap_mailbox_state(&primary, &MailboxId::from("imap:inbox"))?;
+    store.delete_imap_mailbox_state(&primary, &MailboxId::test("imap:inbox"))?;
 
     assert!(store
-        .get_imap_mailbox_state(&primary, &MailboxId::from("imap:inbox"))?
+        .get_imap_mailbox_state(&primary, &MailboxId::test("imap:inbox"))?
         .is_none());
     assert_eq!(
-        store.get_imap_mailbox_state(&secondary, &MailboxId::from("imap:inbox"))?,
+        store.get_imap_mailbox_state(&secondary, &MailboxId::test("imap:inbox"))?,
         Some(state)
     );
     Ok(())
@@ -125,18 +125,18 @@ fn imap_mailbox_state_delete_is_account_scoped() -> Result<(), StoreError> {
 fn imap_message_locations_round_trip_multiple_mailboxes() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("imap:gmail:msgid:1278455344230334865");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("imap:gmail:msgid:1278455344230334865");
     let inbox = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:inbox"),
+        mailbox_id: MailboxId::test("imap:inbox"),
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: Some(ImapModSeq(u64::MAX)),
         updated_at: "2026-04-25T00:00:00Z".to_string(),
     };
     let all_mail = ImapMessageLocation {
-        mailbox_id: MailboxId::from("imap:all"),
+        mailbox_id: MailboxId::test("imap:all"),
         uid: ImapUid(202),
         ..inbox.clone()
     };
@@ -149,7 +149,7 @@ fn imap_message_locations_round_trip_multiple_mailboxes() -> Result<(), StoreErr
         vec![all_mail, inbox.clone()]
     );
     assert_eq!(
-        store.list_imap_mailbox_message_locations(&account, &MailboxId::from("imap:inbox"))?,
+        store.list_imap_mailbox_message_locations(&account, &MailboxId::test("imap:inbox"))?,
         vec![inbox]
     );
     Ok(())
@@ -159,12 +159,12 @@ fn imap_message_locations_round_trip_multiple_mailboxes() -> Result<(), StoreErr
 fn imap_message_location_delete_is_account_scoped() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let primary = AccountId::from("primary");
-    let secondary = AccountId::from("secondary");
-    let message_id = MessageId::from("message-1");
+    let primary = AccountId::test("primary");
+    let secondary = AccountId::test("secondary");
+    let message_id = MessageId::test("message-1");
     let location = ImapMessageLocation {
         message_id: message_id.clone(),
-        mailbox_id: MailboxId::from("imap:inbox"),
+        mailbox_id: MailboxId::test("imap:inbox"),
         uid_validity: ImapUidValidity(10),
         uid: ImapUid(101),
         modseq: None,
@@ -190,9 +190,9 @@ fn imap_message_location_delete_is_account_scoped() -> Result<(), StoreError> {
 fn delete_source_data_removes_imap_state_and_locations() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
-    let mailbox_id = MailboxId::from("imap:inbox");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
+    let mailbox_id = MailboxId::test("imap:inbox");
     let state = ImapMailboxSyncState::new(
         mailbox_id.clone(),
         "INBOX".to_string(),

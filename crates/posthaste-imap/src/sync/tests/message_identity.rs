@@ -3,14 +3,14 @@ use super::*;
 #[test]
 fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
     let inbox = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
         highest_modseq: None,
     };
     let all_mail = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:all"),
+        mailbox_id: MailboxId::test("imap:mailbox:all"),
         mailbox_name: "[Gmail]/All Mail".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -58,7 +58,7 @@ fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
     .expect("second header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1", "X-GM-EXT-1"]),
             mailboxes: vec![
@@ -80,14 +80,14 @@ fn gmail_sync_keeps_same_bad_rfc_message_id_separate_when_x_gm_msgid_differs() {
 #[test]
 fn generic_imap_keeps_mailbox_uid_identity_even_with_shared_rfc_message_id() {
     let inbox = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:inbox"),
+        mailbox_id: MailboxId::test("imap:mailbox:inbox"),
         mailbox_name: "INBOX".to_string(),
         uid_validity: ImapUidValidity(7),
         uid_next: None,
         highest_modseq: None,
     };
     let archive = ImapSelectedMailbox {
-        mailbox_id: MailboxId::from("imap:mailbox:archive"),
+        mailbox_id: MailboxId::test("imap:mailbox:archive"),
         mailbox_name: "Archive".to_string(),
         uid_validity: ImapUidValidity(8),
         uid_next: None,
@@ -123,7 +123,7 @@ fn generic_imap_keeps_mailbox_uid_identity_even_with_shared_rfc_message_id() {
     .expect("archive header");
 
     let batch = imap_full_sync_batch(
-        &AccountId::from("primary"),
+        &AccountId::test("primary"),
         DiscoveredImapAccount {
             capabilities: ImapCapabilities::from_tokens(["IMAP4rev1"]),
             mailboxes: vec![

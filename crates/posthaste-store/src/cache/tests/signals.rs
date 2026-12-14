@@ -4,7 +4,7 @@ use super::*;
 fn cache_signal_updates_queue_rescore_candidates_with_search_signals() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     insert_message_metadata(&store, "message-1", "2026-04-27T00:00:00Z")?;
     store.upsert_cache_candidates(&[candidate("message-1", 0.5, 4096)])?;
 
@@ -45,14 +45,14 @@ fn cache_signal_updates_queue_rescore_candidates_with_search_signals() -> Result
 fn rescore_queue_prioritizes_local_signals_over_structural_backlog() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
+    let account = AccountId::test("primary");
     insert_message_metadata(&store, "old-structural", "2026-04-20T00:00:00Z")?;
     insert_message_metadata(&store, "visible", "2026-04-27T00:00:00Z")?;
     store.write_transaction(|tx| {
         ensure_body_cache_object_tx(
             tx,
             &account,
-            &MessageId::from("old-structural"),
+            &MessageId::test("old-structural"),
             false,
             "body-structural",
             BACKGROUND_RESCORE_PRIORITY,
@@ -87,8 +87,8 @@ fn rescore_queue_prioritizes_local_signals_over_structural_backlog() -> Result<(
 fn lower_priority_enqueue_does_not_demote_existing_signal_work() -> Result<(), StoreError> {
     let root = temp_root();
     let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
-    let account = AccountId::from("primary");
-    let message_id = MessageId::from("message-1");
+    let account = AccountId::test("primary");
+    let message_id = MessageId::test("message-1");
     insert_message_metadata(&store, message_id.as_str(), "2026-04-27T00:00:00Z")?;
     store.record_cache_signal_updates(&[CacheSignalUpdate {
         account_id: "primary".to_string(),

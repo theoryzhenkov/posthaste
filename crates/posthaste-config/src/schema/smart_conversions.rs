@@ -7,12 +7,17 @@ impl SmartMailboxToml {
     /// @spec docs/L1-accounts#toml-schema
     pub fn to_smart_mailbox(&self) -> Result<SmartMailbox, String> {
         Ok(SmartMailbox {
-            id: SmartMailboxId::from(self.id.as_str()),
+            id: SmartMailboxId::new(self.id.as_str()).map_err(|e| e.to_string())?,
             name: self.name.clone(),
             kind: self.kind.to_domain(),
             default_key: self.default_key.clone(),
             role: self.role.clone(),
-            parent_id: self.parent_id.as_deref().map(SmartMailboxId::from),
+            parent_id: self
+                .parent_id
+                .as_deref()
+                .map(SmartMailboxId::new)
+                .transpose()
+                .map_err(|e| e.to_string())?,
             rule: MailQueryRule {
                 root: convert_rule_group(&self.rule)?,
             },

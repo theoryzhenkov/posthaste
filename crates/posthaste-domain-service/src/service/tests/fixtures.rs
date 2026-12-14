@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn sample_smart_mailbox() -> SmartMailbox {
     SmartMailbox {
-        id: SmartMailboxId::from("default-inbox"),
+        id: SmartMailboxId::test("default-inbox"),
         name: "Inbox".to_string(),
         kind: SmartMailboxKind::Default,
         default_key: Some("inbox".to_string()),
@@ -27,7 +27,7 @@ pub(super) fn sample_smart_mailbox() -> SmartMailbox {
 
 pub(super) fn sample_source() -> AccountSettings {
     AccountSettings {
-        id: AccountId::from("primary"),
+        id: AccountId::test("primary"),
         name: "Primary".to_string(),
         full_name: None,
         signature: None,
@@ -43,11 +43,11 @@ pub(super) fn sample_source() -> AccountSettings {
 
 pub(super) fn sample_message_summary(id: &str, keywords: Vec<String>) -> MessageSummary {
     MessageSummary {
-        id: MessageId::from(id),
-        source_id: AccountId::from("primary"),
+        id: MessageId::test(id),
+        source_id: AccountId::test("primary"),
         source_name: "Primary".to_string(),
-        source_thread_id: ThreadId::from("thread-1"),
-        conversation_id: ConversationId::from("conversation-1"),
+        source_thread_id: ThreadId::test("thread-1"),
+        conversation_id: ConversationId::test("conversation-1"),
         subject: Some("Hello".to_string()),
         from_name: Some("PostHaste Updates".to_string()),
         from_email: Some("hello@example.com".to_string()),
@@ -60,7 +60,7 @@ pub(super) fn sample_message_summary(id: &str, keywords: Vec<String>) -> Message
         has_attachment: false,
         is_read: false,
         is_flagged: false,
-        mailbox_ids: vec![MailboxId::from("inbox")],
+        mailbox_ids: vec![MailboxId::test("inbox")],
         keywords,
         version: None,
         rfc_message_id: None,
@@ -71,16 +71,14 @@ pub(super) fn sample_message_summary(id: &str, keywords: Vec<String>) -> Message
 
 pub(super) fn sample_message_record(id: &str, size: i64, has_attachment: bool) -> MessageRecord {
     MessageRecord {
-        id: MessageId::from(id),
-        source_thread_id: ThreadId::from("thread-1"),
         subject: Some("Hello".to_string()),
         from_name: Some("PostHaste Updates".to_string()),
         from_email: Some("hello@example.com".to_string()),
         received_at: posthaste_domain_model::RFC3339_EPOCH.to_string(),
         has_attachment,
         size,
-        mailbox_ids: vec![MailboxId::from("inbox")],
-        ..Default::default()
+        mailbox_ids: vec![MailboxId::test("inbox")],
+        ..MessageRecord::blank(MessageId::test(id), ThreadId::test("thread-1"))
     }
 }
 

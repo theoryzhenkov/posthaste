@@ -129,7 +129,7 @@ impl MailService {
                 // settlement re-registers the mapping).
                 let replace_id =
                     self.resolve_draft_flush_target(account_id, &operation.entity.id)?;
-                let replace = replace_id.as_deref().map(MessageId::from);
+                let replace = replace_id.as_deref().map(MessageId::new).transpose()?;
                 // DS3/D133: a re-flush of this save (attempts > 0) may have already
                 // committed the prior-draft destroy on an earlier attempt, so an
                 // already-gone replace target is benign; a first delivery's failed
@@ -178,7 +178,7 @@ impl MailService {
                         cursor: None,
                     });
                 };
-                let target = MessageId::from(target_id.as_str());
+                let target = MessageId::new(target_id.as_str())?;
                 // D133: only an idempotent redelivery (a send-consume re-enqueue)
                 // masks a provider `notFound` as success; a user discard's
                 // `notFound` surfaces as a retryable failure.
@@ -212,7 +212,8 @@ impl MailService {
                 {
                     Some(key) => self
                         .resolve_draft_flush_target(account_id, key)?
-                        .map(|live| MessageId::from(live.as_str())),
+                        .map(MessageId::new)
+                        .transpose()?,
                     None => None,
                 };
                 let filing = gateway
@@ -286,7 +287,7 @@ impl MailService {
     ) -> Result<Option<(MessageId, Option<MessageId>)>, FlushError> {
         let entity_id = operation.entity.id.as_str();
         if !posthaste_domain_model::is_provisional_sent_id(entity_id) {
-            return Ok(Some((MessageId::from(entity_id), None)));
+            return Ok(Some((MessageId::new(entity_id)?, None)));
         }
         if let Some(adopted) = self
             .send_registry
@@ -296,8 +297,8 @@ impl MailService {
             })?
         {
             return Ok(Some((
-                MessageId::from(adopted.as_str()),
-                Some(MessageId::from(entity_id)),
+                MessageId::new(adopted.as_str())?,
+                Some(MessageId::new(entity_id)?),
             )));
         }
         // Alias absent: the send isn't adopted. Find the send op to decide

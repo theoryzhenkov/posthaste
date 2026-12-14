@@ -62,7 +62,9 @@ async fn fetch_mailbox_delta(
             .await
             .map_err(map_gateway_error)?;
         page_count += 1;
-        deleted.extend(changes.destroyed().iter().cloned().map(MailboxId));
+        for destroyed in changes.destroyed() {
+            deleted.push(MailboxId::new(destroyed.as_str())?);
+        }
         let fetch_ids: Vec<&str> = changes
             .created()
             .iter()
@@ -84,7 +86,7 @@ async fn fetch_mailbox_delta(
                 .map_err(map_gateway_error)?
                 .take_list()
             {
-                upsert.push(to_mailbox_record(&mailbox));
+                upsert.push(to_mailbox_record(&mailbox)?);
             }
         }
         current_state = changes.new_state().to_string();
@@ -165,7 +167,11 @@ async fn fetch_mailbox_full(client: &Client) -> Result<MailboxSync, GatewayError
         "JMAP full mailbox snapshot fetched"
     );
     Ok(MailboxSync {
-        mailboxes: response.take_list().iter().map(to_mailbox_record).collect(),
+        mailboxes: response
+            .take_list()
+            .iter()
+            .map(to_mailbox_record)
+            .collect::<Result<_, _>>()?,
         deleted_mailbox_ids: Vec::new(),
         // Only an exhaustively-paginated listing earns prune-by-absence.
         replace_all_mailboxes: remote_ids_complete,

@@ -87,7 +87,7 @@ impl MailService {
                             let (_save, save_events) = self
                                 .save_draft(
                                     &operation.account_id,
-                                    Some(MessageId::from(key)),
+                                    Some(MessageId::new(key).map_err(StoreError::from)?),
                                     request.clone(),
                                 )
                                 .await?;
@@ -103,7 +103,7 @@ impl MailService {
                         .draft_registry
                         .resolve_draft_entity(&operation.account_id, &operation.entity.id)?
                         .unwrap_or_else(|| operation.entity.id.clone());
-                    let live_id = MessageId::from(live.as_str());
+                    let live_id = MessageId::new(live.as_str()).map_err(StoreError::from)?;
                     // Atomic retire echo: the in-txn diff is the retire signal —
                     // no before/after reads (closes the TOCTOU a racing base
                     // write could flip between them).
@@ -151,7 +151,7 @@ impl MailService {
     ) -> Result<Vec<DomainEvent>, ServiceError> {
         let account_id = &operation.account_id;
         let mut events = Vec::new();
-        let send_row_id = MessageId::from(operation.entity.id.as_str());
+        let send_row_id = MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
         // The provisional Sent row is derived from the (now-removed) send op:
         // re-derive so it retires, and prune it client-side if it was showing.
         // The in-txn diff is the retire signal — no before/after reads.
@@ -178,7 +178,7 @@ impl MailService {
                     .draft_registry
                     .resolve_draft_entity(account_id, key)?
                     .unwrap_or_else(|| key.to_string());
-                let live_id = MessageId::from(live.as_str());
+                let live_id = MessageId::new(live.as_str()).map_err(StoreError::from)?;
                 self.refresh_message_overlay(account_id, &live_id).await?;
                 if let Some(summary) = self
                     .message_detail_reader
@@ -285,7 +285,9 @@ impl MailService {
         let now =
             now_iso8601().map_err(|error| ServiceError::from(GatewayError::Rejected(error)))?;
         let operation = Operation {
-            id: operation_id.unwrap_or_else(|| OperationId::from(Id::generate().to_string())),
+            id: operation_id.unwrap_or_else(|| {
+                OperationId::new(Id::generate()).expect("a generated id is never empty")
+            }),
             account_id: account_id.clone(),
             entity,
             kind,
@@ -486,14 +488,17 @@ impl MailService {
         // tombstones the consumed draft and upserts the provisional Sent
         // row) and echo the changed rows from the effective read.
         let mut events = Vec::new();
-        let send_row_id = MessageId::from(operation.entity.id.as_str());
+        let send_row_id = MessageId::new(operation.entity.id.as_str()).map_err(StoreError::from)?;
         let consumed_live = match &consumes_key {
-            Some(key) => Some(MessageId::from(
-                self.draft_registry
-                    .resolve_draft_entity(account_id, key)?
-                    .unwrap_or_else(|| key.clone())
-                    .as_str(),
-            )),
+            Some(key) => Some(
+                MessageId::new(
+                    self.draft_registry
+                        .resolve_draft_entity(account_id, key)?
+                        .unwrap_or_else(|| key.clone())
+                        .as_str(),
+                )
+                .map_err(StoreError::from)?,
+            ),
             None => None,
         };
         self.refresh_message_overlay(account_id, &send_row_id)

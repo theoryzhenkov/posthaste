@@ -19,6 +19,9 @@ serde_json = { workspace = true }
 # `#[ts(optional)]`, so the parse warning is pure noise.
 ts-rs = { workspace = true, features = ["no-serde-warnings"] }
 
+[dev-dependencies]
+posthaste-domain-model = { path = "../../../crates/posthaste-domain-model", features = ["test-support"] }
+
 # Regenerates `../protocol/src/gen/` — run as `just gen-ts`.
 [[bin]]
 name = "export-ts"
