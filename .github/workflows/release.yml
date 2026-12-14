@@ -133,7 +133,7 @@ jobs:
           bash tools/release/channel-policy.sh "$POSTHASTE_RELEASE_CHANNEL" >> "$GITHUB_ENV"
           cat "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install  # reads rust-toolchain.toml
 
       - uses: mozilla-actions/sccache-action@v0.0.9
 

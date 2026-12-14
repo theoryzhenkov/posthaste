@@ -13,9 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - run: rustup toolchain install  # reads rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-rust
@@ -55,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install  # reads rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
         with:
           # Reuse the `rust` job's build cache to keep this gate fast.
@@ -128,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install  # reads rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
         with:
           # Its own key: this is a release-profile bundle, not the `rust` job's
@@ -174,7 +172,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install  # reads rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-rust
@@ -209,7 +207,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install  # reads rust-toolchain.toml
       - uses: extractions/setup-just@v3
       - uses: Swatinem/rust-cache@v2
         with:

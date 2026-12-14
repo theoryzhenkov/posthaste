@@ -1,0 +1,8 @@
+# One Rust toolchain for CI and local builds. CI installs it through rustup;
+# the nix devshell provides rustc from nixpkgs, which must stay on the same
+# version (check with `rustc --version` inside `nix develop`). Bump both
+# together: an unpinned "stable" in CI picks up new clippy lints on its own
+# schedule and turns main red without any code change.
+[toolchain]
+channel = "1.94.0"
+components = ["rustfmt", "clippy"]
