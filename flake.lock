@@ -119,25 +119,47 @@
         "theor-project": "theor-project"
       }
     },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "theor-project",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797176844,
+        "narHash": "sha256-1UCh4V8vr2l/OrYeVgwVdDHORYG0XsY0PHi1rqJRqpg=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "620b6d10bec8609fc1978eeab96076a56cbf8221",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
     "theor-project": {
       "inputs": {
         "flake-parts": "flake-parts",
         "git-hooks-nix": "git-hooks-nix",
         "nixpkgs": "nixpkgs",
+        "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1778313502,
-        "narHash": "sha256-20PkDsQlOVQNjdUtQBdK7ookMrTMzJVsomGMTVkPyIU=",
-        "ref": "refs/heads/main",
-        "rev": "920793e560ee0cea1685519daf771647b8c8df3e",
-        "revCount": 2,
-        "type": "git",
-        "url": "ssh://git@github.com/theoryzhenkov/repo.nix_project.git"
+        "lastModified": 1797248055,
+        "narHash": "sha256-v4n0+5K70bqcyYsPQd0Pycl1JnMyl/PN6chDp0ZAVpc=",
+        "owner": "theoryzhenkov",
+        "repo": "repo.nix_project",
+        "rev": "a5ae0b80753d874ec735636bbb5ec5a4878b506a",
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "ssh://git@github.com/theoryzhenkov/repo.nix_project.git"
+        "owner": "theoryzhenkov",
+        "repo": "repo.nix_project",
+        "type": "github"
       }
     },
     "treefmt-nix": {

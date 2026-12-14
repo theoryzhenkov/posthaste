@@ -10,7 +10,12 @@ mod docs 'docs/justfile'
 default:
     @just --list
 
-# Project setup (run inside the flake devShell).
+# Clone bootstrap: create local env and approve the committed direnv config.
+bootstrap:
+    [ -f .env ] || cp .env.example .env
+    direnv allow .
+
+# Project setup (run inside the flake devShell). `bootstrap` or `copier copy` wires direnv.
 setup:
     ./setup.sh
 

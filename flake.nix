@@ -2,7 +2,7 @@
   description = "posthaste";
 
   inputs = {
-    theor-project.url = "git+ssh://git@github.com/theoryzhenkov/repo.nix_project.git";
+    theor-project.url = "github:theoryzhenkov/repo.nix_project";
     nixpkgs.follows = "theor-project/nixpkgs";
   };
 

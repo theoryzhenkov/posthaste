@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Project setup: requires the flake devShell to be active (age, git, sops, jj in PATH).
+# Run from inside the devShell. `copier copy` or `just bootstrap` has already wired direnv.
 set -euo pipefail
+
+[ -f .env ] || cp .env.example .env
 
 # -- tool check --
 missing=()

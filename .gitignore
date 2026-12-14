@@ -9,7 +9,6 @@ result
 
 # secrets
 .env
-.envrc
 .age-key
 .age-key.*
 
