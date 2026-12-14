@@ -2,14 +2,17 @@
 title: "Backend (L1)"
 scope: L1
 summary: "The backend's internal structure: the domain service over the SQLite store, provider gateways, per-account runtimes, the outbox, events and the store generation, query evaluation, and command execution."
-modified: 2026-08-01
+modified: 2026-12-14
 reviewed: 2026-07-18
 state: draft
 depends:
   - path: docs/architecture/L1-architecture
   - path: docs/api/L1-api
   - path: docs/state/mail/L1
+  - path: docs/kernel/L1-kernel
 dependents:
+  - path: docs/backend/L2-optimism
+  - path: docs/eph/DEVIATION-L2-kernel
 ---
 
 # Backend
@@ -26,8 +29,11 @@ never the store, the gateways, or the runtimes.
 ## 2. Domain service
 
 The domain service is the center of the backend and the only component that
-touches the store. It applies commands, runs the sync cycle, drives the
-outbox, evaluates automation rules, and emits domain events. Every other
+touches the store. It hosts the mail kernel ([L1-kernel](../kernel/L1-kernel.md)),
+the pure crate that decides every mail lifecycle, and is the kernel's shell:
+it turns commands, provider results, sync deltas, and ticks into kernel
+events, commits each step, and executes the effects. It also evaluates
+automation rules and emits domain events. Every other
 component is an adapter around it: the API layer translates HTTP to service
 calls, gateways translate provider protocols to the domain model, account
 runtimes decide when the service syncs. Adapters own transport and
@@ -37,30 +43,36 @@ and the same tests drive it against a real provider.
 
 ## 3. Provider gateways
 
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
+
 One gateway contract abstracts the providers: JMAP (over the engine) and
 IMAP/SMTP implement the same interface, normalizing provider objects into
 the domain model — messages, mailboxes, stable ids — so the service is
-provider-agnostic. Push inputs (JMAP EventSource, IMAP IDLE) surface as sync
-triggers. Every provider call goes through the call-policy envelope: a
+provider-agnostic. Gateways are stateless with respect to mail: they fetch
+from a checkpoint they are given and execute one command at a time, and they
+never read the store ([L2-sync](../kernel/L2-sync.md)).
+Push inputs (JMAP EventSource, IMAP IDLE) surface as sync triggers. Every provider call goes through the call-policy envelope: a
 per-class deadline, typed failure classification, and the send-class rule
 that a timeout after dispatch is *uncertain*, parked rather than retried —
 the exactly-once discipline lives at this seam.
 
 ## 4. The store
 
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K7]
+
 One SQLite database holds three planes: base (provider truth), the op log
 (the outbox — the intents themselves), and the derived view (the overlay —
 `replay(log, base)`, the folded effect of the log's pending ops over base).
-The ownership rules are absolute: sync writes base and nothing else does —
-enforced at compile time by a write-capability type — the replay engine
-writes the overlay, and nothing ever copies overlay state into base; when a
-provider confirms an intent, sync writes the resulting truth into base and
-the overlay entry is re-derived (retiring when base alone serves it). The
-overlay owns nothing and is wipeable at any moment; a full rebuild from the
-log is always legal and is the recovery path. The re-derive is atomic: one
-transaction snapshots base + the log + the draft-key map, folds, and writes,
-so a concurrent sync base write or a sibling command refresh cannot leave a
-stale entry (SQLite serializes writers). All reads go through effective views
+The ownership rules are absolute. Sync writes base and nothing else does,
+enforced at compile time by a write capability (`BaseWrite`). The kernel's
+commit path writes the overlay and nothing else does, enforced the same way
+(`OverlayWrite`). Nothing ever copies overlay state into base. When a provider
+confirms an intent, sync writes the resulting truth into base, and the same
+commit applies the view diff that retires the overlay entry. The overlay owns
+nothing and is wipeable at any moment; a full rebuild from kernel state is
+always legal and is the recovery path. Every kernel step commits its state,
+its effects, and its view diff in one transaction, so a concurrent sync or a
+sibling command cannot leave a stale entry (SQLite serializes writers). All reads go through effective views
 that serve base + overlay already folded. The schema carries a version;
 migrations run forward on open, and an older binary refuses a newer database
 cleanly. The full state model — projections, freshness, query semantics — is
@@ -89,28 +101,40 @@ queryable status, and recovers from provider failures by degrading to
 polling rather than stopping. Enabling, disabling, or re-crediting an
 account restarts its runtime; no other component notices.
 
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K13]
+
+The runtime is itself a reducer: one `AccountRuntime` enum (stopped,
+connecting, syncing, idle with a push state, backing off, halted) and a pure
+`step(state, input) -> (state, effects)`. The tokio loop only gathers inputs
+(timers, push frames, command requests, completions) and executes effects.
+Account health is derived from that state rather than written from many
+sites. Push reconnection is a `PushState` enum on the same pattern, and the
+provider-call circuit breaker records an outcome for every admitted call,
+including a call cancelled by a deadline.
+
 ## 6. The outbox
 
-Mail mutations live as typed intents with a full lifecycle. Acceptance
-enqueues the intent (the durable record) and re-derives the touched overlay
-row (the user-visible optimism) — the re-derive is atomic: one transaction
-snapshots base + the log + the draft-key map, folds, and writes, so the
-optimism is consistent with the log that produced it and a concurrent sync
-or sibling command cannot leave a stale entry. A flush pass pushes ready
-intents through the gateway; settlement records the verdict. Confirmed
-intents truncate causally (by provider watermark where one is named, else by
-a sync cycle started after settlement) — the op and its overlay row are
-re-derived in one transaction, so the row never outlives its owning op; base
-alone serves it from there. Uncertain dispatches park for explicit
-resolution rather than blind retry; permanent failures keep their verdict as
-queryable state. The intent id is the idempotency key end to end — retries
-at every layer, up to provider-visible send identity, deduplicate against
-it. The replay fold is pure: it reads no clock, so a send's held→due
-transition is the flusher's `Pending`→`Inflight` dispatch (a log change),
-not a replay-time comparison — replaying the same log and base yields the
-same rows. Readiness gates scheduled work: undo-send holds on the monotonic
-clock, send-later on wall time, so clock skew can never fire a send early
-or strand it.
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K2]
+
+The outbox is the kernel's local plane: pending intents on existing mail
+([L2-intents](../kernel/L2-intents.md)) and authored messages
+([L2-authored-mail](../kernel/L2-authored-mail.md)), persisted as kernel
+state. Acceptance is a kernel step. The command is validated against the
+folded view, the new state and its view diff commit together, and the reply
+carries the resulting generation. The flusher is the effect executor: it
+runs the committed `Execute` effects through the gateways and feeds each
+`ProviderOutcome` back as an event. It makes no decisions about what an
+outcome means.
+
+Intents are deltas, dispatched in order per message with a finite retry
+budget, and they retire causally. Authored messages follow one explicit
+machine. An undo-send hold or send-later date is the `Held` state, left on a
+`Tick`. A send in flight at a crash becomes `Uncertain` and is never blindly
+re-sent. A Sent copy seen by sync files it. The intent or message id is the
+idempotency key end to end, up to the provider-visible `Message-ID`.
+Readiness uses two clocks, both delivered as ticks: undo holds on the
+monotonic clock and send-later on wall time, so clock skew can never fire a
+send early or strand it.
 
 ## 7. Events and the generation
 

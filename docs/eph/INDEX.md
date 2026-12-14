@@ -35,6 +35,13 @@ is gone, pending a clean rebuild. See the WITHDRAWN banner in
 `RFC-L2-scripting` §"Distribution wave" for the reasoning and for what the
 `wip/cli-path-affordance` tag preserves.
 
+Added 2026-12-14: `DEVIATION-L2-kernel`, the reality ledger for the new
+mail-kernel specs (`docs/kernel/`) and the revised `backend/L2-optimism` and
+`backend/L1-backend`. The kernel specs supersede the lifecycle parts of
+`RFC-L2-send-draft-state-machine` (the implicit held phase, the
+compose-key → provider-id bridge, the gateway-owned consumption) and of
+`RFC-L2-drafts` (drafts as op sequences). Both RFCs stay as history.
+
 ## Status vocabulary
 
 - **SHIPPED** — all migration steps landed.
@@ -73,6 +80,7 @@ is gone, pending a clean rebuild. See the WITHDRAWN banner in
 | **PLAN-L2-client-link-unification** | Forward plan: finish unifying the client↔runtime link onto assertion-replication (U1 recompute, U3 replica-default, U4 coverage, U5 one BackendApi). | **SUPERSEDED** by RFC-L2-mirror-client — the client↔runtime link it unified is deleted (2026-07-18). U2 view-deltas landed pre-retirement; U1/U3/U4/U5 will not be implemented. |
 | **PLAN-L2-testkit-roadmap** | Roadmap for posthaste-testkit contracts: runtime-in-harness, view-settlement recorder, declarative fixtures, headless driver, property tests. | **MOSTLY SHIPPED, PARTLY RETIRED** — P0–P3d landed; runtime-in-harness + the view-settlement recorder were deleted with the split-model runtime (2026-07-18). P4 headless driver is dormant with the CLI; P5 proptest/profiling remains (exemplar landed: `store/src/tests/prune_floor_guard.rs`). |
 | **DESIGN-L2-test-taxonomy** | Layered coverage (unit / hermetic-integration / provider-conformance / e2e) + a per-op CONTRACT REGISTRY for send/move/delete/draft, derived from a 10-class invariant backbone × lifecycle fault points. SEND grid fully derived as the template. | **DESIGN — NOT IMPLEMENTED** — SEND grid done; move/delete/draft grids TODO; L2 fault seam + L4 e2e fixtures + coverage-lint to build. |
+| **DEVIATION-L2-kernel** | Reality ledger for the mail kernel: one row per divergence between `docs/kernel/` (plus revised L2-optimism / L1-backend) and HEAD `69b1e7b`. K8 (blind mailbox overwrite) and K6 (draft-after-send regression) are live defects, folded into the kernel migration rather than patched. | **REFERENCE** (ledger) — **open**, 14 rows. |
 | **FEASIBILITY-calendar-platform** | Read-only survey: how hard to build a Calendar app on Posthaste's substrate + cross-domain agent automations. Verdict + five named seams. | **EVIDENCE/FEASIBILITY — NOT STARTED** — recommendation: integration shim first. |
 
 ## Program at a glance
