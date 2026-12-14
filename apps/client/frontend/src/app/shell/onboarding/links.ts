@@ -14,7 +14,7 @@ export interface OnboardingLink {
 export const SOCIAL_LINKS: OnboardingLink[] = [
   { label: 'GitHub', href: 'https://github.com/theoryzhenkov/posthaste' },
   { label: 'Discord', href: 'https://discord.gg/VZc4fUPpjG' },
-  { label: 'Website', href: 'https://posthaste.theor.net' },
+  { label: 'Website', href: 'https://posthaste.apps.theor.net' },
 ]
 
 export const DONATION_LINK: OnboardingLink = {

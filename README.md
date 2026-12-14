@@ -4,13 +4,13 @@
 
 Posthaste is a fast & smart local email workstation. Posthaste adapts to your workflow, whenever you want smart command palette, custom scripting, MCP server, themes, integrations with your personal tools, and other things. 
 
-[posthaste.theor.net](https://posthaste.theor.net)
+[posthaste.apps.theor.net](https://posthaste.apps.theor.net)
 
 ## Install
 
 Download a build for your platform from the
 [releases page](https://github.com/theoryzhenkov/posthaste/releases) or
-[posthaste.theor.net](https://posthaste.theor.net/releases):
+[posthaste.apps.theor.net](https://posthaste.apps.theor.net/releases):
 
 - **macOS** — signed and notarized `.dmg`.
 - **Windows** — NSIS `.exe` installer.
@@ -29,7 +29,7 @@ common dev commands (`just` lists them).
 ## Docs
 
 Full documentation lives at
-**[posthaste.theor.net/docs](https://posthaste.theor.net/docs)**.
+**[posthaste.apps.theor.net/docs](https://posthaste.apps.theor.net/docs)**.
 
 ## Contributing
 

@@ -9,7 +9,7 @@ import rehypeDocLinks from './rehype-doc-links.mjs'
 // (see `src/content.config.ts`), so Starlight's routes never collide with the
 // hand-built pages.
 export default defineConfig({
-  site: 'https://posthaste.theor.net',
+  site: 'https://posthaste.apps.theor.net',
   integrations: [
     react(),
     starlight({

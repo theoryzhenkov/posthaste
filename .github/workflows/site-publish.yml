@@ -2,7 +2,7 @@ name: Publish site image
 
 # Builds the public website (apps/site) into an nginx container and pushes it to
 # GHCR. tars' docker-auto-update timer pulls :latest within ~5 min and restarts
-# posthaste.theor.net.
+# posthaste.apps.theor.net.
 #
 # Release notes are generated AT BUILD TIME here (the "Sync release notes" step
 # below), reconciling apps/site/src/content/releases/*.md against the live set of
