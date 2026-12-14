@@ -620,7 +620,7 @@ impl MailService {
                 })
                 .await?
             };
-            for (message_id, diff) in touched.iter().zip(diffs.into_iter()) {
+            for (message_id, diff) in touched.iter().zip(diffs) {
                 // A content op's derived row changes identity to the provider's
                 // when truncated: the local/provisional id has no base row, so
                 // once the derived entry retires echo `deleted` so the client
