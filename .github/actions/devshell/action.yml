@@ -1,0 +1,16 @@
+name: Nix devshell
+description: >
+  Install nix and export the flake's devshell (Rust from rust-toolchain.toml,
+  bun, just, Stalwart, linkers and system libraries, all pinned by flake.lock)
+  to every later step of the job, so CI runs the checks in the same
+  environment as a developer's `nix develop`.
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v32
+      with:
+        github_access_token: ${{ github.token }}
+    # Everything except the Rust toolchain substitutes from cache.nixos.org
+    # (~1 GB on Linux); the toolchain comes from static.rust-lang.org. No
+    # GitHub-side store cache: it would cost more quota than it saves.
+    - uses: nicknovitski/nix-develop@v1

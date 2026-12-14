@@ -9,29 +9,23 @@ permissions:
   contents: read
 
 jobs:
+  # Check jobs run inside the nix devshell (.github/actions/devshell) and call
+  # the same just recipes a developer runs, so a toolchain or system-library
+  # difference between CI and a desk cannot exist. Release builds
+  # (release.yml, and desktop-package below, which mirrors them) stay on
+  # rustup: nix-linked binaries are not distributable and Windows has no nix.
   rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: ./.github/actions/devshell
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-rust
           cache-on-failure: true
-      - name: Install Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            mold \
-            patchelf
-      - run: cargo fmt --all -- --check
-      # posthaste-bench (profiling harness) is built/run by profile.yml, not here.
-      - run: cargo clippy --workspace --all-targets --exclude posthaste-bench -- -D warnings
-      - run: cargo test --workspace --exclude posthaste-bench
+      - run: just backend fmt-check
+      - run: just backend check
+      - run: just backend test
 
   # The same clippy + test gate on macOS. Linux-only CI let three macOS
   # breakages (a cfg-gated clippy lint, a /var vs /private/var path test, an
@@ -40,13 +34,13 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: ./.github/actions/devshell
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-rust-macos
           cache-on-failure: true
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: just backend check
+      - run: just backend test
 
   # HARD send-path gate (RFC send-path-gate): a live-Stalwart end-to-end proof
   # that a send FILES INTO SENT and NOT DRAFTS — the beta-blocking regression
@@ -56,33 +50,24 @@ jobs:
   # This job is REQUIRED — no continue-on-error. It runs the dedicated
   # regression test plus the parity test whose send assertions are the exact
   # filing invariants (in Sent, not in Drafts, inbox delivery asserted for the
-  # self-send), both living in apps/client/backend (posthaste-client-backend)
-  # and mirrored locally by `just backend send-gate`. Stalwart is provisioned
-  # DETERMINISTICALLY (pinned version + SHA-256, no `latest`, no private nix
-  # flake) by the same script the dev stack documents; it fetches BOTH the
-  # server and stalwart-cli (seed.sh needs the CLI to import the fixture
-  # maildir). The StalwartFixture spawns the server on dynamic loopback ports
-  # (no service container), and delivery is local Stalwart→Stalwart, so no
-  # network is touched after provisioning.
+  # self-send), both living in apps/client/backend (posthaste-client-backend).
+  # It runs `just backend send-gate`, the recipe a developer runs. The devshell
+  # pins Stalwart (server + stalwart-cli, which seed.sh needs to import the
+  # fixture maildir) through flake.lock. The StalwartFixture spawns the server
+  # on dynamic loopback ports (no service container), and delivery is local
+  # Stalwart→Stalwart, so the gate touches no network once the shell is up.
   send-path-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: ./.github/actions/devshell
       - uses: Swatinem/rust-cache@v2
         with:
           # Reuse the `rust` job's build cache to keep this gate fast.
           shared-key: ci-rust
           cache-on-failure: true
-      - name: Provision pinned Stalwart (server + CLI)
-        run: bash tools/dev/stalwart/provision-ci.sh
       - name: Send-path gate (regression + parity send assertions)
-        env:
-          POSTHASTE_STALWART_INTEGRATION: "1"
-        run: |
-          cargo test -p posthaste-client-backend \
-            --test stalwart_send_regression \
-            --test stalwart_provider_parity
+        run: just backend send-gate
 
   # The integrated app's frontend (apps/client/frontend): typecheck + tests +
   # production build. Its backend/model crates are covered by the `rust` job
@@ -92,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/devshell
       - name: Cache Bun download cache
         uses: actions/cache@v4
         with:
@@ -115,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/devshell
       - name: Cache Bun download cache
         uses: actions/cache@v4
         with:
@@ -181,19 +166,17 @@ jobs:
 
   # HARD live gate for the integrated backend: the full loop (account -> sync
   # -> inject -> converge -> command -> counts) plus the new-surfaces scenario
-  # against a real pinned Stalwart — same deterministic provisioning as
-  # send-path-gate. Required, no continue-on-error.
+  # against a real pinned Stalwart — the devshell's, as in send-path-gate.
+  # Required, no continue-on-error.
   integrated-live-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: ./.github/actions/devshell
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-rust
           cache-on-failure: true
-      - name: Provision pinned Stalwart (server + CLI)
-        run: bash tools/dev/stalwart/provision-ci.sh
       - name: Integrated-app live gate
         env:
           POSTHASTE_STALWART_INTEGRATION: "1"
@@ -203,7 +186,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/devshell
       - name: Cache Bun download cache
         uses: actions/cache@v4
         with:
@@ -222,16 +205,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
-      - uses: extractions/setup-just@v3
+      - uses: ./.github/actions/devshell
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-lab-rust
           cache-on-failure: true
-      - name: Install Linux linker
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mold
       - name: Lab smoke
         id: lab_smoke
         run: just lab smoke
