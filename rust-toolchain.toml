@@ -1,8 +1,8 @@
-# One Rust toolchain for CI and local builds. CI installs it through rustup;
-# the nix devshell provides rustc from nixpkgs, which must stay on the same
-# version (check with `rustc --version` inside `nix develop`). Bump both
-# together: an unpinned "stable" in CI picks up new clippy lints on its own
-# schedule and turns main red without any code change.
+# The one Rust toolchain pin. rustup reads this file in CI and release builds;
+# the nix devshell builds the same toolchain from it through
+# theor-project.lib.rustToolchainFromFile (rust-overlay). Bump the channel here
+# only. An unpinned "stable" picks up new clippy lints on its own schedule and
+# turns main red without any code change.
 [toolchain]
 channel = "1.94.0"
-components = ["rustfmt", "clippy"]
+components = ["rustfmt", "clippy", "rust-analyzer", "rust-src"]
