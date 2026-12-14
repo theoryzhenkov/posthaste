@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -115,8 +116,8 @@ async fn stalwart_jmap_and_imap_sync_project_equivalent_fixture_messages() {
             &AccountId::test("jmap-stalwart"),
             &target.id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: vec!["$seen".to_string()],
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set(["$seen"]),
             },
         )
         .await

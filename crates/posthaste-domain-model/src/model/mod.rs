@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::{Display, Formatter};
 use std::pin::Pin;
 
@@ -11,7 +12,7 @@ use time::OffsetDateTime;
 use crate::{
     cache::{CacheFetchUnit, CachePolicy},
     imap::{ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey},
-    ConfigError, ProviderKind,
+    ConfigError, Keyword, ProviderKind,
 };
 
 /// Error returned when an identifier is constructed from an empty string.

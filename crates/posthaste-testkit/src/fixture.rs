@@ -9,8 +9,10 @@
 //! Only `driver = "mock"` is supported today; JMAP / provider-state fixtures
 //! land with the live read-path (see `docs/eph/PLAN-L2-testkit-roadmap`).
 
+use std::collections::BTreeSet;
+
 use crate::id;
-use posthaste_domain_model::{MailboxId, MessageId, MessageRecord, SystemKeyword, ThreadId};
+use posthaste_domain_model::{Keyword, MailboxId, MessageId, MessageRecord, ThreadId};
 
 /// A parsed fixture: a set of accounts with their messages.
 #[derive(Debug, serde::Deserialize)]
@@ -57,7 +59,7 @@ pub struct FixtureMessage {
     pub size: Option<i64>,
     /// Replaces the default `["$seen"]` keywords. `[]` clears them (unread).
     #[serde(default)]
-    pub keywords: Option<Vec<String>>,
+    pub keywords: Option<BTreeSet<Keyword>>,
     #[serde(default)]
     pub thread_id: Option<String>,
     #[serde(default)]
@@ -127,8 +129,8 @@ pub enum FixtureError {
 
 /// The default keyword set for a seeded message: `[$seen]` (read). Single
 /// source of truth for "a message with no declared keywords is read".
-fn default_keywords() -> Vec<String> {
-    vec![SystemKeyword::Seen.as_str().to_string()]
+fn default_keywords() -> BTreeSet<Keyword> {
+    BTreeSet::from([Keyword::SEEN])
 }
 
 /// The seeded-message baseline: a `MessageRecord` with stable defaults that

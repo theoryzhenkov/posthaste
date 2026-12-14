@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn list_tags_returns_user_keywords_with_counts() -> Result<(), StoreError> {
@@ -12,18 +13,12 @@ fn list_tags_returns_user_keywords_with_counts() -> Result<(), StoreError> {
         vec![
             MessageRecord {
                 id: MessageId::test("read-newsletter"),
-                keywords: vec!["$seen".to_string(), "newsletter".to_string()],
+                keywords: Keyword::test_set(["$seen", "newsletter"]),
                 ..sample_message("read-newsletter", "inbox", Some("mime-read-newsletter"))
             },
             MessageRecord {
                 id: MessageId::test("unread-newsletter"),
-                keywords: vec![
-                    "newsletter".to_string(),
-                    "work".to_string(),
-                    String::new(),
-                    "   ".to_string(),
-                    "$custom".to_string(),
-                ],
+                keywords: Keyword::test_set(["newsletter", "work", "$custom"]),
                 ..sample_message("unread-newsletter", "inbox", Some("mime-unread-newsletter"))
             },
         ],

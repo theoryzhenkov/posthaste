@@ -46,7 +46,10 @@ pub(super) fn message(
         received_at: "2026-03-31T10:00:00Z".to_string(),
         size: 42,
         mailbox_ids: mailbox_ids.iter().map(|id| MailboxId::test(*id)).collect(),
-        keywords: keywords.iter().map(|keyword| keyword.to_string()).collect(),
+        keywords: keywords
+            .iter()
+            .map(|keyword| posthaste_domain_model::Keyword::test(keyword))
+            .collect(),
         body_text: Some(format!("Body {id}")),
         rfc_message_id: Some(format!("<{id}@example.test>")),
         ..MessageRecord::blank(MessageId::test(id), ThreadId::test(format!("thread-{id}")))

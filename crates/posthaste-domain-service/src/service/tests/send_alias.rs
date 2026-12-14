@@ -5,6 +5,7 @@
 //! no-ops when the send failed or was discarded.
 
 use super::*;
+use posthaste_domain_model::Keyword;
 
 fn send_request(subject: &str) -> SendMessageRequest {
     SendMessageRequest {
@@ -120,8 +121,8 @@ async fn state_assertion_on_an_unadopted_send_defers_without_blocking_the_drain(
             send_entity("m-42"),
             OperationKind::SetKeywords,
             serde_json::to_value(SetKeywordsCommand {
-                add: vec!["important".to_string()],
-                remove: vec![],
+                add: Keyword::test_set(["important"]),
+                remove: Keyword::test_set([]),
             })
             .unwrap(),
             None,

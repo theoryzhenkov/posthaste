@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn delta_sync_batch_deletes_local_locations_missing_from_remote_mailbox() {
@@ -173,7 +174,10 @@ fn gmail_partial_flag_delta_preserves_unobserved_existing_mailboxes() {
 
     assert_eq!(batch.messages.len(), 1);
     assert_eq!(batch.messages[0].id, message_id);
-    assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
+    assert_eq!(
+        batch.messages[0].keywords,
+        Keyword::test_set(["$flagged", "$seen"])
+    );
     assert_eq!(
         batch.messages[0]
             .mailbox_ids
@@ -251,7 +255,7 @@ fn gmail_starred_location_removal_unflags_remaining_message() {
 
     assert_eq!(batch.messages.len(), 1);
     assert_eq!(batch.messages[0].id, message_id);
-    assert_eq!(batch.messages[0].keywords, vec!["$seen"]);
+    assert_eq!(batch.messages[0].keywords, Keyword::test_set(["$seen"]));
     assert_eq!(
         batch.messages[0].mailbox_ids,
         vec![MailboxId::test("imap:mailbox:all")]

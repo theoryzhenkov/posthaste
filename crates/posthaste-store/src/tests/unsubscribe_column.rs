@@ -2,6 +2,7 @@
 //! the detail projection only, kept through target-less re-applies (COALESCE
 //! guard), and backfilled by the lazy body fetch for pre-column rows.
 
+use posthaste_domain_model::Keyword;
 use posthaste_domain_model::{FetchedBody, ListUnsubscribe};
 
 use super::*;
@@ -59,7 +60,7 @@ fn target_less_reapply_does_not_clobber_stored_targets() -> Result<(), StoreErro
     // delta from a path that did not carry the headers) must not erase the
     // parsed targets.
     let mut reapplied = metadata_only_message("newsletter-1", "inbox");
-    reapplied.keywords = vec!["$seen".to_string(), "$flagged".to_string()];
+    reapplied.keywords = Keyword::test_set(["$seen", "$flagged"]);
     reapplied.list_unsubscribe = None;
     seed_messages(&store, &account, vec![reapplied], "state-2")?;
 

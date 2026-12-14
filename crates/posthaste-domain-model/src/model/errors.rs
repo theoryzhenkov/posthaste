@@ -147,6 +147,13 @@ impl From<EmptyId> for StoreError {
     }
 }
 
+/// An invalid keyword read back from the local store is a corrupt row.
+impl From<crate::InvalidKeyword> for StoreError {
+    fn from(error: crate::InvalidKeyword) -> Self {
+        Self::Corruption(format!("row holds an invalid keyword: {error}"))
+    }
+}
+
 /// An empty id in a provider response is a provider fault, not our decode bug.
 impl From<EmptyId> for GatewayError {
     fn from(error: EmptyId) -> Self {

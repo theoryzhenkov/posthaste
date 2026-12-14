@@ -48,7 +48,7 @@ fn message_summary() -> domain::MessageSummary {
         is_read: false,
         is_flagged: true,
         mailbox_ids: vec![domain::MailboxId::test("inbox")],
-        keywords: vec!["$flagged".into()],
+        keywords: domain::Keyword::test_set(["$flagged"]),
         version: Some(7),
         rfc_message_id: Some("<x@example.com>".into()),
         in_reply_to: Some("<y@example.com>".into()),
@@ -147,8 +147,8 @@ fn structs_decode_strictly_from_domain_serialization() {
     assert_mirrors::<mirror::SetKeywordsCommand>(
         "SetKeywordsCommand",
         &domain::SetKeywordsCommand {
-            add: vec!["$seen".into()],
-            remove: vec!["$flagged".into()],
+            add: domain::Keyword::test_set(["$seen"]),
+            remove: domain::Keyword::test_set(["$flagged"]),
         },
     );
     assert_mirrors::<mirror::ReplaceMailboxesCommand>(
@@ -190,7 +190,7 @@ fn structs_decode_strictly_from_domain_serialization() {
                 mailboxes: true,
                 arrived: true,
             },
-            keywords: vec!["$seen".into()],
+            keywords: domain::Keyword::test_set(["$seen"]),
             mailbox_ids: vec![domain::MailboxId::test("inbox")],
             arrived_mailbox_ids: vec![domain::MailboxId::test("inbox")],
             projection: Some(message_summary()),

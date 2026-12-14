@@ -106,6 +106,7 @@ pub const OUTBOX_TRANSIENT_OP_SKIPPED: LogEvent = LogEvent::new("outbox.transien
 pub const JMAP_EMAIL_DELTA_COMPLETED: LogEvent = LogEvent::new("jmap.email.delta.completed");
 pub const JMAP_EMAIL_DELTA_STARTED: LogEvent = LogEvent::new("jmap.email.delta.started");
 pub const JMAP_EMAIL_DELTA_UNAVAILABLE: LogEvent = LogEvent::new("jmap.email.delta.unavailable");
+pub const JMAP_EMAIL_KEYWORD_DROPPED: LogEvent = LogEvent::new("jmap.email.keyword_dropped");
 pub const JMAP_EMAIL_FULL_IDS_FETCHED: LogEvent = LogEvent::new("jmap.email.full_ids_fetched");
 pub const JMAP_EMAIL_FULL_METADATA_PROGRESS: LogEvent =
     LogEvent::new("jmap.email.full_metadata_progress");
@@ -200,6 +201,7 @@ pub const IMAP_SMTP_SENT_MAILBOX_MISSING: LogEvent =
 pub const IMAP_SYNC_DISCOVERY_COMPLETED: LogEvent = LogEvent::new("imap.sync.discovery_completed");
 pub const IMAP_SYNC_FETCH_COMPLETED: LogEvent = LogEvent::new("imap.sync.fetch_completed");
 pub const IMAP_SYNC_FETCH_STARTED: LogEvent = LogEvent::new("imap.sync.fetch_started");
+pub const IMAP_SYNC_KEYWORD_DROPPED: LogEvent = LogEvent::new("imap.sync.keyword_dropped");
 
 pub const STORE_CACHE_ORPHANS_PRUNED: LogEvent = LogEvent::new("store.cache.orphans_pruned");
 /// Removing a staged (uncommitted) content-addressed body file failed during

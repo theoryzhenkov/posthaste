@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use posthaste_domain_model::{
     MailboxId, MailboxRecord, MessageId, MessageRecord, SyncBatch, SyncCursor, SyncObject, ThreadId,
 };
@@ -27,7 +28,7 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
             has_attachment: true,
             size: 512,
             mailbox_ids: vec![MailboxId::test("inbox")],
-            keywords: vec!["$flagged".to_string(), "$seen".to_string()],
+            keywords: Keyword::test_set(["$flagged", "$seen"]),
             body_html: None,
             body_text: None,
             raw_mime: None,
@@ -109,7 +110,7 @@ fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
             has_attachment: false,
             size: 256,
             mailbox_ids,
-            keywords: vec!["$seen".to_string()],
+            keywords: Keyword::test_set(["$seen"]),
             body_html: None,
             body_text: None,
             raw_mime: None,

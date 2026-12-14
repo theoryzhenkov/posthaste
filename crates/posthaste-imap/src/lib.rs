@@ -12,6 +12,7 @@ mod compose;
 mod discovery;
 mod error;
 mod fetch;
+mod flags;
 mod gateway;
 mod idle;
 mod mailbox;
@@ -38,15 +39,14 @@ pub use fetch::{
     fetched_header_from_items, fetched_header_from_items_with_metadata, ImapChangedSinceSnapshot,
     ImapFetchedHeaderWithMetadata, ImapMailboxHeaderSnapshot, ImapMailboxUidDeltaSnapshot,
 };
+pub use flags::{imap_flag_keywords, imap_flags_for_keywords};
 pub use gateway::LiveImapSmtpGateway;
 pub use mailbox::selected_mailbox_from_examine;
 pub use message::{
-    imap_flag_keywords, imap_header_message_record, imap_header_message_record_with_gmail_metadata,
-    ImapFetchedHeader, ImapMailboxMembershipSource, ImapMappedHeader,
+    imap_header_message_record, imap_header_message_record_with_gmail_metadata, ImapFetchedHeader,
+    ImapMailboxMembershipSource, ImapMappedHeader,
 };
-pub use mutation::{
-    imap_flags_for_keywords, imap_mailbox_replacement_delta, ImapMailboxReplacementDelta,
-};
+pub use mutation::{imap_mailbox_replacement_delta, ImapMailboxReplacementDelta};
 pub use session::{ImapSessionManager, IMAP_MAX_SESSIONS_PER_ACCOUNT};
 pub use smtp::{
     build_smtp_message, render_smtp_markdown, send_smtp_message, send_smtp_messages,

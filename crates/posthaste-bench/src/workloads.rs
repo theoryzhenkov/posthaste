@@ -6,9 +6,11 @@
 //! iai-callgrind regression gate all share one source of truth. Fixtures are
 //! fully synthetic and require no network or external services.
 
+use std::collections::BTreeSet;
+
 use posthaste_domain_model::{
     AccountId, ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapUid, ImapUidValidity,
-    MailboxId, MailboxRecord, MessageId, MessagePage, MessageRecord, MessageSortField,
+    Keyword, MailboxId, MailboxRecord, MessageId, MessagePage, MessageRecord, MessageSortField,
     MessageSummary, Recipient, SortDirection, SyncBatch, SyncCursor, SyncObject, ThreadId,
 };
 use posthaste_domain_service::{
@@ -76,9 +78,9 @@ pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
                 size: 1024 + (i as i64 % 4096),
                 mailbox_ids: vec![id::<MailboxId>(mailbox)],
                 keywords: if i % 3 == 0 {
-                    vec!["$seen".to_string()]
+                    BTreeSet::from([Keyword::SEEN])
                 } else {
-                    Vec::new()
+                    BTreeSet::new()
                 },
                 body_html: Some(format!(
                     "<p>{word} body for message {i}. Lorem ipsum dolor sit amet.</p>"
@@ -296,10 +298,8 @@ fn overlay_flag_fold(fixture: &Fixture, id: &MessageId) {
         .read_base_message_record(&fixture.account, id)
         .expect("read base record")
         .expect("seeded message exists");
-    if record.keywords.iter().any(|keyword| keyword == "$flagged") {
-        record.keywords.retain(|keyword| keyword != "$flagged");
-    } else {
-        record.keywords.push("$flagged".to_string());
+    if !record.keywords.remove(&Keyword::FLAGGED) {
+        record.keywords.insert(Keyword::FLAGGED);
     }
     fixture
         .store
@@ -342,7 +342,7 @@ fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
             index % 24
         );
         if offset % 5 == 0 {
-            message.keywords = vec!["$seen".to_string(), "$flagged".to_string()];
+            message.keywords = BTreeSet::from([Keyword::SEEN, Keyword::FLAGGED]);
         }
     }
 

@@ -65,7 +65,7 @@ fn overlay_row_overrides_base_for_rule_queries() -> Result<(), StoreError> {
     // archive. The base row still says read+inbox; the overlay must win on
     // every axis the strangled path reads.
     let mut folded = sample_message("message-1", "archive", None);
-    folded.keywords = vec![];
+    folded.keywords = Keyword::test_set([]);
     store.upsert_overlay_message(&account, &folded)?;
 
     // Keyword predicate: message-1 no longer matches $seen; message-2 does.
@@ -143,7 +143,7 @@ fn overlay_only_row_appears_before_any_sync() -> Result<(), StoreError> {
     // A pending draft create: no base row exists yet.
     let mut draft = sample_message("draft-local-1", "drafts", None);
     draft.subject = Some("Unsent draft".to_string());
-    draft.keywords = vec!["$draft".to_string()];
+    draft.keywords = Keyword::test_set(["$draft"]);
     store.upsert_overlay_message(&account, &draft)?;
 
     assert_eq!(
@@ -178,7 +178,7 @@ fn refold_upsert_replaces_prior_overlay_state() -> Result<(), StoreError> {
     seeded(&store, &account)?;
 
     let mut first_fold = sample_message("message-1", "archive", None);
-    first_fold.keywords = vec![];
+    first_fold.keywords = Keyword::test_set([]);
     store.upsert_overlay_message(&account, &first_fold)?;
 
     // Refold (base changed under the pending effect, or a second op folded
@@ -199,7 +199,7 @@ fn refold_upsert_replaces_prior_overlay_state() -> Result<(), StoreError> {
         .find(|item| item.id.as_str() == "message-1")
         .expect("refolded message pages");
     assert_eq!(row.mailbox_ids, vec![MailboxId::test("trash")]);
-    assert_eq!(row.keywords, vec!["$seen".to_string()]);
+    assert_eq!(row.keywords, Keyword::test_set(["$seen"]));
     assert!(row.is_read, "is_read re-derived from the second fold");
     Ok(())
 }
@@ -232,7 +232,7 @@ fn strangled_read_ports_serve_the_fold() -> Result<(), StoreError> {
 
     // Fold: message-1 moved inbox→archive with a tag keyword, unread.
     let mut folded = sample_message("message-1", "archive", None);
-    folded.keywords = vec!["urgent".to_string()];
+    folded.keywords = Keyword::test_set(["urgent"]);
     store.upsert_overlay_message(&account, &folded)?;
 
     // list_messages honors the folded membership on both filter branches.
@@ -298,7 +298,7 @@ fn mailbox_counts_track_the_fold_instantly() -> Result<(), StoreError> {
 
     // Fold: message-1 moves inbox→archive AND goes unread.
     let mut folded = sample_message("message-1", "archive", None);
-    folded.keywords = vec![];
+    folded.keywords = Keyword::test_set([]);
     store.upsert_overlay_message(&account, &folded)?;
     let after_fold = counts(&store)?;
     assert!(

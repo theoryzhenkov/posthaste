@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[tokio::test]
 async fn archive_mutation_folds_into_overlay() {
@@ -204,8 +205,8 @@ async fn destroy_supersedes_pending_assertions() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -247,8 +248,8 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -284,7 +285,7 @@ async fn mixed_message_mutations_fold_cumulatively_into_overlay() {
             .as_ref()
             .expect("state assertions fold to a row, not a tombstone");
         assert!(
-            row.keywords.iter().any(|keyword| keyword == "$flagged"),
+            row.keywords.contains(&Keyword::test("$flagged")),
             "the earlier keyword assertion is preserved in the cumulative fold",
         );
         assert_eq!(
@@ -325,8 +326,8 @@ async fn stale_local_cursor_does_not_conflict_message_assertion_flush() {
             &account_id,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -556,8 +557,8 @@ async fn keyword_mutation_folds_into_overlay() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -573,7 +574,7 @@ async fn keyword_mutation_folds_into_overlay() {
         .as_ref()
         .expect("a keyword assertion folds to a row, not a tombstone");
     assert!(
-        row.keywords.iter().any(|keyword| keyword == "$flagged"),
+        row.keywords.contains(&Keyword::test("$flagged")),
         "the overlay row carries the flag folded over the synthetic base",
     );
     drop(overlay);
@@ -678,8 +679,8 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -712,7 +713,7 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
     // The flag's readback: the provider applied the flag but not (yet) the archive.
     let gateway = MutationGateway::with_revision(1);
     let mut readback = sample_message_record("message-1", 0, false);
-    readback.keywords = vec!["$flagged".to_string()];
+    readback.keywords = Keyword::test_set(["$flagged"]);
     gateway
         .readbacks
         .lock()
@@ -757,7 +758,7 @@ async fn settle_refolds_remaining_unsettled_ops_into_the_overlay() {
         "the still-unsettled archive op is refolded over the new base",
     );
     assert!(
-        row.keywords.iter().any(|keyword| keyword == "$flagged"),
+        row.keywords.contains(&Keyword::test("$flagged")),
         "the settled flag is carried in the readback base under the refold",
     );
 }
@@ -953,8 +954,8 @@ async fn poisoned_transient_op_stops_wedging_the_outbox_after_threshold() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -964,8 +965,8 @@ async fn poisoned_transient_op_stops_wedging_the_outbox_after_threshold() {
             &account,
             &MessageId::test("message-2"),
             &SetKeywordsCommand {
-                add: vec!["$seen".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$seen"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await

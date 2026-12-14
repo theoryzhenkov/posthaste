@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use posthaste_domain_model::{GatewayError, MailboxId, MessageId, SetKeywordsCommand, SyncObject};
 use serde_json::{json, Value};
 
@@ -10,8 +11,8 @@ fn set_keywords_request_uses_null_to_remove_seen() {
         Some("state-1"),
         &MessageId::test("message-1"),
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: vec!["$seen".to_string()],
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set(["$seen"]),
         },
     );
 

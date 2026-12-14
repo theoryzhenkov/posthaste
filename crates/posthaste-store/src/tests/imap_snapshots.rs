@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 // spec: docs/L0-testing#store-reconciliation-contracts
 // spec: docs/L1-sync#imap-locations
@@ -47,7 +48,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
     let canonical_message = MessageRecord {
         id: message_id.clone(),
         mailbox_ids: vec![sent_id.clone(), starred_id],
-        keywords: vec!["$flagged".to_string(), "$seen".to_string()],
+        keywords: Keyword::test_set(["$flagged", "$seen"]),
         ..sample_message(message_id.as_str(), sent_id.as_str(), Some("mime"))
     };
 
@@ -75,7 +76,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
             mailboxes: vec![sent_mailbox, starred_mailbox],
             messages: vec![MessageRecord {
                 mailbox_ids: vec![sent_id],
-                keywords: vec!["$seen".to_string()],
+                keywords: Keyword::test_set(["$seen"]),
                 ..sample_message(message_id.as_str(), "imap:sent", Some("mime"))
             }],
             imap_mailbox_states: Vec::new(),

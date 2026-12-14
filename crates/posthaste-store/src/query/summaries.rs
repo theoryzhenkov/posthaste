@@ -70,7 +70,7 @@ pub(crate) fn hydrate_message_summaries(
                 is_read: row.is_read,
                 is_flagged: row.is_flagged,
                 mailbox_ids: mailbox_ids.next().unwrap_or_default(),
-                keywords: keywords.next().unwrap_or_default(),
+                keywords: keywords.next().unwrap_or_default().into_iter().collect(),
                 version: versions.next().flatten(),
                 rfc_message_id: extra.rfc_message_id,
                 in_reply_to: extra.in_reply_to,
@@ -273,13 +273,13 @@ fn fetch_mailbox_ids_bulk(
 fn fetch_keywords_bulk(
     connection: &Connection,
     rows: &[MessageSummaryRow],
-) -> Result<Vec<Vec<String>>, StoreError> {
+) -> Result<Vec<Vec<Keyword>>, StoreError> {
     fetch_message_values_bulk(
         connection,
         rows,
         "message_keyword_effective",
         "keyword",
-        |row| row.get(1),
+        |row| keyword_column(row, 1),
     )
 }
 

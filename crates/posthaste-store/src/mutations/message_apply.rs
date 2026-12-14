@@ -156,8 +156,8 @@ pub(crate) fn upsert_message_record_tx(
             message.received_at,
             bool_to_i64(message.has_attachment),
             message.size,
-            bool_to_i64(message.keywords.iter().any(|keyword| keyword == "$seen")),
-            bool_to_i64(message.keywords.iter().any(|keyword| keyword == "$flagged")),
+            bool_to_i64(message.keywords.contains(&Keyword::SEEN)),
+            bool_to_i64(message.keywords.contains(&Keyword::FLAGGED)),
             message.rfc_message_id,
             message.in_reply_to,
             serde_json::to_string(&message.references).map_err(json_to_store_error)?,
@@ -234,7 +234,7 @@ pub(crate) fn replace_message_keywords_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     message_id: &MessageId,
-    keywords: &[String],
+    keywords: &BTreeSet<Keyword>,
 ) -> Result<(), StoreError> {
     tx.execute_cached(
         "DELETE FROM message_keyword WHERE account_id = ?1 AND message_id = ?2",
@@ -245,7 +245,7 @@ pub(crate) fn replace_message_keywords_tx(
         tx.execute_cached(
             "INSERT INTO message_keyword (account_id, message_id, keyword)
              VALUES (?1, ?2, ?3)",
-            params![account_id.as_str(), message_id.as_str(), keyword],
+            params![account_id.as_str(), message_id.as_str(), keyword.as_str()],
         )
         .map_err(sql_to_store_error)?;
     }

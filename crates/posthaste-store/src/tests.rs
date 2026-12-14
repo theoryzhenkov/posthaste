@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use std::sync::Arc;
 
 use super::*;
@@ -22,7 +23,7 @@ fn sample_message(
         received_at: "2026-03-31T10:00:00Z".to_string(),
         size: 42,
         mailbox_ids: vec![MailboxId::test(account_mailbox)],
-        keywords: vec!["$seen".to_string()],
+        keywords: Keyword::test_set(["$seen"]),
         body_html: Some("<p>Hello</p>".to_string()),
         body_text: Some("Hello".to_string()),
         raw_mime: raw_mime.map(str::to_string),

@@ -1,5 +1,6 @@
 use super::helpers::{body_fetch_bytes, body_fetch_unit, estimated_body_bytes, message_age_days};
 use super::*;
+use posthaste_domain_model::Keyword;
 
 impl MailService {
     pub(crate) fn upsert_body_cache_candidates(
@@ -41,8 +42,8 @@ impl MailService {
                             .mailbox_ids
                             .iter()
                             .any(|mailbox_id| inbox_mailbox_ids.contains(mailbox_id)),
-                        unread: !message.keywords.iter().any(|keyword| keyword == "$seen"),
-                        flagged: message.keywords.iter().any(|keyword| keyword == "$flagged"),
+                        unread: !message.keywords.contains(&Keyword::SEEN),
+                        flagged: message.keywords.contains(&Keyword::FLAGGED),
                         thread_activity: 0.0,
                         sender_affinity: 0.0,
                         local_behavior: 0.0,

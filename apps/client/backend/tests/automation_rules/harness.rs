@@ -125,6 +125,9 @@ impl RuleHarness {
             .find(|message| message.id.as_str() == message_id)
             .expect("message should exist")
             .keywords
+            .into_iter()
+            .map(String::from)
+            .collect()
     }
 
     pub(super) fn message_mailboxes(&self, account_id: &str, message_id: &str) -> Vec<String> {

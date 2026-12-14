@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[tokio::test]
 async fn set_keywords_returns_updated_message_cursor() {
@@ -9,8 +10,8 @@ async fn set_keywords_returns_updated_message_cursor() {
             &MessageId::test("em-001"),
             Some("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -27,7 +28,7 @@ async fn set_keywords_returns_updated_message_cursor() {
         panic!("keyword change leaves the message present");
     };
     assert_eq!(message.id, MessageId::test("em-001"));
-    assert!(message.keywords.iter().any(|keyword| keyword == "$flagged"));
+    assert!(message.keywords.contains(&Keyword::test("$flagged")));
 }
 
 #[tokio::test]

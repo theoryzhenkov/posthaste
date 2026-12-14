@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use posthaste_query_grammar::parse_query;
 
 use super::*;
@@ -216,7 +217,7 @@ fn parsed_message_query_executes_richer_filters() -> Result<(), StoreError> {
                 source_thread_id: ThreadId::test("thread-match"),
                 subject: Some("Posthaste account created".to_string()),
                 mailbox_ids: vec![MailboxId::test("archive")],
-                keywords: Vec::new(),
+                keywords: Keyword::test_set([]),
                 ..sample_message("match", "archive", Some("mime-match"))
             },
             MessageRecord {
@@ -224,7 +225,7 @@ fn parsed_message_query_executes_richer_filters() -> Result<(), StoreError> {
                 source_thread_id: ThreadId::test("thread-match"),
                 subject: Some("Posthaste account created".to_string()),
                 mailbox_ids: vec![MailboxId::test("archive")],
-                keywords: vec!["$seen".to_string()],
+                keywords: Keyword::test_set(["$seen"]),
                 ..sample_message("read-message", "archive", Some("mime-read"))
             },
         ],
@@ -272,8 +273,8 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
         &MessageId::test("message-1"),
         None,
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set([]),
         },
     )?;
     let inbox = store.list_messages(&account, Some(&MailboxId::test("inbox")))?;

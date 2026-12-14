@@ -1,5 +1,7 @@
 use jmap_client::mailbox;
-use posthaste_domain_model::{AccountId, GatewayError, MessageId, SendMessageRequest};
+use posthaste_domain_model::{
+    AccountId, GatewayError, MessageId, SendMessageRequest, SystemKeyword,
+};
 
 use crate::compose::{recipient_to_address, render_markdown};
 use crate::live::{map_gateway_error, required_method_response, LiveJmapGateway};
@@ -61,10 +63,10 @@ pub(crate) async fn save_draft(
     {
         let email_obj = email_set.create_with_id(email_create_id.as_str());
         email_obj.mailbox_ids([drafts_mailbox_id.as_str()]);
-        email_obj.keyword("$draft", true);
+        email_obj.keyword(SystemKeyword::Draft.as_str(), true);
         // Your own draft is not "unread" to you (IMAP/JMAP convention: drafts
         // carry \Seen). Without it the draft syncs back as unread.
-        email_obj.keyword("$seen", true);
+        email_obj.keyword(SystemKeyword::Seen.as_str(), true);
         email_obj.from([(identity.name.as_str(), identity.email.as_str())]);
         // Stamp the stable draft identity so a resumed edit replaces this draft
         // in place across provider id rotation (read back on sync).

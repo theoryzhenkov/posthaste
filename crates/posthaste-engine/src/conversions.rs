@@ -1,8 +1,11 @@
+use std::collections::BTreeSet;
+
 use jmap_client::mailbox;
 use posthaste_domain_model::{
-    BlobId, GatewayError, MailboxId, MailboxRecord, MessageId, MessageRecord, Recipient,
+    BlobId, GatewayError, Keyword, MailboxId, MailboxRecord, MessageId, MessageRecord, Recipient,
     RFC3339_EPOCH,
 };
+use posthaste_observability::{events, ph_warn};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -32,6 +35,29 @@ pub(crate) fn to_mailbox_record(
         unread_emails: mailbox.unread_emails() as i64,
         total_emails: mailbox.total_emails() as i64,
     })
+}
+
+/// The message's keywords, canonicalized. A keyword that is not valid per RFC
+/// 8621 §4.1.1 is dropped with a warning rather than rejecting the record: a
+/// keyword is advisory metadata, and failing the record would wedge sync on a
+/// message the server re-serves unchanged.
+fn provider_keywords(email: &jmap_client::email::Email) -> BTreeSet<Keyword> {
+    email
+        .keywords()
+        .into_iter()
+        .filter_map(|raw| match Keyword::new(raw) {
+            Ok(keyword) => Some(keyword),
+            Err(error) => {
+                ph_warn!(
+                    events::JMAP_EMAIL_KEYWORD_DROPPED,
+                    keyword = %raw,
+                    error = %error,
+                    "dropping JMAP keyword that is not valid"
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 /// Convert a `jmap_client::email::Email` to the domain `MessageRecord`.
@@ -79,7 +105,7 @@ pub(crate) fn to_message_record(
             .into_iter()
             .map(MailboxId::new)
             .collect::<Result<_, _>>()?,
-        keywords: email.keywords().into_iter().map(String::from).collect(),
+        keywords: provider_keywords(email),
         body_html: None,
         body_text: None,
         raw_mime: None,

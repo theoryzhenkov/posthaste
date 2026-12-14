@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn mailbox_counters_track_membership_and_read_state_incrementally() -> Result<(), StoreError> {
@@ -8,7 +9,7 @@ fn mailbox_counters_track_membership_and_read_state_incrementally() -> Result<()
     setup_source(&store, &account, "Primary")?;
 
     let mut unread = sample_message("m-unread", "inbox", Some("mime-unread"));
-    unread.keywords = Vec::new();
+    unread.keywords = Keyword::test_set([]);
     seed_messages(
         &store,
         &account,
@@ -22,8 +23,8 @@ fn mailbox_counters_track_membership_and_read_state_incrementally() -> Result<()
         &MessageId::test("m-unread"),
         None,
         &SetKeywordsCommand {
-            add: vec!["$seen".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$seen"]),
+            remove: Keyword::test_set([]),
         },
     )?;
     assert_mailbox_counts(&store, &account, "inbox", 2, 0)?;

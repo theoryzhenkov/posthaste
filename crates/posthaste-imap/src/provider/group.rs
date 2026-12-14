@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use posthaste_domain_model::MailboxId;
 use posthaste_domain_model::{ImapMessageLocation, MessageRecord};
+use posthaste_domain_model::{Keyword, MailboxId};
 
 use crate::{message::ImapMailboxMembershipSource, ImapMappedHeader};
 
@@ -9,7 +9,7 @@ use crate::{message::ImapMailboxMembershipSource, ImapMappedHeader};
 pub(super) struct CanonicalMessageGroup {
     message: MessageRecord,
     mailbox_ids: BTreeSet<MailboxId>,
-    keywords: BTreeSet<String>,
+    keywords: BTreeSet<Keyword>,
     locations: Vec<ImapMessageLocation>,
     provider_labels_observed: bool,
     provider_absent_mailbox_ids: Option<BTreeSet<MailboxId>>,
@@ -49,7 +49,7 @@ impl CanonicalMessageGroup {
 
     pub(super) fn into_headers(mut self) -> Vec<ImapMappedHeader> {
         self.message.mailbox_ids = self.mailbox_ids.into_iter().collect();
-        self.message.keywords = self.keywords.into_iter().collect();
+        self.message.keywords = self.keywords;
         let mailbox_membership_source = if self.provider_labels_observed {
             ImapMailboxMembershipSource::ProviderLabels
         } else {

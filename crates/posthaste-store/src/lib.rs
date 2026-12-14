@@ -50,14 +50,15 @@ use posthaste_domain_model::{
     CommandResult, ConversationCursor, ConversationId, ConversationPage, ConversationSortField,
     ConversationSummary, ConversationView, DateUnit, DateValue, DomainEvent, EmptyId, EventFilter,
     EventLogBounds, FetchedBody, ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey,
-    ImapModSeq, ImapUid, ImapUidValidity, ListUnsubscribe, MailQueryCondition, MailQueryField,
-    MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
-    MailQueryValue, MailboxId, MailboxRole, MailboxSummary, MessageCursor, MessageDetail,
-    MessageId, MessagePage, MessageSortField, MessageSummary, Operation, OperationEntity,
-    OperationEntityKind, OperationId, OperationKind, OperationState, RawMessageRef, Recipient,
-    RevCursor, RevLogSnapshot, RevLogStep, SettledOperation, SortDirection, StoreError, SyncBatch,
-    SyncCursor, SyncObject, SyncReconciliation, TagSummary, ThreadId, ThreadView,
-    EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_BODY_CACHED, EVENT_TOPIC_MESSAGE_UPDATED,
+    ImapModSeq, ImapUid, ImapUidValidity, InvalidKeyword, Keyword, ListUnsubscribe,
+    MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
+    MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId, MailboxRole, MailboxSummary,
+    MessageCursor, MessageDetail, MessageId, MessagePage, MessageSortField, MessageSummary,
+    Operation, OperationEntity, OperationEntityKind, OperationId, OperationKind, OperationState,
+    RawMessageRef, Recipient, RevCursor, RevLogSnapshot, RevLogStep, SettledOperation,
+    SortDirection, StoreError, SyncBatch, SyncCursor, SyncObject, SyncReconciliation, TagSummary,
+    ThreadId, ThreadView, EVENT_TOPIC_MAILBOX_UPDATED, EVENT_TOPIC_MESSAGE_BODY_CACHED,
+    EVENT_TOPIC_MESSAGE_UPDATED,
 };
 use posthaste_domain_service::{
     cache_signal_rescore_priority, AutomationBackfillStore, BaseWrite, CacheStore,
@@ -77,7 +78,8 @@ use sha2::{Digest, Sha256};
 
 use crate::db::{
     bool_to_i64, configure_connection, id_column, io_to_store_error, json_to_store_error,
-    now_iso8601, optional_id_column, parse_sync_object, prepare_schema, sql_to_store_error,
+    keyword_column, now_iso8601, optional_id_column, parse_sync_object, prepare_schema,
+    sql_to_store_error,
 };
 use crate::mutations::{
     apply_message_body_tx, apply_sync_batch_tx, event_log_bounds as event_log_bounds_query,

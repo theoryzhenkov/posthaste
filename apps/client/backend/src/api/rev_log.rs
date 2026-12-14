@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use axum::http::StatusCode;
 use posthaste_client_models::{ApiErrorKind, RedoIntent, RevLogQuery, RevLogResult, UndoIntent};
 use posthaste_domain_model::{
-    AccountId, DomainEvent, MailboxId, MessageId, ReplaceMailboxesCommand, RevLogSnapshot,
+    AccountId, DomainEvent, Keyword, MailboxId, MessageId, ReplaceMailboxesCommand, RevLogSnapshot,
     RevLogStep, SetKeywordsCommand,
 };
 use serde::Deserialize;
@@ -26,7 +26,7 @@ use crate::AppState;
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 struct StepDiff {
-    keywords: FacetDelta<String>,
+    keywords: FacetDelta<Keyword>,
     mailboxes: FacetDelta<MailboxId>,
 }
 
@@ -135,8 +135,8 @@ async fn apply_diff(
                 account_id,
                 message_id,
                 &SetKeywordsCommand {
-                    add: diff.keywords.added.clone(),
-                    remove: diff.keywords.removed.clone(),
+                    add: diff.keywords.added.iter().cloned().collect(),
+                    remove: diff.keywords.removed.iter().cloned().collect(),
                 },
             )
             .await?;

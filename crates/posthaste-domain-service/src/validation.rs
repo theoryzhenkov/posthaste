@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::ConfigSnapshot;
 use posthaste_domain_model::{
     AccountAppearance, AccountDriver, AccountId, AccountSettings, AutomationAction, AutomationRule,
-    ImapTransportSettings, SmartMailboxId, SmtpTransportSettings, ValidationError,
+    ImapTransportSettings, Keyword, SmartMailboxId, SmtpTransportSettings, ValidationError,
 };
 
 pub fn validate_snapshot(snapshot: &ConfigSnapshot) -> Result<(), Vec<ValidationError>> {
@@ -273,7 +273,7 @@ fn automation_rule_errors(rules: &[AutomationRule]) -> Vec<ValidationError> {
         for action in &rule.actions {
             match action {
                 AutomationAction::ApplyTag { tag } | AutomationAction::RemoveTag { tag }
-                    if tag.trim().is_empty() || tag.starts_with('$') =>
+                    if tag.starts_with('$') || Keyword::new(tag).is_err() =>
                 {
                     errors.push(ValidationError::InvalidAccount(
                         "automation tag must be a non-system keyword".to_string(),

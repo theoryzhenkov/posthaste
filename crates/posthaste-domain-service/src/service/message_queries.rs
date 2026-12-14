@@ -510,8 +510,8 @@ pub(crate) fn intent_fold_effect(
     Ok(match intent {
         posthaste_domain_model::MailIntent::SetKeywords(command) => {
             Some(FoldEffect::Assert(MessageAssertion::SetKeywords {
-                add: command.add,
-                remove: command.remove,
+                add: command.add.into_iter().map(String::from).collect(),
+                remove: command.remove.into_iter().map(String::from).collect(),
             }))
         }
         posthaste_domain_model::MailIntent::ReplaceMailboxes(command) => {
@@ -558,7 +558,10 @@ pub(crate) fn project_record(
 ) -> Result<Option<posthaste_domain_model::MessageRecord>, ServiceError> {
     let assertions = message_assertions(remaining_ops, record.id.as_str())?;
     let base = MessageFoldState {
-        keywords: std::mem::take(&mut record.keywords),
+        keywords: std::mem::take(&mut record.keywords)
+            .into_iter()
+            .map(String::from)
+            .collect(),
         mailbox_ids: record
             .mailbox_ids
             .iter()
@@ -568,7 +571,12 @@ pub(crate) fn project_record(
     match replay_message(base, &assertions) {
         MessageOutcome::Removed => Ok(None),
         MessageOutcome::Present(state) => {
-            record.keywords = state.keywords;
+            record.keywords = state
+                .keywords
+                .into_iter()
+                .map(Keyword::try_from)
+                .collect::<Result<_, _>>()
+                .map_err(StoreError::from)?;
             record.mailbox_ids = state
                 .mailbox_ids
                 .into_iter()

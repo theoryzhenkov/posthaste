@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
@@ -94,7 +95,10 @@ fn gmail_sync_canonicalizes_one_message_observed_in_multiple_mailboxes() {
             MailboxId::test("imap:mailbox:starred")
         ]
     );
-    assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
+    assert_eq!(
+        batch.messages[0].keywords,
+        Keyword::test_set(["$flagged", "$seen"])
+    );
     assert_eq!(batch.imap_message_locations.len(), 3);
     assert!(batch
         .imap_message_locations
@@ -190,7 +194,10 @@ fn gmail_sync_prefers_x_gm_msgid_over_differing_or_missing_rfc_message_id() {
             MailboxId::test("imap:mailbox:inbox")
         ]
     );
-    assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
+    assert_eq!(
+        batch.messages[0].keywords,
+        Keyword::test_set(["$flagged", "$seen"])
+    );
     assert_eq!(batch.imap_message_locations.len(), 2);
     assert!(batch.imap_message_locations.iter().any(|location| {
         location.mailbox_id == inbox.mailbox_id

@@ -78,7 +78,7 @@ pub(crate) fn set_keywords_tx(
     command: &SetKeywordsCommand,
 ) -> Result<CommandResult, StoreError> {
     let existing_keywords = fetch_keywords_tx(tx, account_id, message_id)?;
-    let mut keywords: BTreeSet<_> = existing_keywords.into_iter().collect();
+    let mut keywords = existing_keywords;
     for keyword in &command.add {
         keywords.insert(keyword.clone());
     }
@@ -93,7 +93,7 @@ pub(crate) fn set_keywords_tx(
     for keyword in &keywords {
         tx.execute_cached(
             "INSERT INTO message_keyword (account_id, message_id, keyword) VALUES (?1, ?2, ?3)",
-            params![account_id.as_str(), message_id.as_str(), keyword],
+            params![account_id.as_str(), message_id.as_str(), keyword.as_str()],
         )
         .map_err(sql_to_store_error)?;
     }
@@ -104,8 +104,8 @@ pub(crate) fn set_keywords_tx(
         params![
             account_id.as_str(),
             message_id.as_str(),
-            bool_to_i64(keywords.contains("$seen")),
-            bool_to_i64(keywords.contains("$flagged"))
+            bool_to_i64(keywords.contains(&Keyword::SEEN)),
+            bool_to_i64(keywords.contains(&Keyword::FLAGGED))
         ],
     )
     .map_err(sql_to_store_error)?;
@@ -121,7 +121,7 @@ pub(crate) fn set_keywords_tx(
     let payload = json!({
         "messageId": message_id.as_str(),
         "changes": { "keywords": true },
-        "keywords": keywords.iter().cloned().collect::<Vec<_>>(),
+        "keywords": &keywords,
         "assertion": assertion,
         "projection": &detail.summary,
     });

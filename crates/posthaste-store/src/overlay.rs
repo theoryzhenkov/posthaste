@@ -289,8 +289,8 @@ fn upsert_overlay_tx(
     account_id: &AccountId,
     message: &posthaste_domain_model::MessageRecord,
 ) -> Result<(), StoreError> {
-    let seen = message.keywords.iter().any(|keyword| keyword == "$seen");
-    let flagged = message.keywords.iter().any(|keyword| keyword == "$flagged");
+    let seen = message.keywords.contains(&Keyword::SEEN);
+    let flagged = message.keywords.contains(&Keyword::FLAGGED);
     let to_json = serde_json::to_string(&message.to).map_err(json_to_store_error)?;
     let cc_json = serde_json::to_string(&message.cc).map_err(json_to_store_error)?;
     let bcc_json = serde_json::to_string(&message.bcc).map_err(json_to_store_error)?;
@@ -380,7 +380,7 @@ fn upsert_overlay_tx(
                 insert_mailbox(mailbox_id.as_str())?;
             }
             for keyword in &message.keywords {
-                insert_keyword(keyword)?;
+                insert_keyword(keyword.as_str())?;
             }
             Ok(())
         },
@@ -479,10 +479,10 @@ fn read_overlay_on(
         .map_err(sql_to_store_error)?;
     let keywords = keyword_statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            row.get::<_, String>(0)
+            keyword_column(row, 0)
         })
         .map_err(sql_to_store_error)?
-        .collect::<Result<Vec<_>, _>>()
+        .collect::<Result<BTreeSet<_>, _>>()
         .map_err(sql_to_store_error)?;
     Ok(Some(Some(posthaste_domain_model::MessageRecord {
         subject,
@@ -588,10 +588,10 @@ fn read_base_on(
         .map_err(sql_to_store_error)?;
     let keywords = keyword_statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            row.get::<_, String>(0)
+            keyword_column(row, 0)
         })
         .map_err(sql_to_store_error)?
-        .collect::<Result<Vec<_>, _>>()
+        .collect::<Result<BTreeSet<_>, _>>()
         .map_err(sql_to_store_error)?;
     Ok(Some(posthaste_domain_model::MessageRecord {
         id: message_id.clone(),

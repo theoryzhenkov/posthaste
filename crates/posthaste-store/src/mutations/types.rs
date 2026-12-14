@@ -8,7 +8,7 @@ pub(crate) struct ProjectionInputs {
 
 pub(crate) struct MessageBeforeApply {
     pub(crate) mailboxes: Vec<MailboxId>,
-    pub(crate) keywords: Vec<String>,
+    pub(crate) keywords: BTreeSet<Keyword>,
     pub(crate) conversation_id: Option<ConversationId>,
     pub(crate) existed: bool,
 }

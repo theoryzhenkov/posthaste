@@ -1,8 +1,7 @@
-use imap_client::imap_types::flag::Flag;
 use mail_parser::MessageParser;
 use posthaste_domain_model::{
     GmailLabel, ImapGmailMetadata, ImapMessageLocation, ImapModSeq, ImapSelectedMailbox, ImapUid,
-    MessageRecord, SystemKeyword, RFC3339_EPOCH,
+    MessageRecord, RFC3339_EPOCH,
 };
 use posthaste_domain_model::{MailboxId, MessageId, ThreadId};
 use posthaste_domain_service::{
@@ -10,9 +9,8 @@ use posthaste_domain_service::{
     recipients_from,
 };
 
+use crate::flags::imap_flag_keywords;
 use crate::ImapAdapterError;
-
-const IMAP_FLAG_FORWARDED: &str = "\\Forwarded";
 
 /// Header-level data fetched for one IMAP message.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -162,39 +160,6 @@ pub fn imap_header_message_record_with_gmail_metadata(
         mailbox_membership_source: ImapMailboxMembershipSource::SelectedMailbox,
         provider_absent_mailbox_ids: Vec::new(),
     })
-}
-
-/// Map IMAP system flags into the JMAP keyword vocabulary used by Posthaste.
-pub fn imap_flag_keywords(flags: &[String]) -> Vec<String> {
-    let mut keywords = flags
-        .iter()
-        .filter_map(|flag| {
-            if let Some(keyword) = imap_system_flag_keyword(flag) {
-                Some(keyword.as_str().to_string())
-            } else if !flag.starts_with('\\') {
-                Some(flag.clone())
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    keywords.sort();
-    keywords.dedup();
-    keywords
-}
-
-fn imap_system_flag_keyword(flag: &str) -> Option<SystemKeyword> {
-    if flag.eq_ignore_ascii_case(IMAP_FLAG_FORWARDED) {
-        return Some(SystemKeyword::Forwarded);
-    }
-
-    match Flag::try_from(flag).ok()? {
-        Flag::Seen => Some(SystemKeyword::Seen),
-        Flag::Flagged => Some(SystemKeyword::Flagged),
-        Flag::Answered => Some(SystemKeyword::Answered),
-        Flag::Draft => Some(SystemKeyword::Draft),
-        _ => None,
-    }
 }
 
 pub(crate) fn imap_flags_include_deleted(flags: &[String]) -> bool {

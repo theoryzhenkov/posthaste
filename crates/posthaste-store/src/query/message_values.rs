@@ -54,7 +54,7 @@ pub(crate) fn fetch_keywords_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     message_id: &MessageId,
-) -> Result<Vec<String>, StoreError> {
+) -> Result<BTreeSet<Keyword>, StoreError> {
     let mut statement = tx
         .prepare_cached(
             "SELECT keyword
@@ -65,10 +65,10 @@ pub(crate) fn fetch_keywords_tx(
         .map_err(sql_to_store_error)?;
     let rows = statement
         .query_map(params![account_id.as_str(), message_id.as_str()], |row| {
-            row.get(0)
+            keyword_column(row, 0)
         })
         .map_err(sql_to_store_error)?;
-    rows.collect::<Result<Vec<_>, _>>()
+    rows.collect::<Result<BTreeSet<_>, _>>()
         .map_err(sql_to_store_error)
 }
 

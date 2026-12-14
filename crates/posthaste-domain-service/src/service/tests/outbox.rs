@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 fn draft_request(subject: &str) -> SendMessageRequest {
     SendMessageRequest {
@@ -626,7 +627,7 @@ async fn permanently_failed_draft_stays_parked_with_its_row_and_body_visible() {
         .expect("effective read")
         .expect("the parked save's authored row stays visible after failure");
     assert_eq!(summary.subject.as_deref(), Some("Parked words"));
-    assert!(summary.keywords.iter().any(|keyword| keyword == "$draft"));
+    assert!(summary.keywords.contains(&Keyword::test("$draft")));
 
     // Its body stays retrievable — the parked op is the content authority.
     let content = service
@@ -2041,7 +2042,7 @@ async fn save_draft_folds_an_instant_overlay_row() {
         .expect("effective read")
         .expect("the queued save IS a visible draft row");
     assert_eq!(summary.subject.as_deref(), Some("Hello"));
-    assert!(summary.keywords.iter().any(|keyword| keyword == "$draft"));
+    assert!(summary.keywords.contains(&Keyword::test("$draft")));
     assert_eq!(
         summary.draft_id.as_deref(),
         Some(operation.entity.id.as_str())
@@ -2811,8 +2812,8 @@ async fn permanently_failed_intent_leaves_lane_and_ops_behind_settle() {
             &account,
             &MessageId::test("m-poison"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -2822,8 +2823,8 @@ async fn permanently_failed_intent_leaves_lane_and_ops_behind_settle() {
             &account,
             &MessageId::test("m-healthy"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await

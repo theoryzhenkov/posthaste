@@ -1,3 +1,5 @@
+use posthaste_domain_model::Keyword;
+
 use super::*;
 
 pub(super) fn sample_smart_mailbox() -> SmartMailbox {
@@ -41,7 +43,10 @@ pub(super) fn sample_source() -> AccountSettings {
     }
 }
 
-pub(super) fn sample_message_summary(id: &str, keywords: Vec<String>) -> MessageSummary {
+pub(super) fn sample_message_summary(
+    id: &str,
+    keywords: impl IntoIterator<Item = Keyword>,
+) -> MessageSummary {
     MessageSummary {
         id: MessageId::test(id),
         source_id: AccountId::test("primary"),
@@ -61,7 +66,7 @@ pub(super) fn sample_message_summary(id: &str, keywords: Vec<String>) -> Message
         is_read: false,
         is_flagged: false,
         mailbox_ids: vec![MailboxId::test("inbox")],
-        keywords,
+        keywords: keywords.into_iter().collect(),
         version: None,
         rfc_message_id: None,
         in_reply_to: None,

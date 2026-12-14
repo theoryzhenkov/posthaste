@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use posthaste_client_models::{DestroyMessageIntent, ReplaceMailboxesIntent, SetKeywordsIntent};
-use posthaste_domain_model::{now_iso8601, AccountId, Id, MessageId};
+use posthaste_domain_model::{now_iso8601, AccountId, Id, Keyword, MessageId};
 
 use super::command::finish_mail_command;
 use super::{offload_read, ApiFailure};
@@ -36,18 +36,17 @@ pub(crate) async fn set_keywords(
         .set_keywords(&intent.account_id, &intent.message_id, &intent.change)
         .await?;
     if let Some((current_keywords, _)) = before {
-        let current: BTreeSet<&str> = current_keywords.iter().map(String::as_str).collect();
-        let added: Vec<&String> = intent
+        let added: Vec<&Keyword> = intent
             .change
             .add
             .iter()
-            .filter(|keyword| !current.contains(keyword.as_str()))
+            .filter(|keyword| !current_keywords.contains(keyword))
             .collect();
-        let removed: Vec<&String> = intent
+        let removed: Vec<&Keyword> = intent
             .change
             .remove
             .iter()
-            .filter(|keyword| current.contains(keyword.as_str()))
+            .filter(|keyword| current_keywords.contains(keyword))
             .collect();
         record_step(
             app,
@@ -119,7 +118,7 @@ fn effective_state(
     app: &AppState,
     account_id: &AccountId,
     message_id: &MessageId,
-) -> Option<(Vec<String>, Vec<posthaste_domain_model::MailboxId>)> {
+) -> Option<(BTreeSet<Keyword>, Vec<posthaste_domain_model::MailboxId>)> {
     let summary = app
         .service
         .get_message_header(account_id, message_id)

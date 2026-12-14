@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::test_support::TempDirGuard;
+use posthaste_domain_model::Keyword;
 
 fn message_with(
     id: &str,
@@ -19,7 +20,7 @@ fn message_with(
         received_at: received_at.to_string(),
         size: 10,
         mailbox_ids: vec![MailboxId::test("inbox")],
-        keywords: vec!["$seen".to_string()],
+        keywords: Keyword::test_set(["$seen"]),
         rfc_message_id: Some(format!("<{id}@example.test>")),
         ..MessageRecord::blank(MessageId::test(id), ThreadId::test(id))
     }
@@ -266,7 +267,7 @@ fn reapplying_a_message_does_not_double_count() {
 
     // Re-ingest the same message (as a later sync would for a flag change).
     let mut updated = message;
-    updated.keywords = vec!["$seen".to_string(), "$flagged".to_string()];
+    updated.keywords = Keyword::test_set(["$seen", "$flagged"]);
     seed_messages(&store, &account, vec![updated], "cursor-2").expect("re-seed");
 
     let connection = store.read_connection().expect("read");

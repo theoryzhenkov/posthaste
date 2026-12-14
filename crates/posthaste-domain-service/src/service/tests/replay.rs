@@ -3,6 +3,7 @@
 //! rebuild must reproduce the exact same overlay plane and effective views.
 
 use super::*;
+use posthaste_domain_model::Keyword;
 
 fn draft_request(subject: &str) -> SendMessageRequest {
     SendMessageRequest {
@@ -55,8 +56,8 @@ async fn rebuild_reproduces_pending_assertion_rows() {
             &account,
             &MessageId::test("m-flag"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -225,8 +226,8 @@ async fn sync_base_write_rederives_under_pending_op() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -263,7 +264,7 @@ async fn sync_base_write_rederives_under_pending_op() {
         "the fresh base field shows through the re-derived row"
     );
     assert!(
-        summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        summary.keywords.contains(&Keyword::test("$flagged")),
         "the pending intent still folds on top of the rewritten base"
     );
 
@@ -290,10 +291,7 @@ async fn sync_base_write_rederives_under_pending_op() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        rederived
-            .keywords
-            .iter()
-            .any(|keyword| keyword == "$flagged"),
+        rederived.keywords.contains(&Keyword::test("$flagged")),
         "a wiped override row reappears from the op-derived sweep inventory"
     );
     assert_eq!(rederived.subject.as_deref(), Some("New subject"));
@@ -333,8 +331,8 @@ async fn assertion_over_vanished_base_row_stays_derivable() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -427,8 +425,8 @@ async fn aborted_sync_cycle_still_rederives_applied_chunks() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -473,7 +471,7 @@ async fn aborted_sync_cycle_still_rederives_applied_chunks() {
         "the chunk's base write re-derived the override before the abort"
     );
     assert!(
-        summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        summary.keywords.contains(&Keyword::test("$flagged")),
         "the pending intent still folds on top of the rewritten base"
     );
 }
@@ -498,8 +496,8 @@ async fn op_touched_row_ids_matches_refresh_relevance() {
             &account_id,
             &MessageId::test("m-assert"),
             &SetKeywordsCommand {
-                add: vec!["$seen".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$seen"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -596,8 +594,8 @@ async fn settled_op_keeps_folding_until_truncation() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -636,7 +634,7 @@ async fn settled_op_keeps_folding_until_truncation() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        summary.keywords.contains(&Keyword::test("$flagged")),
         "the settled op keeps folding: no flicker between settle and truncation",
     );
 
@@ -671,7 +669,7 @@ async fn settled_op_keeps_folding_until_truncation() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        !summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        !summary.keywords.contains(&Keyword::test("$flagged")),
         "after truncation base truth serves (the seeded base never carried \
          the flag — the flicker failure mode, not durable wrong state)",
     );
@@ -707,8 +705,8 @@ async fn rebuild_reproduces_settled_op_rows() {
             &account_id,
             &MessageId::test("m-settled"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -943,8 +941,8 @@ async fn sync_base_write_rederives_under_settled_op() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -980,7 +978,7 @@ async fn sync_base_write_rederives_under_settled_op() {
         "the fresh base field shows through the re-derived row",
     );
     assert!(
-        summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        summary.keywords.contains(&Keyword::test("$flagged")),
         "the settled op still folds on top of the rewritten base",
     );
 
@@ -1003,10 +1001,7 @@ async fn sync_base_write_rederives_under_settled_op() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        rederived
-            .keywords
-            .iter()
-            .any(|keyword| keyword == "$flagged"),
+        rederived.keywords.contains(&Keyword::test("$flagged")),
         "a wiped override row under a settled op reappears from the \
          log-derived inventory",
     );
@@ -1030,7 +1025,7 @@ async fn jmap_watermark_truncates_when_state_chain_passes() {
     let message_id = MessageId::test("m-watermark");
 
     let mut flagged = sample_message_record("m-watermark", 128, false);
-    flagged.keywords = vec!["$flagged".to_string()];
+    flagged.keywords = Keyword::test_set(["$flagged"]);
     service
         .flush_and_observe(
             &account_id,
@@ -1049,8 +1044,8 @@ async fn jmap_watermark_truncates_when_state_chain_passes() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -1096,7 +1091,7 @@ async fn jmap_watermark_truncates_when_state_chain_passes() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        summary.keywords.iter().any(|keyword| keyword == "$flagged"),
+        summary.keywords.contains(&Keyword::test("$flagged")),
         "base carries the settled effect: no flicker at truncation",
     );
 }
@@ -1131,8 +1126,8 @@ async fn imap_truncation_waits_for_cycle_started_after_settlement() {
             &account_id,
             &MessageId::test("m-cycle"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -1210,8 +1205,8 @@ async fn premature_truncation_serves_base_and_self_corrects() {
             &account_id,
             &message_id,
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -1258,17 +1253,14 @@ async fn premature_truncation_serves_base_and_self_corrects() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        !flickered
-            .keywords
-            .iter()
-            .any(|keyword| keyword == "$flagged"),
+        !flickered.keywords.contains(&Keyword::test("$flagged")),
         "base truth serves during the blip: a transient flicker",
     );
 
     // The next sync carries the effect: the view converges to the settled
     // state with no residue.
     let mut corrected = sample_message_record("m-flicker", 128, false);
-    corrected.keywords = vec!["$flagged".to_string()];
+    corrected.keywords = Keyword::test_set(["$flagged"]);
     service
         .flush_and_observe(
             &account_id,
@@ -1287,10 +1279,7 @@ async fn premature_truncation_serves_base_and_self_corrects() {
         .expect("effective read")
         .expect("visible row");
     assert!(
-        converged
-            .keywords
-            .iter()
-            .any(|keyword| keyword == "$flagged"),
+        converged.keywords.contains(&Keyword::test("$flagged")),
         "the following sync self-corrects — no durable wrong state",
     );
     assert!(
@@ -1435,8 +1424,8 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
             &account,
             &MessageId::test("m"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -1484,7 +1473,7 @@ async fn concurrent_refreshes_racing_base_writes_stay_consistent() {
         .clone()
         .expect("a folded row, not a tombstone");
     assert!(
-        entry.keywords.contains(&"$flagged".to_string()),
+        entry.keywords.contains(&Keyword::test("$flagged")),
         "the flag fold survived the racing refreshes: {:?}",
         entry.keywords
     );

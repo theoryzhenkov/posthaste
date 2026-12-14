@@ -114,12 +114,13 @@ pub(crate) fn sql_to_store_error(err: rusqlite::Error) -> StoreError {
     }
 }
 
-/// Returns true when a rusqlite error is an `id_column` empty-id rejection.
+/// Returns true when a rusqlite error is an `id_column` empty-id or
+/// `keyword_column` invalid-keyword rejection.
 fn is_empty_id_error(err: &rusqlite::Error) -> bool {
     matches!(
         err,
         rusqlite::Error::FromSqlConversionFailure(_, _, source)
-            if source.is::<EmptyId>()
+            if source.is::<EmptyId>() || source.is::<InvalidKeyword>()
     )
 }
 

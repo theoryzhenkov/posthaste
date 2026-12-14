@@ -371,8 +371,8 @@ fn fts_index_stays_consistent_across_write_lifecycle() -> Result<(), StoreError>
         &MessageId::test("m-1"),
         None,
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set([]),
         },
     )?;
 

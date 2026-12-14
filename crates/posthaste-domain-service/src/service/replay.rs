@@ -19,10 +19,12 @@
 //! its op — wipe the view, replay, and every draft and provisional-Sent row
 //! reappears from the content ops still in the log.
 
+use std::collections::BTreeSet;
+
 use posthaste_domain_model::{
-    AccountId, DomainEvent, MailboxId, MessageId, MessageRecord, Operation, OperationEntityKind,
-    OperationKind, OperationState, SendMessageRequest, ServiceError, StoreError, SyncObject,
-    ThreadId, EVENT_TOPIC_MESSAGE_UPDATED,
+    AccountId, DomainEvent, Keyword, MailboxId, MessageId, MessageRecord, Operation,
+    OperationEntityKind, OperationKind, OperationState, SendMessageRequest, ServiceError,
+    StoreError, SyncObject, ThreadId, EVENT_TOPIC_MESSAGE_UPDATED,
 };
 
 use super::message_queries::{intent_fold_effect, project_record, FoldEffect};
@@ -104,7 +106,7 @@ pub(crate) fn synthesize_sent_record(
             .map(|mailbox_id| vec![mailbox_id.clone()])
             .unwrap_or_default(),
         // Own sent mail is read (IMAP/JMAP convention).
-        keywords: vec!["$seen".to_string()],
+        keywords: BTreeSet::from([Keyword::SEEN]),
         body_html: None,
         body_text: None,
         raw_mime: None,
@@ -179,7 +181,7 @@ pub(crate) fn synthesize_draft_record(
         mailbox_ids,
         // `$seen` matches the gateways' save semantics (an own draft is
         // never "new mail"; IMAP itself appends `\Draft` only).
-        keywords: vec!["$draft".to_string(), "$seen".to_string()],
+        keywords: BTreeSet::from([Keyword::DRAFT, Keyword::SEEN]),
         body_html: None,
         body_text: None,
         raw_mime: None,

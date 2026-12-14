@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[tokio::test]
 async fn sync_applies_matching_automation_tag() {
@@ -102,7 +103,7 @@ async fn sync_applies_matching_automation_tag() {
     assert!(
         overlay_entry
             .as_ref()
-            .is_some_and(|row| row.keywords.iter().any(|keyword| keyword == "newsletter")),
+            .is_some_and(|row| row.keywords.contains(&Keyword::test("newsletter"))),
         "a blind (no-readback) settlement keeps the folded overlay entry until base confirms",
     );
 }
@@ -196,7 +197,7 @@ async fn automation_backfill_processes_one_bounded_batch() {
     assert!(
         overlay_entry
             .as_ref()
-            .is_some_and(|row| row.keywords.iter().any(|keyword| keyword == "newsletter")),
+            .is_some_and(|row| row.keywords.contains(&Keyword::test("newsletter"))),
         "a blind settlement keeps the folded overlay entry until base confirms",
     );
 }

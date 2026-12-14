@@ -1,3 +1,4 @@
+use posthaste_domain_model::Keyword;
 use posthaste_domain_model::MailboxId;
 use posthaste_domain_model::{GmailMessageId, GmailThreadId, ImapUidValidity};
 
@@ -43,7 +44,10 @@ fn maps_header_metadata_without_fetching_body() {
         mapped.message.received_at,
         "2021-11-20T22:22:01Z".to_string()
     );
-    assert_eq!(mapped.message.keywords, vec!["$flagged", "$seen"]);
+    assert_eq!(
+        mapped.message.keywords,
+        Keyword::test_set(["$flagged", "$seen"])
+    );
     assert_eq!(mapped.message.body_text, None);
     assert_eq!(mapped.message.raw_mime, None);
     assert_eq!(mapped.location.uid, ImapUid(42));
@@ -125,25 +129,6 @@ fn malformed_headers_return_typed_error() {
     .expect_err("empty headers are invalid");
 
     assert!(matches!(error, ImapAdapterError::ParseMessageHeaders));
-}
-
-#[test]
-fn maps_custom_imap_keywords_to_jmap_keywords() {
-    let keywords = imap_flag_keywords(&[
-        "\\Seen".to_string(),
-        IMAP_FLAG_FORWARDED.to_string(),
-        "project-x".to_string(),
-        "\\UnknownExtension".to_string(),
-    ]);
-
-    assert_eq!(
-        keywords,
-        vec![
-            SystemKeyword::Forwarded.as_str(),
-            SystemKeyword::Seen.as_str(),
-            "project-x"
-        ]
-    );
 }
 
 #[test]

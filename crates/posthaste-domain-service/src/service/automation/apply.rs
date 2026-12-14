@@ -1,5 +1,7 @@
 use super::helpers::automation_query_rule;
 use super::*;
+use posthaste_domain_model::{ConfigError, Keyword};
+use std::collections::BTreeSet;
 
 impl MailService {
     pub(crate) async fn apply_automation_rules(
@@ -56,29 +58,31 @@ impl MailService {
     ) -> Result<CommandAck, ServiceError> {
         match action {
             AutomationAction::ApplyTag { tag } => {
-                if message.keywords.iter().any(|keyword| keyword == tag) {
+                let tag = automation_tag_keyword(tag)?;
+                if message.keywords.contains(&tag) {
                     return Ok(CommandAck { events: Vec::new() });
                 }
                 self.set_keywords(
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: vec![tag.clone()],
-                        remove: Vec::new(),
+                        add: BTreeSet::from([tag]),
+                        remove: BTreeSet::new(),
                     },
                 )
                 .await
             }
             AutomationAction::RemoveTag { tag } => {
-                if !message.keywords.iter().any(|keyword| keyword == tag) {
+                let tag = automation_tag_keyword(tag)?;
+                if !message.keywords.contains(&tag) {
                     return Ok(CommandAck { events: Vec::new() });
                 }
                 self.set_keywords(
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: Vec::new(),
-                        remove: vec![tag.clone()],
+                        add: BTreeSet::new(),
+                        remove: BTreeSet::from([tag]),
                     },
                 )
                 .await
@@ -91,8 +95,8 @@ impl MailService {
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: vec!["$seen".to_string()],
-                        remove: Vec::new(),
+                        add: BTreeSet::from([Keyword::SEEN]),
+                        remove: BTreeSet::new(),
                     },
                 )
                 .await
@@ -105,8 +109,8 @@ impl MailService {
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: Vec::new(),
-                        remove: vec!["$seen".to_string()],
+                        add: BTreeSet::new(),
+                        remove: BTreeSet::from([Keyword::SEEN]),
                     },
                 )
                 .await
@@ -119,8 +123,8 @@ impl MailService {
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: vec!["$flagged".to_string()],
-                        remove: Vec::new(),
+                        add: BTreeSet::from([Keyword::FLAGGED]),
+                        remove: BTreeSet::new(),
                     },
                 )
                 .await
@@ -133,8 +137,8 @@ impl MailService {
                     account_id,
                     &message.id,
                     &SetKeywordsCommand {
-                        add: Vec::new(),
-                        remove: vec!["$flagged".to_string()],
+                        add: BTreeSet::new(),
+                        remove: BTreeSet::from([Keyword::FLAGGED]),
                     },
                 )
                 .await
@@ -159,4 +163,15 @@ impl MailService {
             }
         }
     }
+}
+
+/// An automation tag is user config; it is parsed here, at the point it becomes
+/// a keyword. Rule validation rejects bad tags on write, so a failure means a
+/// rule that predates the check.
+fn automation_tag_keyword(tag: &str) -> Result<Keyword, ServiceError> {
+    Keyword::new(tag).map_err(|error| {
+        ServiceError::Config(ConfigError::Validation(format!(
+            "automation tag {tag:?}: {error}"
+        )))
+    })
 }

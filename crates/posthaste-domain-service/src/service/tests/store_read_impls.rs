@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 impl MailboxReadStore for TestStore {
     fn list_mailboxes(&self, _account_id: &AccountId) -> Result<Vec<MailboxSummary>, StoreError> {
@@ -276,8 +277,8 @@ fn record_to_summary(record: &MessageRecord) -> MessageSummary {
         preview: record.preview.clone(),
         received_at: record.received_at.clone(),
         has_attachment: record.has_attachment,
-        is_read: record.keywords.iter().any(|keyword| keyword == "$seen"),
-        is_flagged: record.keywords.iter().any(|keyword| keyword == "$flagged"),
+        is_read: record.keywords.contains(&Keyword::test("$seen")),
+        is_flagged: record.keywords.contains(&Keyword::test("$flagged")),
         mailbox_ids: record.mailbox_ids.clone(),
         keywords: record.keywords.clone(),
         version: None,

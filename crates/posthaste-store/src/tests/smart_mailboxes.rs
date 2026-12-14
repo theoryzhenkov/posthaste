@@ -100,13 +100,13 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
                 MessageRecord {
                     received_at: "2026-03-31T11:00:00Z".to_string(),
                     mailbox_ids: vec![MailboxId::test("inbox")],
-                    keywords: vec!["$flagged".to_string(), "zeta".to_string()],
+                    keywords: Keyword::test_set(["$flagged", "zeta"]),
                     ..sample_message("newer", "inbox", Some("mime-newer"))
                 },
                 MessageRecord {
                     received_at: "2026-03-31T10:00:00Z".to_string(),
                     mailbox_ids: vec![MailboxId::test("archive"), MailboxId::test("inbox")],
-                    keywords: vec!["$seen".to_string(), "alpha".to_string()],
+                    keywords: Keyword::test_set(["$seen", "alpha"]),
                     ..sample_message("shared-id", "inbox", Some("mime-a"))
                 },
             ],
@@ -139,7 +139,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             }],
             messages: vec![MessageRecord {
                 mailbox_ids: vec![MailboxId::test("trash")],
-                keywords: vec!["beta".to_string()],
+                keywords: Keyword::test_set(["beta"]),
                 ..sample_message("shared-id", "trash", Some("mime-b"))
             }],
             imap_mailbox_states: Vec::new(),
@@ -168,18 +168,12 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
         vec!["newer", "shared-id"]
     );
     assert_eq!(listed[0].mailbox_ids, vec![MailboxId::test("inbox")]);
-    assert_eq!(
-        listed[0].keywords,
-        vec!["$flagged".to_string(), "zeta".to_string()]
-    );
+    assert_eq!(listed[0].keywords, Keyword::test_set(["$flagged", "zeta"]));
     assert_eq!(
         listed[1].mailbox_ids,
         vec![MailboxId::test("archive"), MailboxId::test("inbox")]
     );
-    assert_eq!(
-        listed[1].keywords,
-        vec!["$seen".to_string(), "alpha".to_string()]
-    );
+    assert_eq!(listed[1].keywords, Keyword::test_set(["$seen", "alpha"]));
 
     let queried = store.query_messages_by_rule(&MailQueryRule {
         root: MailQueryGroup {
@@ -196,7 +190,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
     assert_eq!(queried.len(), 1);
     assert_eq!(queried[0].source_id, account_b);
     assert_eq!(queried[0].mailbox_ids, vec![MailboxId::test("trash")]);
-    assert_eq!(queried[0].keywords, vec!["beta".to_string()]);
+    assert_eq!(queried[0].keywords, Keyword::test_set(["beta"]));
     Ok(())
 }
 

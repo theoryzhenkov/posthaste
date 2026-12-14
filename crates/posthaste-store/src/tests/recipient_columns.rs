@@ -3,6 +3,7 @@
 //! read one field set), kept through recipient-less re-applies, and backfilled
 //! by the lazy body fetch for rows synced before the columns existed.
 
+use posthaste_domain_model::Keyword;
 use posthaste_domain_model::{FetchedBody, Recipient};
 
 use super::*;
@@ -83,7 +84,7 @@ fn recipients_survive_a_reapply_that_carries_none() -> Result<(), StoreError> {
     // immutable per message, so an empty incoming value means "no data here",
     // never "the sender removed them".
     let mut reapplied = metadata_only_message("full-1", "inbox");
-    reapplied.keywords = vec!["$seen".to_string(), "$flagged".to_string()];
+    reapplied.keywords = Keyword::test_set(["$seen", "$flagged"]);
     seed_messages(&store, &account, vec![reapplied], "state-2")?;
 
     let detail = store

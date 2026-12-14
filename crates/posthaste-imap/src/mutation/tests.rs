@@ -1,58 +1,11 @@
 use std::num::NonZeroU32;
 
-use imap_client::imap_types::{command::CommandBody, fetch::MessageDataItem, flag::Flag};
+use imap_client::imap_types::{command::CommandBody, fetch::MessageDataItem};
 use imap_client::tasks::Task;
-use posthaste_domain_model::{ImapMessageLocation, ImapUid, ImapUidValidity, SystemKeyword};
+use posthaste_domain_model::{ImapMessageLocation, ImapUid, ImapUidValidity};
 use posthaste_domain_model::{MailboxId, MessageId};
 
 use super::*;
-
-#[test]
-fn maps_jmap_keywords_to_imap_system_flags() {
-    let flags = imap_flags_for_keywords(&[
-        SystemKeyword::Seen.as_str().to_string(),
-        SystemKeyword::Flagged.as_str().to_string(),
-        SystemKeyword::Answered.as_str().to_string(),
-        SystemKeyword::Draft.as_str().to_string(),
-        SystemKeyword::Forwarded.as_str().to_string(),
-    ])
-    .expect("flags");
-
-    assert_eq!(
-        flags,
-        vec![
-            Flag::Seen,
-            Flag::Flagged,
-            Flag::Answered,
-            Flag::Draft,
-            Flag::try_from(IMAP_FLAG_FORWARDED).expect("forwarded flag"),
-        ]
-    );
-}
-
-#[test]
-fn preserves_custom_keywords_as_imap_keywords() {
-    let flags = imap_flags_for_keywords(&["project-x".to_string()]).expect("custom keyword flag");
-
-    assert_eq!(
-        flags,
-        vec![Flag::try_from("project-x").expect("custom keyword")]
-    );
-}
-
-#[test]
-fn rejects_keywords_that_are_not_valid_imap_atoms() {
-    let error = imap_flags_for_keywords(&["bad keyword".to_string()])
-        .expect_err("spaces are not valid atom characters");
-
-    assert!(matches!(
-        error,
-        ImapAdapterError::InvalidKeywordFlag {
-            keyword,
-            ..
-        } if keyword == "bad keyword"
-    ));
-}
 
 #[test]
 fn computes_mailbox_replacement_delta() {

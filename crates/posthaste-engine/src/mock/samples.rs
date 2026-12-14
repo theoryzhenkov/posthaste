@@ -1,4 +1,6 @@
-use posthaste_domain_model::{MailboxRecord, MessageAttachment, MessageRecord};
+use std::collections::BTreeSet;
+
+use posthaste_domain_model::{Keyword, MailboxRecord, MessageAttachment, MessageRecord};
 
 /// Parses a sample id; every caller passes a non-empty literal or a prefixed
 /// formatted value.
@@ -54,7 +56,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             has_attachment: true,
             size: 48120,
             mailbox_ids: vec![id("mb-inbox")],
-            keywords: vec!["$seen".to_string(), "$flagged".to_string()],
+            keywords: BTreeSet::from([Keyword::SEEN, Keyword::FLAGGED]),
             body_html: Some("<p>Roadmap draft attached.</p>".to_string()),
             body_text: Some("Roadmap draft attached.".to_string()),
             raw_mime: Some("From: Alice <alice@example.com>\r\nSubject: Q2 planning priorities\r\n\r\nRoadmap draft attached.\r\n".to_string()),
@@ -80,7 +82,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             has_attachment: false,
             size: 4120,
             mailbox_ids: vec![id("mb-inbox"), id("mb-archive")],
-            keywords: Vec::new(),
+            keywords: BTreeSet::new(),
             body_html: Some("<p>Looks good; one question on staffing.</p>".to_string()),
             body_text: Some("Looks good; one question on staffing.".to_string()),
             raw_mime: Some("From: Marcus <marcus@example.com>\r\nSubject: Re: Q2 planning priorities\r\n\r\nLooks good; one question on staffing.\r\n".to_string()),
@@ -106,7 +108,7 @@ pub(super) fn sample_messages() -> Vec<MessageRecord> {
             has_attachment: true,
             size: 52010,
             mailbox_ids: vec![id("mb-inbox")],
-            keywords: vec!["$seen".to_string()],
+            keywords: BTreeSet::from([Keyword::SEEN]),
             body_html: Some("<p>Your March invoice is ready.</p>".to_string()),
             body_text: Some("Your March invoice is ready.".to_string()),
             raw_mime: Some("From: Cloudflare Billing <billing@cloudflare.com>\r\nSubject: Invoice #2026-0312\r\n\r\nYour March invoice is ready.\r\n".to_string()),

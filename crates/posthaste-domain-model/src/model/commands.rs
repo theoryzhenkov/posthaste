@@ -7,8 +7,8 @@ use super::*;
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SetKeywordsCommand {
-    pub add: Vec<String>,
-    pub remove: Vec<String>,
+    pub add: BTreeSet<Keyword>,
+    pub remove: BTreeSet<Keyword>,
 }
 
 /// Command to atomically replace all mailbox memberships for a message.

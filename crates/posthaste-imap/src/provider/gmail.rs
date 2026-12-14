@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use posthaste_domain_model::{GmailLabel, MessageRecord, SystemKeyword};
+use posthaste_domain_model::{GmailLabel, Keyword, MessageRecord};
 use posthaste_domain_model::{MailboxId, MessageId};
 
 use crate::{message::ImapMailboxMembershipSource, DiscoveredImapMailbox, ImapMappedHeader};
@@ -108,20 +108,14 @@ impl GmailLabelProjector {
             .cloned()
             .collect();
 
-        let flagged = SystemKeyword::Flagged.as_str();
-        let mut keywords = header
-            .message
-            .keywords
-            .iter()
-            .filter(|keyword| keyword.as_str() != flagged)
-            .cloned()
-            .collect::<BTreeSet<_>>();
+        let mut keywords = std::mem::take(&mut header.message.keywords);
+        keywords.remove(&Keyword::FLAGGED);
         if starred {
-            keywords.insert(flagged.to_string());
+            keywords.insert(Keyword::FLAGGED);
         }
 
         header.message.mailbox_ids = mailbox_ids.into_iter().collect();
-        header.message.keywords = keywords.into_iter().collect();
+        header.message.keywords = keywords;
         header.mailbox_membership_source = ImapMailboxMembershipSource::ProviderLabels;
         header.provider_absent_mailbox_ids = provider_absent_mailbox_ids;
     }

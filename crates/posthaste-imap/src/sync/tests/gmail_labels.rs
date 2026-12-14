@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 // spec: docs/L0-providers#gmail-label-observation
 #[test]
@@ -64,7 +65,10 @@ fn gmail_full_sync_uses_x_gm_labels_for_mailbox_membership_and_starred_keyword()
             MailboxId::test("imap:mailbox:5b476d61696c5d2f53746172726564"),
         ]
     );
-    assert_eq!(batch.messages[0].keywords, vec!["$flagged", "$seen"]);
+    assert_eq!(
+        batch.messages[0].keywords,
+        Keyword::test_set(["$flagged", "$seen"])
+    );
     assert_eq!(
         batch.imap_message_locations[0].mailbox_id,
         all_mail.mailbox_id
@@ -149,7 +153,7 @@ fn gmail_label_observation_removes_stale_inbox_and_starred_state() {
             "imap:mailbox:5b476d61696c5d2f416c6c204d61696c"
         )]
     );
-    assert_eq!(batch.messages[0].keywords, vec!["$seen"]);
+    assert_eq!(batch.messages[0].keywords, Keyword::test_set(["$seen"]));
     assert_eq!(batch.deleted_imap_message_locations, stale_location_keys);
     assert!(batch.deleted_message_ids.is_empty());
 }
@@ -224,7 +228,7 @@ fn gmail_label_observation_preserves_all_mail_location_without_all_label() {
             MailboxId::test("imap:mailbox:5b476d61696c5d2f416c6c204d61696c"),
         ]
     );
-    assert_eq!(batch.messages[0].keywords, vec!["$seen"]);
+    assert_eq!(batch.messages[0].keywords, Keyword::test_set(["$seen"]));
     assert!(batch.deleted_imap_message_locations.is_empty());
     assert!(batch.deleted_message_ids.is_empty());
 }

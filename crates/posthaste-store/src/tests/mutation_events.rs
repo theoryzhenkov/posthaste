@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn set_keywords_emits_message_updated_keyword_change() -> Result<(), StoreError> {
@@ -27,8 +28,8 @@ fn set_keywords_emits_message_updated_keyword_change() -> Result<(), StoreError>
         &message_id,
         None,
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set([]),
         },
     )?;
 
@@ -139,8 +140,8 @@ fn command_message_updated_carries_projection_matching_served_summary() -> Resul
         &message_id,
         None,
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set([]),
         },
     )?;
 

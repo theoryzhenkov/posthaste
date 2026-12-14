@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[tokio::test]
 async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
@@ -12,8 +13,8 @@ async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: vec!["$flagged".to_string()],
-                remove: Vec::new(),
+                add: Keyword::test_set(["$flagged"]),
+                remove: Keyword::test_set([]),
             },
         )
         .await
@@ -23,8 +24,8 @@ async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
             &account,
             &MessageId::test("message-1"),
             &SetKeywordsCommand {
-                add: Vec::new(),
-                remove: vec!["$flagged".to_string()],
+                add: Keyword::test_set([]),
+                remove: Keyword::test_set(["$flagged"]),
             },
         )
         .await
@@ -48,5 +49,5 @@ async fn consecutive_keyword_assertions_keep_local_cursor_and_do_not_chain() {
     let command =
         serde_json::from_value::<SetKeywordsCommand>(pending[0].payload.clone()).expect("payload");
     assert!(command.add.is_empty(), "flag then unflag nets no additions");
-    assert_eq!(command.remove, vec!["$flagged".to_string()]);
+    assert_eq!(command.remove, Keyword::test_set(["$flagged"]));
 }

@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::Keyword;
 
 #[test]
 fn raw_message_store_deduplicates_by_hash() -> Result<(), StoreError> {
@@ -33,8 +34,8 @@ fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), S
         &MessageId::test("message-1"),
         Some(&message_cursor("message-2", "2026-03-31T10:05:00Z")),
         &SetKeywordsCommand {
-            add: vec!["$flagged".to_string()],
-            remove: Vec::new(),
+            add: Keyword::test_set(["$flagged"]),
+            remove: Keyword::test_set([]),
         },
     )?;
     assert_eq!(
@@ -50,8 +51,8 @@ fn set_keywords_persists_cursor_and_none_leaves_existing_state() -> Result<(), S
         &MessageId::test("message-1"),
         None,
         &SetKeywordsCommand {
-            add: Vec::new(),
-            remove: vec!["$flagged".to_string()],
+            add: Keyword::test_set([]),
+            remove: Keyword::test_set(["$flagged"]),
         },
     )?;
     assert_eq!(

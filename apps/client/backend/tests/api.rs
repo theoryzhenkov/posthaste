@@ -8,7 +8,7 @@ use std::time::Duration;
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildError, BuildOptions, ServerHandle};
 use posthaste_domain_model::{
     now_iso8601, AccountDriver, AccountId, AccountSettings, AccountStatus,
-    AccountTransportSettings, ProviderAuthKind, ProviderHint, SecretKind, SecretRef,
+    AccountTransportSettings, Keyword, ProviderAuthKind, ProviderHint, SecretKind, SecretRef,
     SecretStoreError,
 };
 use posthaste_domain_service::SecretStore;
@@ -302,6 +302,39 @@ async fn an_empty_id_in_a_request_is_a_400_malformed_request() {
             .as_str()
             .unwrap_or_default()
             .contains("empty MessageId id"),
+        "{body}"
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invalid_keyword_in_a_request_is_a_400_malformed_request() {
+    let server = TestServer::spawn().await;
+    let account_id = create_plain_account(&server, "cmd-account-bad-keyword", "Ada").await;
+
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-bad-keyword",
+                "command": { "setKeywords": {
+                    "accountId": account_id.as_str(),
+                    "messageId": "m-1",
+                    "change": { "add": ["has space"], "remove": [] }
+                } }
+            }),
+        )
+        .await;
+
+    assert_eq!(response.status(), 400);
+    let body = json_body(response).await;
+    assert_eq!(body["kind"], "malformedRequest");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("keyword"),
         "{body}"
     );
 
@@ -2307,7 +2340,7 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
         "2026-07-01T00:00:00Z",
         "archive",
     );
-    archived.keywords = vec!["$flagged".to_string()];
+    archived.keywords = Keyword::test_set(["$flagged"]);
     seed_mail(
         &server,
         &account,
@@ -2452,7 +2485,7 @@ async fn forward_mutations_record_rev_log_steps_and_undo_reverts_them() {
         "2026-07-01T00:00:00Z",
         "inbox",
     );
-    seeded.keywords = vec!["$seen".to_string()];
+    seeded.keywords = Keyword::test_set(["$seen"]);
     seed_mail(
         &server,
         &account,
@@ -3189,7 +3222,7 @@ async fn held_send_rotation_retires_the_compose_key_row() {
                 || (row["subject"] == "Phantom flushed"
                     && row["keywords"]
                         .as_array()
-                        .is_some_and(|keywords| keywords.iter().any(|k| k == "$draft")))
+                        .is_some_and(|keywords| keywords.iter().any(|keyword| keyword == "$draft")))
         });
         if !leaked {
             clean = Some(rows);
@@ -3271,7 +3304,7 @@ async fn held_send_rotation_retires_the_compose_key_row() {
     assert!(
         restored[0]["keywords"]
             .as_array()
-            .is_some_and(|keywords| keywords.iter().any(|k| k == "$draft")),
+            .is_some_and(|keywords| keywords.iter().any(|keyword| keyword == "$draft")),
         "the restored row is a draft: {restored:?}"
     );
 

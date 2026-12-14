@@ -73,7 +73,7 @@ pub struct MessageSummary {
     pub is_read: bool,
     pub is_flagged: bool,
     pub mailbox_ids: Vec<MailboxId>,
-    pub keywords: Vec<String>,
+    pub keywords: BTreeSet<Keyword>,
     /// Per-message authority-state version (IMAP per-message `max(modseq)`);
     /// `None` for providers without a per-message version (JMAP, mock/local).
     /// The client replica uses it as a staleness guard on base ingest: a base
@@ -273,7 +273,7 @@ pub struct MessageUpdatedPayload {
     /// The message did not exist in the store before this apply.
     pub created: bool,
     pub changes: MessageChangeFlags,
-    pub keywords: Vec<String>,
+    pub keywords: BTreeSet<Keyword>,
     pub mailbox_ids: Vec<MailboxId>,
     /// The mailboxes the message just gained membership in.
     pub arrived_mailbox_ids: Vec<MailboxId>,

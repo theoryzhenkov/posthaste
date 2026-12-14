@@ -5,17 +5,14 @@ use imap_client::client::tokio::Client as ImapClient;
 use imap_client::imap_types::flag::{Flag, StoreType};
 use posthaste_domain_model::{ImapMessageLocation, MutationOutcome, SetKeywordsCommand};
 
+use crate::flags::imap_flags_for_keywords;
 use crate::mutation::validation::{
     select_validated_mailbox, uid_expunge, uid_sequence_set, verify_uid_fetch_response,
 };
 use crate::ImapAdapterError;
 
-pub use keywords::{
-    imap_flags_for_keywords, imap_mailbox_replacement_delta, ImapMailboxReplacementDelta,
-};
+pub use keywords::{imap_mailbox_replacement_delta, ImapMailboxReplacementDelta};
 
-#[cfg(test)]
-pub(crate) use keywords::IMAP_FLAG_FORWARDED;
 #[cfg(test)]
 pub(crate) use validation::{verify_message_data_contains_uid, UidExpungeTask};
 

@@ -1,13 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use posthaste_domain_model::{
-    AccountId, BlobId, FetchedBody, GatewayError, Identity, MailboxId, MailboxRecord, MessageId,
-    MessageReadback, MessageRecord, MutationOutcome, Recipient, ReplyContext, SendMessageRequest,
-    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
+    AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
+    MessageId, MessageReadback, MessageRecord, MutationOutcome, Recipient, ReplyContext,
+    SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 use tokio::sync::Notify;
@@ -411,11 +411,7 @@ impl MailGateway for MockJmapGateway {
             .iter_mut()
             .find(|message| &message.id == message_id)
             .ok_or_else(|| GatewayError::Rejected("unknown message".to_string()))?;
-        for keyword in &command.add {
-            if !message.keywords.contains(keyword) {
-                message.keywords.push(keyword.clone());
-            }
-        }
+        message.keywords.extend(command.add.iter().cloned());
         message
             .keywords
             .retain(|keyword| !command.remove.contains(keyword));
@@ -691,7 +687,7 @@ impl MailGateway for MockJmapGateway {
             has_attachment: !request.attachments.is_empty(),
             size: request.body.len() as i64,
             mailbox_ids: Vec::new(),
-            keywords: vec!["$draft".to_string()],
+            keywords: BTreeSet::from([Keyword::DRAFT]),
             body_html: None,
             body_text: Some(request.body.clone()),
             raw_mime: None,

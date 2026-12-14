@@ -49,6 +49,22 @@ fn compile_mail_query_group(
     })
 }
 
+/// Keywords are stored in canonical (lowercase) form, so the queried value is
+/// canonicalized the same way before it is compared against `mk.keyword`.
+fn canonical_keyword_condition(condition: &MailQueryCondition) -> MailQueryCondition {
+    let value = match &condition.value {
+        MailQueryValue::String(value) => MailQueryValue::String(value.to_ascii_lowercase()),
+        MailQueryValue::Strings(values) => {
+            MailQueryValue::Strings(values.iter().map(|v| v.to_ascii_lowercase()).collect())
+        }
+        other => other.clone(),
+    };
+    MailQueryCondition {
+        value,
+        ..condition.clone()
+    }
+}
+
 /// Compiles a single condition into a SQL fragment, dispatching to
 /// field-specific compilers.
 ///
@@ -121,7 +137,7 @@ fn compile_mail_query_condition(
                 WHERE mk.account_id = m.account_id
                   AND mk.message_id = m.id
                   AND mk.keyword",
-            condition,
+            &canonical_keyword_condition(condition),
             params,
         )?,
         MailQueryField::MailboxRole => compile_exists_membership(

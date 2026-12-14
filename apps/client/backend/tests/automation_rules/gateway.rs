@@ -3,9 +3,9 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use posthaste_domain_model::{
-    AccountId, BlobId, FetchedBody, GatewayError, Identity, MailboxId, MailboxRecord, MessageId,
-    MessageRecord, MutationOutcome, ReplyContext, SendMessageRequest, SetKeywordsCommand,
-    SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
+    AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
+    MessageId, MessageRecord, MutationOutcome, ReplyContext, SendMessageRequest,
+    SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 
@@ -145,23 +145,15 @@ impl MailGateway for ScriptedGateway {
             .messages
             .get_mut(message_id.as_str())
             .ok_or_else(|| GatewayError::Rejected("unknown message".to_string()))?;
-        for keyword in &command.remove {
-            message.keywords.retain(|candidate| candidate != keyword);
-        }
-        for keyword in &command.add {
-            if !message
-                .keywords
-                .iter()
-                .any(|candidate| candidate == keyword)
-            {
-                message.keywords.push(keyword.clone());
-            }
-        }
+        message
+            .keywords
+            .retain(|candidate| !command.remove.contains(candidate));
+        message.keywords.extend(command.add.iter().cloned());
         state.mutations.push(RecordedMutation::SetKeywords {
             account_id: account_id.to_string(),
             message_id: message_id.to_string(),
-            add: command.add.clone(),
-            remove: command.remove.clone(),
+            add: command.add.iter().map(Keyword::to_string).collect(),
+            remove: command.remove.iter().map(Keyword::to_string).collect(),
         });
         Ok(mutation_outcome(&mut state, SyncObject::Message))
     }

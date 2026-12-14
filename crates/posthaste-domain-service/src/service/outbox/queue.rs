@@ -587,25 +587,19 @@ fn merge_set_keywords(
     };
     let older = parse(older)?;
     let newer = parse(newer)?;
-    let new_add: std::collections::BTreeSet<&String> = newer.add.iter().collect();
-    let new_remove: std::collections::BTreeSet<&String> = newer.remove.iter().collect();
-    let mut add: Vec<String> = older
+    let add = older
         .add
         .iter()
         .chain(newer.add.iter())
-        .filter(|keyword| !new_remove.contains(keyword))
+        .filter(|keyword| !newer.remove.contains(keyword))
         .cloned()
         .collect();
-    add.sort();
-    add.dedup();
-    let mut remove: Vec<String> = older
+    let remove = older
         .remove
         .iter()
         .chain(newer.remove.iter())
-        .filter(|keyword| !new_add.contains(keyword))
+        .filter(|keyword| !newer.add.contains(keyword))
         .cloned()
         .collect();
-    remove.sort();
-    remove.dedup();
     encode_payload(SetKeywordsCommand { add, remove }, "merged setKeywords")
 }

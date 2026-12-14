@@ -46,6 +46,19 @@ where
         .transpose()
 }
 
+/// Reads a text column as a [`Keyword`]. A stored value that is not a valid
+/// keyword is a corrupt row, classified like [`id_column`].
+pub(crate) fn keyword_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Keyword> {
+    let raw: String = row.get(index)?;
+    Keyword::new(raw).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            Box::new(error),
+        )
+    })
+}
+
 /// The rusqlite error an empty id in column `index` is reported as.
 pub(crate) fn empty_id_error(index: usize, error: EmptyId) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(error))
@@ -65,6 +78,29 @@ mod tests {
             .unwrap_err();
 
         assert!(matches!(error, StoreError::Corruption(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_invalid_keyword_column_is_reported_as_store_corruption() {
+        let connection = Connection::open_in_memory().expect("open");
+
+        let error = connection
+            .query_row("SELECT 'has space'", [], |row| keyword_column(row, 0))
+            .map_err(sql_to_store_error)
+            .unwrap_err();
+
+        assert!(matches!(error, StoreError::Corruption(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_stored_keyword_column_is_canonicalized() {
+        let connection = Connection::open_in_memory().expect("open");
+
+        let keyword = connection
+            .query_row("SELECT '$Seen'", [], |row| keyword_column(row, 0))
+            .expect("decode");
+
+        assert_eq!(keyword, Keyword::SEEN);
     }
 
     #[test]
