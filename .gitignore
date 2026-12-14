@@ -52,3 +52,6 @@ target-hygiene/
 /target-*
 /apps/client/frontend/node_modules/
 /apps/client/frontend/dist/
+
+# Tauri regenerates these on every build, per platform
+apps/client/desktop/gen/schemas/
