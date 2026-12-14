@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use posthaste_domain_model::{Keyword, MailboxRecord, MessageAttachment, MessageRecord};
+use posthaste_domain_model::{
+    Keyword, MailboxRecord, MailboxRole, MessageAttachment, MessageRecord,
+};
 
 /// Parses a sample id; every caller passes a non-empty literal or a prefixed
 /// formatted value.
@@ -16,21 +18,21 @@ pub(super) fn sample_mailboxes() -> Vec<MailboxRecord> {
         MailboxRecord {
             id: id("mb-inbox"),
             name: "Inbox".to_string(),
-            role: Some("inbox".to_string()),
+            role: Some(MailboxRole::Inbox),
             unread_emails: 2,
             total_emails: 3,
         },
         MailboxRecord {
             id: id("mb-archive"),
             name: "Archive".to_string(),
-            role: Some("archive".to_string()),
+            role: Some(MailboxRole::Archive),
             unread_emails: 0,
             total_emails: 0,
         },
         MailboxRecord {
             id: id("mb-trash"),
             name: "Trash".to_string(),
-            role: Some("trash".to_string()),
+            role: Some(MailboxRole::Trash),
             unread_emails: 0,
             total_emails: 0,
         },

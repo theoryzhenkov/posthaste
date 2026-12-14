@@ -146,8 +146,7 @@ pub(crate) fn apply_sync_batch_tx(
     }
 
     for mailbox in &batch.mailboxes {
-        let effective_role =
-            effective_mailbox_role_tx(tx, account_id, &mailbox.id, mailbox.role.as_deref())?;
+        let effective_role = effective_mailbox_role_tx(tx, account_id, &mailbox.id, mailbox.role)?;
         tx.execute_cached(
             "INSERT INTO mailbox (account_id, id, name, role)
              VALUES (?1, ?2, ?3, ?4)
@@ -158,7 +157,7 @@ pub(crate) fn apply_sync_batch_tx(
                 account_id.as_str(),
                 mailbox.id.as_str(),
                 mailbox.name,
-                effective_role,
+                effective_role.map(MailboxRole::as_str),
             ],
         )
         .map_err(sql_to_store_error)?;

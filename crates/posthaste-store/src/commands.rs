@@ -7,10 +7,9 @@ impl MailboxRoleOverrideStore for DatabaseStore {
         &self,
         account_id: &AccountId,
         mailbox_id: &MailboxId,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError> {
-        validate_mailbox_role(role)?;
         let updated_at = now_iso8601()?;
         self.write_transaction(|tx| {
             if let Some(clear_role_from) = clear_role_from.filter(|id| *id != mailbox_id) {
@@ -128,7 +127,7 @@ fn upsert_mailbox_role_override_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     mailbox_id: &MailboxId,
-    role: Option<&str>,
+    role: Option<MailboxRole>,
     updated_at: &str,
 ) -> Result<(), StoreError> {
     tx.execute(
@@ -137,18 +136,14 @@ fn upsert_mailbox_role_override_tx(
          ON CONFLICT(account_id, mailbox_id) DO UPDATE SET
             role = excluded.role,
             updated_at = excluded.updated_at",
-        params![account_id.as_str(), mailbox_id.as_str(), role, updated_at,],
+        params![
+            account_id.as_str(),
+            mailbox_id.as_str(),
+            role.map(MailboxRole::as_str),
+            updated_at,
+        ],
     )
     .map_err(sql_to_store_error)?;
-    Ok(())
-}
-
-fn validate_mailbox_role(role: Option<&str>) -> Result<(), StoreError> {
-    if let Some(role) = role.filter(|role| MailboxRole::parse(role).is_none()) {
-        return Err(StoreError::Conflict(format!(
-            "unsupported mailbox role: {role}"
-        )));
-    }
     Ok(())
 }
 
@@ -156,7 +151,7 @@ fn ensure_mailbox_role_is_available_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     mailbox_id: &MailboxId,
-    role: Option<&str>,
+    role: Option<MailboxRole>,
 ) -> Result<(), StoreError> {
     let Some(role) = role else {
         return Ok(());
@@ -166,14 +161,15 @@ fn ensure_mailbox_role_is_available_tx(
             "SELECT id FROM mailbox
              WHERE account_id = ?1 AND role = ?2 AND id != ?3
              LIMIT 1",
-            params![account_id.as_str(), role, mailbox_id.as_str()],
+            params![account_id.as_str(), role.as_str(), mailbox_id.as_str()],
             |row| row.get::<_, String>(0),
         )
         .optional()
         .map_err(sql_to_store_error)?;
     if let Some(owner) = owner {
         return Err(StoreError::Conflict(format!(
-            "mailbox role {role} already assigned to mailbox:{owner}"
+            "mailbox role {} already assigned to mailbox:{owner}",
+            role.as_str()
         )));
     }
     Ok(())
@@ -183,14 +179,18 @@ fn update_mailbox_role_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     mailbox_id: &MailboxId,
-    role: Option<&str>,
+    role: Option<MailboxRole>,
 ) -> Result<(), StoreError> {
     let affected = tx
         .execute(
             "UPDATE mailbox
              SET role = ?3
              WHERE account_id = ?1 AND id = ?2",
-            params![account_id.as_str(), mailbox_id.as_str(), role],
+            params![
+                account_id.as_str(),
+                mailbox_id.as_str(),
+                role.map(MailboxRole::as_str)
+            ],
         )
         .map_err(sql_to_store_error)?;
     if affected == 0 {

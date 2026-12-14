@@ -752,6 +752,33 @@ async fn smart_mailbox_crud_drives_the_list_and_scopes_the_mail_list() {
         )
         .await;
     assert_eq!(response.status(), 400);
+    // A role outside the vocabulary is malformed on create and on update.
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-smb-unknown-role",
+                "command": { "createSmartMailbox": {
+                    "name": "Shoebox", "role": "shoebox",
+                    "rule": subject_contains_rule("x")
+                } }
+            }),
+        )
+        .await;
+    assert_eq!(response.status(), 400);
+    let response = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-smb-update-unknown-role",
+                "command": { "updateSmartMailbox": {
+                    "smartMailboxId": smart_mailbox_id,
+                    "role": { "kind": "set", "value": "shoebox" }
+                } }
+            }),
+        )
+        .await;
+    assert_eq!(response.status(), 400);
     let response = server
         .post_json(
             "/command",
@@ -1986,7 +2013,7 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
 // ---------------------------------------------------------------------------
 
 use posthaste_domain_model::{
-    ListUnsubscribe, MailboxId, MailboxRecord, MessageId, MessageRecord, OperationId,
+    ListUnsubscribe, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, OperationId,
     OperationState, Recipient, SyncBatch, ThreadId,
 };
 use posthaste_domain_service::BaseWrite;
@@ -2026,11 +2053,11 @@ async fn create_plain_account(server: &TestServer, command_id: &str, name: &str)
     AccountId::test(id.as_str())
 }
 
-fn mailbox_record(id: &str, name: &str, role: Option<&str>) -> MailboxRecord {
+fn mailbox_record(id: &str, name: &str, role: Option<MailboxRole>) -> MailboxRecord {
     MailboxRecord {
         id: MailboxId::test(id),
         name: name.to_string(),
-        role: role.map(str::to_string),
+        role,
         unread_emails: 0,
         total_emails: 0,
     }
@@ -2114,7 +2141,7 @@ async fn automation_rule_crud_edits_the_settings_document_and_preview_matches_ma
     seed_mail(
         &server,
         &account,
-        vec![mailbox_record("inbox", "Inbox", Some("inbox"))],
+        vec![mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox))],
         vec![
             message_record(
                 "m-news",
@@ -2254,8 +2281,8 @@ async fn snooze_parks_the_message_in_the_snooze_mailbox_and_unsnooze_returns_it(
         &server,
         &account,
         vec![
-            mailbox_record("inbox", "Inbox", Some("inbox")),
-            mailbox_record("later", "Later", Some("snooze")),
+            mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox)),
+            mailbox_record("later", "Later", Some(MailboxRole::Snooze)),
         ],
         vec![message_record(
             "m-1",
@@ -2338,7 +2365,7 @@ async fn snooze_parks_the_message_in_the_snooze_mailbox_and_unsnooze_returns_it(
     seed_mail(
         &server,
         &bare,
-        vec![mailbox_record("inbox", "Inbox", Some("inbox"))],
+        vec![mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox))],
         vec![message_record(
             "m-2",
             "sender@example.com",
@@ -2379,8 +2406,8 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
         &server,
         &account,
         vec![
-            mailbox_record("inbox", "Inbox", Some("inbox")),
-            mailbox_record("archive", "Archive", Some("archive")),
+            mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox)),
+            mailbox_record("archive", "Archive", Some(MailboxRole::Archive)),
         ],
         vec![archived],
     );
@@ -2524,8 +2551,8 @@ async fn forward_mutations_record_rev_log_steps_and_undo_reverts_them() {
         &server,
         &account,
         vec![
-            mailbox_record("inbox", "Inbox", Some("inbox")),
-            mailbox_record("archive", "Archive", Some("archive")),
+            mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox)),
+            mailbox_record("archive", "Archive", Some(MailboxRole::Archive)),
         ],
         vec![seeded],
     );
@@ -2857,7 +2884,7 @@ async fn message_raw_source_serves_cached_rfc822_bytes() {
     seed_mail(
         &server,
         &account,
-        vec![mailbox_record("inbox", "Inbox", Some("inbox"))],
+        vec![mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox))],
         vec![
             with_raw,
             message_record(
@@ -2930,7 +2957,7 @@ async fn unsubscribe_requires_a_valid_one_click_target() {
     seed_mail(
         &server,
         &account,
-        vec![mailbox_record("inbox", "Inbox", Some("inbox"))],
+        vec![mailbox_record("inbox", "Inbox", Some(MailboxRole::Inbox))],
         vec![
             message_record(
                 "m-plain",

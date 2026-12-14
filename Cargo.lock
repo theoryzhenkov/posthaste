@@ -3979,10 +3979,12 @@ dependencies = [
  "dirs",
  "posthaste-domain-model",
  "posthaste-domain-service",
+ "posthaste-observability",
  "serde",
  "tempfile",
  "toml 0.8.23",
  "toml_edit 0.22.27",
+ "tracing-subscriber",
 ]
 
 [[package]]

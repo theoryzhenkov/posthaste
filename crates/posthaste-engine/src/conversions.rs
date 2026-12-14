@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use jmap_client::mailbox;
 use posthaste_domain_model::{
-    BlobId, GatewayError, Keyword, MailboxId, MailboxRecord, MessageId, MessageRecord, Recipient,
-    RFC3339_EPOCH,
+    BlobId, GatewayError, Keyword, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord,
+    Recipient, RFC3339_EPOCH,
 };
 use posthaste_observability::{events, ph_warn};
 use time::format_description::well_known::Rfc3339;
@@ -11,22 +11,25 @@ use time::OffsetDateTime;
 
 /// Convert a `jmap_client::mailbox::Mailbox` to the domain `MailboxRecord`.
 ///
-/// Maps JMAP mailbox roles to lowercase string identifiers (`inbox`, `drafts`,
-/// `sent`, `trash`, `junk`, `archive`). Non-standard roles use debug formatting.
+/// Maps the JMAP mailbox roles Posthaste knows (`inbox`, `drafts`, `sent`,
+/// `trash`, `junk`, `archive`) to [`MailboxRole`]; any other role reads as
+/// `None`.
 ///
 /// @spec docs/L1-jmap#core-types
 pub(crate) fn to_mailbox_record(
     mailbox: &jmap_client::mailbox::Mailbox,
 ) -> Result<MailboxRecord, GatewayError> {
     let role = match mailbox.role() {
-        mailbox::Role::Inbox => Some("inbox".to_string()),
-        mailbox::Role::Drafts => Some("drafts".to_string()),
-        mailbox::Role::Sent => Some("sent".to_string()),
-        mailbox::Role::Trash => Some("trash".to_string()),
-        mailbox::Role::Junk => Some("junk".to_string()),
-        mailbox::Role::Archive => Some("archive".to_string()),
-        mailbox::Role::None => None,
-        other => Some(format!("{other:?}").to_lowercase()),
+        mailbox::Role::Inbox => Some(MailboxRole::Inbox),
+        mailbox::Role::Drafts => Some(MailboxRole::Drafts),
+        mailbox::Role::Sent => Some(MailboxRole::Sent),
+        mailbox::Role::Trash => Some(MailboxRole::Trash),
+        mailbox::Role::Junk => Some(MailboxRole::Junk),
+        mailbox::Role::Archive => Some(MailboxRole::Archive),
+        // Server roles outside Posthaste's vocabulary (`all`, `flagged`,
+        // `important`, `subscribed`, ...) carry no meaning here; they are never
+        // written back, so they read as role-less.
+        mailbox::Role::Important | mailbox::Role::Other(_) | mailbox::Role::None => None,
     };
     Ok(MailboxRecord {
         id: MailboxId::new(mailbox.id().unwrap_or_default())?,

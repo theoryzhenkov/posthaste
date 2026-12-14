@@ -69,7 +69,7 @@ impl DiscoveredImapAccount {
 pub struct DiscoveredImapMailbox {
     pub id: MailboxId,
     pub name: String,
-    pub role: Option<&'static str>,
+    pub role: Option<MailboxRole>,
     pub selectable: bool,
     pub attributes: Vec<String>,
 }
@@ -201,12 +201,7 @@ pub fn map_imap_mailbox_with_provider(
         .any(|attribute| attribute.eq_ignore_ascii_case("\\Noselect"));
     let role = provider
         .imap()
-        .mailbox_role(&name, attributes.iter().map(String::as_str))
-        .map(|role| {
-            MailboxRole::parse(role)
-                .map(MailboxRole::as_str)
-                .unwrap_or(role)
-        });
+        .mailbox_role(&name, attributes.iter().map(String::as_str));
 
     DiscoveredImapMailbox {
         id: imap_mailbox_id(&name),

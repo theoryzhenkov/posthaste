@@ -185,3 +185,24 @@ fn message_record_canonicalizes_keywords_and_drops_invalid_ones() {
         posthaste_domain_model::Keyword::test_set(["$seen", "$junk", "work"])
     );
 }
+
+#[test]
+fn mailbox_record_maps_known_jmap_roles_and_reads_the_rest_as_none() {
+    let role_of = |role: &str| {
+        // `from_str`, not `from_value`: the JMAP role deserializer borrows.
+        let body = json!({ "id": "mb-1", "name": "Box", "role": role }).to_string();
+        let mailbox: jmap_client::mailbox::Mailbox =
+            serde_json::from_str(&body).expect("deserialize");
+        to_mailbox_record(&mailbox).expect("record").role
+    };
+
+    assert_eq!(role_of("inbox"), Some(MailboxRole::Inbox));
+    assert_eq!(role_of("drafts"), Some(MailboxRole::Drafts));
+    assert_eq!(role_of("sent"), Some(MailboxRole::Sent));
+    assert_eq!(role_of("trash"), Some(MailboxRole::Trash));
+    assert_eq!(role_of("junk"), Some(MailboxRole::Junk));
+    assert_eq!(role_of("archive"), Some(MailboxRole::Archive));
+    for provider_only in ["important", "all", "flagged", "subscribed", "snoozed"] {
+        assert_eq!(role_of(provider_only), None, "{provider_only}");
+    }
+}

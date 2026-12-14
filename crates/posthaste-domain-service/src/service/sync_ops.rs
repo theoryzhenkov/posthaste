@@ -536,7 +536,7 @@ impl MailService {
         &self,
         account_id: &AccountId,
     ) -> Result<Vec<DomainEvent>, ServiceError> {
-        let sent_mailbox = self.mailbox_id_by_role(account_id, "sent")?;
+        let sent_mailbox = self.mailbox_id_by_role(account_id, MailboxRole::Sent)?;
         let drafts_mailbox = self.drafts_mailbox_id(account_id)?;
         let settled = self.outbox.list_settled_operations(account_id)?;
         let mut events = Vec::new();

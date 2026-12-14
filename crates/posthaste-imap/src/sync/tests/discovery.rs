@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::MailboxRole;
 
 #[test]
 fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
@@ -22,8 +23,8 @@ fn mailbox_discovery_becomes_authoritative_mailbox_snapshot() {
         batch.mailboxes[0].id,
         MailboxId::test("imap:mailbox:494e424f58")
     );
-    assert_eq!(batch.mailboxes[0].role.as_deref(), Some("inbox"));
-    assert_eq!(batch.mailboxes[1].role.as_deref(), Some("sent"));
+    assert_eq!(batch.mailboxes[0].role, Some(MailboxRole::Inbox));
+    assert_eq!(batch.mailboxes[1].role, Some(MailboxRole::Sent));
     assert_eq!(batch.cursors[0].object_type, SyncObject::Mailbox);
     assert!(batch.cursors[0].state.starts_with("imap-mailboxes:"));
 }

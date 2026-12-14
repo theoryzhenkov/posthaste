@@ -71,7 +71,7 @@ impl ImapProviderPolicy {
         self,
         mailbox_name: &str,
         attributes: impl IntoIterator<Item = impl AsRef<str>>,
-    ) -> Option<&'static str> {
+    ) -> Option<MailboxRole> {
         let normalized = attributes
             .into_iter()
             .map(|attribute| attribute.as_ref().to_ascii_uppercase())
@@ -92,11 +92,11 @@ enum ImapMailboxRoleAliasPolicy {
     Gmail,
 }
 
-fn gmail_mailbox_role_alias(attributes: &BTreeSet<String>) -> Option<&'static str> {
+fn gmail_mailbox_role_alias(attributes: &BTreeSet<String>) -> Option<MailboxRole> {
     if attributes.contains("\\SPAM") {
-        Some(MailboxRole::Junk.as_str())
+        Some(MailboxRole::Junk)
     } else if attributes.contains("\\ALL") {
-        Some(MailboxRole::Archive.as_str())
+        Some(MailboxRole::Archive)
     } else {
         None
     }

@@ -1,4 +1,4 @@
-use posthaste_domain_model::{ImapMessageLocation, MailboxRecord, MessageRecord};
+use posthaste_domain_model::{ImapMessageLocation, MailboxRecord, MailboxRole, MessageRecord};
 
 pub(super) fn mailbox_cursor_state(mailboxes: &[MailboxRecord]) -> String {
     let mut fingerprint = String::new();
@@ -7,7 +7,7 @@ pub(super) fn mailbox_cursor_state(mailboxes: &[MailboxRecord]) -> String {
         fingerprint.push('\0');
         fingerprint.push_str(&mailbox.name);
         fingerprint.push('\0');
-        fingerprint.push_str(mailbox.role.as_deref().unwrap_or(""));
+        fingerprint.push_str(mailbox.role.map_or("", MailboxRole::as_str));
         fingerprint.push('\0');
     }
     format!("imap-mailboxes:{}", hex::encode(fingerprint.as_bytes()))

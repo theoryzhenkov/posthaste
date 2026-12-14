@@ -65,7 +65,7 @@ fn message_summary_carries_max_modseq_as_version() -> Result<(), StoreError> {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],
@@ -148,7 +148,7 @@ fn sync_batch_persists_and_deletes_imap_message_locations() -> Result<(), StoreE
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],

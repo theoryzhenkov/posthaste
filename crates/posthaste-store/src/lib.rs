@@ -79,7 +79,7 @@ use sha2::{Digest, Sha256};
 use crate::db::{
     bool_to_i64, configure_connection, id_column, io_to_store_error, json_to_store_error,
     keyword_column, now_iso8601, optional_id_column, parse_sync_object, prepare_schema,
-    sql_to_store_error,
+    role_column, sql_to_store_error,
 };
 use crate::mutations::{
     apply_message_body_tx, apply_sync_batch_tx, event_log_bounds as event_log_bounds_query,

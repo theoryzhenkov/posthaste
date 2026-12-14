@@ -68,6 +68,7 @@ export * from "./MailboxCountsResult";
 export * from "./MailboxCountsRow";
 export * from "./MailboxGroup";
 export * from "./MailboxId";
+export * from "./MailboxRole";
 export * from "./MailboxSummary";
 export * from "./MessageAttachment";
 export * from "./MessageChangeFlags";

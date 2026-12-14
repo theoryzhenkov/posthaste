@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, BlobId, FetchedBody,
-    GatewayError, Identity, MailboxId, MessageId, MutationOutcome, ReplyContext,
+    GatewayError, Identity, MailboxId, MailboxRole, MessageId, MutationOutcome, ReplyContext,
     SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, RFC3339_EPOCH,
 };
 use posthaste_domain_service::{ImapMessageLocationStore, MailGateway, MailService, PushTransport};
@@ -148,7 +148,7 @@ impl MailGateway for StaticGateway {
         _account_id: &AccountId,
         _mailbox_id: &MailboxId,
         _expected_state: Option<&str>,
-        _role: Option<&str>,
+        _role: Option<MailboxRole>,
         _clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         Err(GatewayError::Rejected("unused".to_string()))
@@ -215,9 +215,10 @@ pub(super) fn maybe_mailbox_roles_for_subject(
         .map(|mailbox| {
             (
                 mailbox.id,
-                mailbox
-                    .role
-                    .unwrap_or_else(|| mailbox.name.to_ascii_lowercase()),
+                mailbox.role.map_or_else(
+                    || mailbox.name.to_ascii_lowercase(),
+                    |role| role.as_str().to_string(),
+                ),
             )
         })
         .collect::<std::collections::BTreeMap<_, _>>();

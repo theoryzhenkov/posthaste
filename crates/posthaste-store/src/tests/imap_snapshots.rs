@@ -18,7 +18,7 @@ fn full_imap_snapshot_prunes_stale_location_without_deleting_canonical_message(
     let sent_mailbox = posthaste_domain_model::MailboxRecord {
         id: sent_id.clone(),
         name: "Sent".to_string(),
-        role: Some("sent".to_string()),
+        role: Some(MailboxRole::Sent),
         unread_emails: 0,
         total_emails: 0,
     };
@@ -144,14 +144,14 @@ fn partial_imap_location_delete_removes_only_that_mailbox_membership() -> Result
                 posthaste_domain_model::MailboxRecord {
                     id: archive_id.clone(),
                     name: "Archive".to_string(),
-                    role: Some("archive".to_string()),
+                    role: Some(MailboxRole::Archive),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
                     id: inbox_id.clone(),
                     name: "Inbox".to_string(),
-                    role: Some("inbox".to_string()),
+                    role: Some(MailboxRole::Inbox),
                     unread_emails: 0,
                     total_emails: 0,
                 },

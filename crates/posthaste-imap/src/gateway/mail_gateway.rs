@@ -126,7 +126,7 @@ impl MailGateway for LiveImapSmtpGateway {
         account_id: &AccountId,
         mailbox_id: &MailboxId,
         _expected_state: Option<&str>,
-        role: Option<&str>,
+        role: Option<posthaste_domain_model::MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         self.store("mailbox role override")?

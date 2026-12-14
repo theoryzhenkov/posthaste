@@ -89,15 +89,15 @@ fn imap_mailbox_role_aliases_are_provider_policy() {
     );
     assert_eq!(
         gmail.mailbox_role("[Gmail]/All Mail", ["\\All", "\\HasNoChildren"]),
-        Some(MailboxRole::Archive.as_str())
+        Some(MailboxRole::Archive)
     );
     assert_eq!(
         gmail.mailbox_role("[Gmail]/Spam", ["\\Spam", "\\HasNoChildren"]),
-        Some(MailboxRole::Junk.as_str())
+        Some(MailboxRole::Junk)
     );
     assert_eq!(
         gmail.mailbox_role("Sent Items", ["\\Sent"]),
-        Some(MailboxRole::Sent.as_str())
+        Some(MailboxRole::Sent)
     );
 }
 

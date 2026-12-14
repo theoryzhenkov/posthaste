@@ -20,7 +20,7 @@ fn conversations_follow_jmap_thread_id_not_headers_or_subject() -> Result<(), St
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],
@@ -62,14 +62,14 @@ fn arrival_event_only_emits_for_new_mailbox_membership() -> Result<(), StoreErro
             posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             },
             posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("archive"),
                 name: "Archive".to_string(),
-                role: Some("archive".to_string()),
+                role: Some(MailboxRole::Archive),
                 unread_emails: 0,
                 total_emails: 0,
             },

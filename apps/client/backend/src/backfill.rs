@@ -88,9 +88,9 @@ mod tests {
         AutomationTrigger, BlobId, DomainEvent, FetchedBody, GatewayError, Identity,
         MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator,
         MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId,
-        MailboxRecord, MessageId, MessageRecord, MessageSortField, MutationOutcome, ReplyContext,
-        SendFiling, SendMessageRequest, SetKeywordsCommand, SortDirection, SyncBatch, SyncCursor,
-        SyncObject, SyncTrigger, ThreadId, EVENT_TOPIC_MESSAGE_UPDATED, RFC3339_EPOCH,
+        MailboxRecord, MailboxRole, MessageId, MessageRecord, MessageSortField, MutationOutcome,
+        ReplyContext, SendFiling, SendMessageRequest, SetKeywordsCommand, SortDirection, SyncBatch,
+        SyncCursor, SyncObject, SyncTrigger, ThreadId, EVENT_TOPIC_MESSAGE_UPDATED, RFC3339_EPOCH,
     };
     use posthaste_domain_service::{
         ConfigRepository, MailGateway, MailService, PushTransport, SyncProgressReporter,
@@ -209,7 +209,7 @@ mod tests {
             _account_id: &AccountId,
             _mailbox_id: &MailboxId,
             _expected_state: Option<&str>,
-            _role: Option<&str>,
+            _role: Option<MailboxRole>,
             _clear_role_from: Option<&MailboxId>,
         ) -> Result<MutationOutcome, GatewayError> {
             Err(GatewayError::Rejected("unused".to_string()))
@@ -281,7 +281,7 @@ mod tests {
             mailboxes: vec![MailboxRecord {
                 id: MailboxId::test("mb-inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: message_count as i64,
             }],

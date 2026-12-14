@@ -51,6 +51,6 @@ pub struct SetMailboxRoleIntent {
     /// One of the known roles (`inbox`, `archive`, `drafts`, `sent`, `junk`,
     /// `trash`, `snooze`), or `null` to clear.
     #[serde(default)]
-    #[ts(optional = nullable)]
-    pub role: Option<String>,
+    #[ts(optional = nullable, as = "Option<crate::mirror::MailboxRole>")]
+    pub role: Option<domain::MailboxRole>,
 }

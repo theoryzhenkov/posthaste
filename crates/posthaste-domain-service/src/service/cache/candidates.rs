@@ -1,6 +1,6 @@
 use super::helpers::{body_fetch_bytes, body_fetch_unit, estimated_body_bytes, message_age_days};
 use super::*;
-use posthaste_domain_model::Keyword;
+use posthaste_domain_model::{Keyword, MailboxRole};
 
 impl MailService {
     pub(crate) fn upsert_body_cache_candidates(
@@ -25,7 +25,7 @@ impl MailService {
             .mailbox_reader
             .list_mailboxes(account_id)?
             .into_iter()
-            .filter(|mailbox| mailbox.role.as_deref() == Some("inbox"))
+            .filter(|mailbox| mailbox.role == Some(MailboxRole::Inbox))
             .map(|mailbox| mailbox.id)
             .collect::<HashSet<_>>();
         let fetch_unit = body_fetch_unit(account);

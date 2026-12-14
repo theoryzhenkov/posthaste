@@ -16,7 +16,7 @@ fn smart_mailbox_queries_messages_across_enabled_sources() -> Result<(), StoreEr
                 mailboxes: vec![posthaste_domain_model::MailboxRecord {
                     id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
-                    role: Some("inbox".to_string()),
+                    role: Some(MailboxRole::Inbox),
                     unread_emails: 0,
                     total_emails: 0,
                 }],
@@ -84,14 +84,14 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
                 posthaste_domain_model::MailboxRecord {
                     id: MailboxId::test("archive"),
                     name: "Archive".to_string(),
-                    role: Some("archive".to_string()),
+                    role: Some(MailboxRole::Archive),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
                     id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
-                    role: Some("inbox".to_string()),
+                    role: Some(MailboxRole::Inbox),
                     unread_emails: 0,
                     total_emails: 0,
                 },
@@ -133,7 +133,7 @@ fn bulk_message_hydration_preserves_order_and_account_scoped_metadata() -> Resul
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("trash"),
                 name: "Trash".to_string(),
-                role: Some("trash".to_string()),
+                role: Some(MailboxRole::Trash),
                 unread_emails: 0,
                 total_emails: 0,
             }],

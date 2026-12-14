@@ -1,5 +1,5 @@
 use posthaste_domain_model::{
-    GatewayError, MessageId, MessageReadback, MutationOutcome, SyncCursor, SyncObject,
+    GatewayError, MailboxRole, MessageId, MessageReadback, MutationOutcome, SyncCursor, SyncObject,
 };
 
 use super::MockState;
@@ -52,13 +52,13 @@ pub(super) fn ensure_expected_state(
     Ok(())
 }
 
-pub(super) fn validate_mailbox_role(role: Option<&str>) -> Result<(), GatewayError> {
+pub(super) fn validate_mailbox_role(role: Option<MailboxRole>) -> Result<(), GatewayError> {
     match role {
-        None | Some("archive") | Some("drafts") | Some("inbox") | Some("junk") | Some("sent")
-        | Some("trash") => Ok(()),
-        Some(other) => Err(GatewayError::Rejected(format!(
-            "unsupported mailbox role: {other}"
+        Some(MailboxRole::Snooze) => Err(GatewayError::Rejected(format!(
+            "unsupported mailbox role: {}",
+            MailboxRole::Snooze.as_str()
         ))),
+        _ => Ok(()),
     }
 }
 

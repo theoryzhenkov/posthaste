@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use posthaste_domain_model::{
-    AccountId, BlobId, FetchedBody, GatewayError, Identity, MailboxId, MessageId, MutationOutcome,
-    ReplyContext, SendFiling, SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor,
-    SyncOutcome,
+    AccountId, BlobId, FetchedBody, GatewayError, Identity, MailboxId, MailboxRole, MessageId,
+    MutationOutcome, ReplyContext, SendFiling, SendMessageRequest, SetKeywordsCommand, SyncBatch,
+    SyncCursor, SyncOutcome,
 };
 use posthaste_domain_service::{MailGateway, PushTransport, SyncChunkSink};
 
@@ -120,7 +120,7 @@ impl MailGateway for LiveJmapGateway {
         _account_id: &AccountId,
         mailbox_id: &MailboxId,
         expected_state: Option<&str>,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         crate::live_mutation::set_mailbox_role(

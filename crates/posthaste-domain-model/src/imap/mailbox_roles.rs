@@ -1,4 +1,5 @@
 use super::*;
+use crate::MailboxRole;
 
 /// Map SPECIAL-USE attributes into Posthaste's mailbox role vocabulary.
 ///
@@ -6,24 +7,24 @@ use super::*;
 pub fn imap_special_use_role(
     mailbox_name: &str,
     attributes: impl IntoIterator<Item = impl AsRef<str>>,
-) -> Option<&'static str> {
+) -> Option<MailboxRole> {
     let normalized = attributes
         .into_iter()
         .map(|attribute| attribute.as_ref().to_ascii_uppercase())
         .collect::<BTreeSet<_>>();
 
     if normalized.contains("\\INBOX") || mailbox_name.eq_ignore_ascii_case("INBOX") {
-        Some("inbox")
+        Some(MailboxRole::Inbox)
     } else if normalized.contains("\\SENT") {
-        Some("sent")
+        Some(MailboxRole::Sent)
     } else if normalized.contains("\\DRAFTS") {
-        Some("drafts")
+        Some(MailboxRole::Drafts)
     } else if normalized.contains("\\TRASH") {
-        Some("trash")
+        Some(MailboxRole::Trash)
     } else if normalized.contains("\\JUNK") {
-        Some("junk")
+        Some(MailboxRole::Junk)
     } else if normalized.contains("\\ARCHIVE") {
-        Some("archive")
+        Some(MailboxRole::Archive)
     } else {
         None
     }

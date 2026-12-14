@@ -5,19 +5,19 @@ pub(crate) fn effective_mailbox_role_tx(
     tx: &Transaction<'_>,
     account_id: &AccountId,
     mailbox_id: &MailboxId,
-    discovered_role: Option<&str>,
-) -> Result<Option<String>, StoreError> {
+    discovered_role: Option<MailboxRole>,
+) -> Result<Option<MailboxRole>, StoreError> {
     let override_role = tx
         .query_row_cached(
             "SELECT role FROM mailbox_role_override
              WHERE account_id = ?1 AND mailbox_id = ?2",
             params![account_id.as_str(), mailbox_id.as_str()],
-            |row| row.get::<_, Option<String>>(0),
+            |row| role_column(row, 0),
         )
         .optional()
         .map_err(sql_to_store_error)?;
 
-    Ok(override_role.unwrap_or_else(|| discovered_role.map(str::to_string)))
+    Ok(override_role.unwrap_or(discovered_role))
 }
 
 pub(crate) fn apply_message_record_tx(

@@ -6,12 +6,13 @@ use posthaste_domain_model::{
     CacheObjectState, CachePriorityUpdate, CacheRescoreCandidate, CacheSignalUpdate,
     CachedSenderAddress, CommandResult, ConversationCursor, ConversationId, ConversationPage,
     ConversationSortField, ConversationView, EventFilter, FetchedBody, Identity,
-    ImapMailboxSyncState, ImapMessageLocation, MailQueryRule, MailboxId, MailboxSummary,
-    MessageCursor, MessageDetail, MessageId, MessagePage, MessageSortField, MessageSummary,
-    MutationOutcome, Operation, OperationId, OperationKind, OperationState, Recipient,
-    ReplyContext, RevLogSnapshot, SecretRef, SecretStoreError, SendFiling, SendMessageRequest,
-    SetKeywordsCommand, SettledOperation, SortDirection, SyncBatch, SyncCursor, SyncObject,
-    SyncOutcome, SyncProgress, SyncReconciliation, SyncTrigger, TagSummary, ThreadId, ThreadView,
+    ImapMailboxSyncState, ImapMessageLocation, MailQueryRule, MailboxId, MailboxRole,
+    MailboxSummary, MessageCursor, MessageDetail, MessageId, MessagePage, MessageSortField,
+    MessageSummary, MutationOutcome, Operation, OperationId, OperationKind, OperationState,
+    Recipient, ReplyContext, RevLogSnapshot, SecretRef, SecretStoreError, SendFiling,
+    SendMessageRequest, SetKeywordsCommand, SettledOperation, SortDirection, SyncBatch, SyncCursor,
+    SyncObject, SyncOutcome, SyncProgress, SyncReconciliation, SyncTrigger, TagSummary, ThreadId,
+    ThreadView,
 };
 use posthaste_domain_model::{DomainEvent, EventLogBounds, GatewayError, ServiceError, StoreError};
 

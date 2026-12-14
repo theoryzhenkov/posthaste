@@ -135,8 +135,8 @@ impl MessageOverlayStore for DatabaseStore {
                 account_id,
             )?;
             let draft_keys = read_draft_alias_map_on(tx, account_id)?;
-            let drafts_mailbox = read_mailbox_id_by_role_on(tx, account_id, "drafts")?;
-            let sent_mailbox = read_mailbox_id_by_role_on(tx, account_id, "sent")?;
+            let drafts_mailbox = read_mailbox_id_by_role_on(tx, account_id, MailboxRole::Drafts)?;
+            let sent_mailbox = read_mailbox_id_by_role_on(tx, account_id, MailboxRole::Sent)?;
             let base_present = base.is_some();
             let was_visible = overlay.as_ref().is_some_and(|entry| entry.is_some());
             let was_effective =
@@ -180,8 +180,8 @@ impl MessageOverlayStore for DatabaseStore {
             // Read the log + draft-key map + role mailboxes once, post-removal,
             // so every row's fold sees the op already gone.
             let draft_keys = read_draft_alias_map_on(tx, account_id)?;
-            let drafts_mailbox = read_mailbox_id_by_role_on(tx, account_id, "drafts")?;
-            let sent_mailbox = read_mailbox_id_by_role_on(tx, account_id, "sent")?;
+            let drafts_mailbox = read_mailbox_id_by_role_on(tx, account_id, MailboxRole::Drafts)?;
+            let sent_mailbox = read_mailbox_id_by_role_on(tx, account_id, MailboxRole::Sent)?;
             let ops = crate::outbox::collect_operations(
                 tx,
                 &format!(
@@ -657,12 +657,12 @@ fn read_draft_alias_map_on(
 fn read_mailbox_id_by_role_on(
     connection: &Connection,
     account_id: &AccountId,
-    role: &str,
+    role: MailboxRole,
 ) -> Result<Option<MailboxId>, StoreError> {
     connection
         .query_row(
             "SELECT id FROM mailbox WHERE account_id = ?1 AND role = ?2 LIMIT 1",
-            params![account_id.as_str(), role],
+            params![account_id.as_str(), role.as_str()],
             |row| id_column::<MailboxId>(row, 0),
         )
         .optional()

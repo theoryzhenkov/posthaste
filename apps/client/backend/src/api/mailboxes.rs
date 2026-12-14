@@ -24,8 +24,8 @@ pub(crate) fn evaluate_mailbox_counts(
         // fixed precedence, then named folders by name — so the client
         // renders the rows verbatim instead of re-sorting a query answer.
         mailboxes.sort_by(|left, right| {
-            mailbox_role_rank(left.role.as_deref())
-                .cmp(&mailbox_role_rank(right.role.as_deref()))
+            mailbox_role_rank(left.role)
+                .cmp(&mailbox_role_rank(right.role))
                 .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
         });
         rows.extend(mailboxes.into_iter().map(|mailbox| MailboxCountsRow {
@@ -38,15 +38,15 @@ pub(crate) fn evaluate_mailbox_counts(
 
 /// Fixed display precedence for role mailboxes; named folders follow, by
 /// name.
-fn mailbox_role_rank(role: Option<&str>) -> u8 {
+fn mailbox_role_rank(role: Option<MailboxRole>) -> u8 {
     match role {
-        Some("inbox") => 0,
-        Some("drafts") => 1,
-        Some("sent") => 2,
-        Some("archive") => 3,
-        Some("junk") => 4,
-        Some("trash") => 5,
-        _ => 6,
+        Some(MailboxRole::Inbox) => 0,
+        Some(MailboxRole::Drafts) => 1,
+        Some(MailboxRole::Sent) => 2,
+        Some(MailboxRole::Archive) => 3,
+        Some(MailboxRole::Junk) => 4,
+        Some(MailboxRole::Trash) => 5,
+        Some(MailboxRole::Snooze) | None => 6,
     }
 }
 
@@ -112,24 +112,17 @@ pub(crate) async fn set_mailbox_role(
     app: &AppState,
     intent: SetMailboxRoleIntent,
 ) -> Result<u64, ApiFailure> {
-    // Normalize the role against the vocabulary before touching the
-    // provider; `None` clears. The Posthaste-local `snooze` role is valid
+    // The role was parsed against the vocabulary when the command body was
+    // decoded; `None` clears. The Posthaste-local `snooze` role is valid
     // here — the service writes it as a local override without a provider
     // round-trip.
-    let role = match intent.role.as_deref().map(str::trim) {
-        None => None,
-        Some("") => None,
-        Some(role) => Some(MailboxRole::parse(role).ok_or_else(|| {
-            ApiFailure::malformed(format!("'{role}' is not a known mailbox role"))
-        })?),
-    };
     let gateway = connected_gateway(app, &intent.account_id).await?;
     let events = app
         .service
         .set_mailbox_role(
             &intent.account_id,
             &intent.mailbox_id,
-            role.map(MailboxRole::as_str),
+            intent.role,
             gateway.as_ref(),
         )
         .await?;
@@ -175,9 +168,18 @@ mod tests {
 
     #[test]
     fn mailbox_role_rank_orders_roles_before_named_folders() {
-        assert!(mailbox_role_rank(Some("inbox")) < mailbox_role_rank(Some("drafts")));
-        assert!(mailbox_role_rank(Some("drafts")) < mailbox_role_rank(Some("sent")));
-        assert!(mailbox_role_rank(Some("trash")) < mailbox_role_rank(Some("Projects")));
-        assert_eq!(mailbox_role_rank(None), mailbox_role_rank(Some("unknown")));
+        assert!(
+            mailbox_role_rank(Some(MailboxRole::Inbox))
+                < mailbox_role_rank(Some(MailboxRole::Drafts))
+        );
+        assert!(
+            mailbox_role_rank(Some(MailboxRole::Drafts))
+                < mailbox_role_rank(Some(MailboxRole::Sent))
+        );
+        assert!(mailbox_role_rank(Some(MailboxRole::Trash)) < mailbox_role_rank(None));
+        assert_eq!(
+            mailbox_role_rank(None),
+            mailbox_role_rank(Some(MailboxRole::Snooze))
+        );
     }
 }

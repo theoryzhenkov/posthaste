@@ -135,7 +135,7 @@ pub trait MailGateway: Send + Sync {
         account_id: &AccountId,
         mailbox_id: &MailboxId,
         expected_state: Option<&str>,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError>;
 

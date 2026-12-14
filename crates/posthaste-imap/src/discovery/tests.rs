@@ -26,7 +26,7 @@ fn maps_special_use_mailbox_roles() {
         mailbox.id,
         MailboxId::test("imap:mailbox:53656e74204974656d73")
     );
-    assert_eq!(mailbox.role, Some(MailboxRole::Sent.as_str()));
+    assert_eq!(mailbox.role, Some(MailboxRole::Sent));
     assert!(mailbox.selectable);
 }
 
@@ -48,7 +48,7 @@ fn maps_gmail_role_aliases_only_with_gmail_provider_policy() {
     );
 
     assert_eq!(generic.role, None);
-    assert_eq!(gmail.role, Some(MailboxRole::Archive.as_str()));
+    assert_eq!(gmail.role, Some(MailboxRole::Archive));
 }
 
 // --- mock Gmail IMAP server (increment 1: capability negotiation + LIST) ---
@@ -150,11 +150,11 @@ async fn mock_gmail_imap_negotiates_condstore_qresync_and_gmail_extensions() {
         .map(|m| (m.name.as_str(), m))
         .collect();
     let inbox = by_name.get("INBOX").expect("INBOX listed");
-    assert_eq!(inbox.role, Some(MailboxRole::Inbox.as_str()));
+    assert_eq!(inbox.role, Some(MailboxRole::Inbox));
     let all_mail = by_name
         .get("[Gmail]/All Mail")
         .expect("[Gmail]/All Mail listed");
-    assert_eq!(all_mail.role, Some(MailboxRole::Archive.as_str()));
+    assert_eq!(all_mail.role, Some(MailboxRole::Archive));
     assert!(by_name.contains_key("[Gmail]/Starred"));
     assert!(by_name.contains_key("[Gmail]/Sent Mail"));
 }

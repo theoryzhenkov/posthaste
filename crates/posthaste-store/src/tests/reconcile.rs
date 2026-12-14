@@ -22,7 +22,7 @@ fn inbox() -> posthaste_domain_model::MailboxRecord {
     posthaste_domain_model::MailboxRecord {
         id: MailboxId::test("inbox"),
         name: "Inbox".to_string(),
-        role: Some("inbox".to_string()),
+        role: Some(MailboxRole::Inbox),
         unread_emails: 0,
         total_emails: 0,
     }

@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use posthaste_domain_model::{
-    AccountDriver, AccountSettings, GatewayError, RemoteIdleScope, RemoteObservationPolicy,
-    ServiceError,
+    AccountDriver, AccountSettings, GatewayError, MailboxRole, RemoteIdleScope,
+    RemoteObservationPolicy, ServiceError,
 };
 use posthaste_domain_service::{
     MailStore, PushEventStream, ResilientPushConfig, SecretResolver, SecretStore, SharedGateway,
@@ -198,24 +198,25 @@ pub(crate) async fn build_connection(
                 .provider_profile()
                 .imap()
                 .remote_observation();
-            let idle_mailbox_name =
-                if remote_observation.idle_scope() == RemoteIdleScope::SelectedMailbox {
-                    gateway
-                        .discovery()
-                        .mailboxes
-                        .iter()
-                        .find(|mailbox| mailbox.selectable && mailbox.role == Some("inbox"))
-                        .or_else(|| {
-                            gateway
-                                .discovery()
-                                .mailboxes
-                                .iter()
-                                .find(|mailbox| mailbox.selectable)
-                        })
-                        .map(|mailbox| mailbox.name.clone())
-                } else {
-                    None
-                };
+            let idle_mailbox_name = if remote_observation.idle_scope()
+                == RemoteIdleScope::SelectedMailbox
+            {
+                gateway
+                    .discovery()
+                    .mailboxes
+                    .iter()
+                    .find(|mailbox| mailbox.selectable && mailbox.role == Some(MailboxRole::Inbox))
+                    .or_else(|| {
+                        gateway
+                            .discovery()
+                            .mailboxes
+                            .iter()
+                            .find(|mailbox| mailbox.selectable)
+                    })
+                    .map(|mailbox| mailbox.name.clone())
+            } else {
+                None
+            };
             ph_info!(
                 events::IMAP_DISCOVERY_COMPLETED,
                 account_id = %account.id,

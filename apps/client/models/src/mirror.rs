@@ -124,7 +124,7 @@ pub struct MessageSummary {
 pub struct MailboxSummary {
     pub id: MailboxId,
     pub name: String,
-    pub role: Option<String>,
+    pub role: Option<MailboxRole>,
     #[ts(type = "number")]
     pub unread_emails: i64,
     #[ts(type = "number")]
@@ -409,6 +409,20 @@ pub struct MailQueryRule {
 pub enum SmartMailboxKind {
     Default,
     User,
+}
+
+/// Twin of [`posthaste_domain_model::MailboxRole`]: the closed set of roles a
+/// mailbox or smart-mailbox view can carry on the wire.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum MailboxRole {
+    Inbox,
+    Archive,
+    Drafts,
+    Sent,
+    Junk,
+    Trash,
+    Snooze,
 }
 
 /// Twin of [`posthaste_domain_model::TagSummary`].

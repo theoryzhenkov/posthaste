@@ -62,7 +62,7 @@ fn mailbox_with_role(
     app.service
         .list_mailboxes(account_id)?
         .into_iter()
-        .find(|mailbox| mailbox.role.as_deref() == Some(role.as_str()))
+        .find(|mailbox| mailbox.role == Some(role))
         .map(|mailbox| mailbox.id)
         .ok_or_else(|| {
             ApiFailure::new(

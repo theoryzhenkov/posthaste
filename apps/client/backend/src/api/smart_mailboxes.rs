@@ -59,7 +59,7 @@ pub(crate) async fn create_smart_mailbox(
         name,
         kind: SmartMailboxKind::User,
         default_key: None,
-        role: normalize_view_role(intent.role)?,
+        role: assignable_view_role(intent.role)?,
         parent_id: None,
         rule: intent.rule,
         created_at: now.clone(),
@@ -92,7 +92,7 @@ pub(crate) async fn update_smart_mailbox(
     // `Some(None)` clears the role, `None` leaves it untouched.
     let role_update = match intent.role {
         FieldPatch::Keep => None,
-        FieldPatch::Set { value } => Some(normalize_view_role(Some(value))?),
+        FieldPatch::Set { value } => Some(assignable_view_role(Some(value))?),
         FieldPatch::Clear => Some(None),
     };
     if let Some(rule) = &intent.rule {
@@ -169,23 +169,16 @@ fn validate_rule(rule: &MailQueryRule) -> Result<(), ApiFailure> {
         .map_err(|error| ApiFailure::malformed(format!("invalid smart-mailbox rule: {error}")))
 }
 
-/// Validate an optional view role: trims, treats empty as cleared, and
-/// accepts only the user-assignable mailbox roles — everything the vocabulary
-/// knows except the system-managed `snooze`. Returns the canonical role
-/// string so storage is normalized.
-fn normalize_view_role(role: Option<String>) -> Result<Option<String>, ApiFailure> {
-    let Some(role) = role else {
-        return Ok(None);
-    };
-    let trimmed = role.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    match MailboxRole::parse(trimmed) {
-        Some(MailboxRole::Snooze) | None => Err(ApiFailure::malformed(format!(
-            "'{trimmed}' is not an assignable smart-mailbox role"
+/// Gate an optional view role to the user-assignable set: everything the
+/// vocabulary knows except the system-managed `snooze`. An unknown role string
+/// never gets here; it fails when the command body is decoded.
+fn assignable_view_role(role: Option<MailboxRole>) -> Result<Option<MailboxRole>, ApiFailure> {
+    match role {
+        Some(MailboxRole::Snooze) => Err(ApiFailure::malformed(format!(
+            "'{}' is not an assignable smart-mailbox role",
+            MailboxRole::Snooze.as_str()
         ))),
-        Some(parsed) => Ok(Some(parsed.as_str().to_string())),
+        other => Ok(other),
     }
 }
 

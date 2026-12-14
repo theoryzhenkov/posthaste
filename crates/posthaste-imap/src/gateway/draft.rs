@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use imap_client::imap_types::flag::Flag;
-use posthaste_domain_model::RFC3339_EPOCH;
+use posthaste_domain_model::{MailboxRole, RFC3339_EPOCH};
 use posthaste_domain_service::imap_message_id;
 
 use crate::build_smtp_message;
@@ -16,7 +16,7 @@ fn drafts_mailbox(gateway: &LiveImapSmtpGateway) -> Result<&DiscoveredImapMailbo
         .discovery
         .mailboxes
         .iter()
-        .find(|mailbox| mailbox.selectable && mailbox.role == Some("drafts"))
+        .find(|mailbox| mailbox.selectable && mailbox.role == Some(MailboxRole::Drafts))
         .ok_or_else(|| {
             GatewayError::Rejected("no selectable IMAP Drafts mailbox was discovered".to_string())
         })

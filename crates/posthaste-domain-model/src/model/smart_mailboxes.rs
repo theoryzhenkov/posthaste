@@ -39,7 +39,7 @@ pub struct SmartMailbox {
     /// The mailbox role whose semantics apply to this view (e.g. `"trash"`),
     /// driving contextual actions like Delete Permanently. Set on the built-in
     /// role defaults; `None` for All Mail and unassigned user smart mailboxes.
-    pub role: Option<String>,
+    pub role: Option<MailboxRole>,
     pub parent_id: Option<SmartMailboxId>,
     pub rule: MailQueryRule,
     pub created_at: String,
@@ -57,7 +57,7 @@ pub struct SmartMailboxSummary {
     pub name: String,
     pub kind: SmartMailboxKind,
     pub default_key: Option<String>,
-    pub role: Option<String>,
+    pub role: Option<MailboxRole>,
     pub parent_id: Option<SmartMailboxId>,
     pub unread_messages: i64,
     pub total_messages: i64,

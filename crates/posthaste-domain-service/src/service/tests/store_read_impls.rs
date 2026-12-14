@@ -1,5 +1,5 @@
 use super::*;
-use posthaste_domain_model::Keyword;
+use posthaste_domain_model::{Keyword, MailboxRole};
 
 impl MailboxReadStore for TestStore {
     fn list_mailboxes(&self, _account_id: &AccountId) -> Result<Vec<MailboxSummary>, StoreError> {
@@ -28,14 +28,14 @@ impl MailboxReadStore for TestStore {
             MailboxSummary {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: inbox_unread,
                 total_emails: inbox_total,
             },
             MailboxSummary {
                 id: MailboxId::test("archive"),
                 name: "Archive".to_string(),
-                role: Some("archive".to_string()),
+                role: Some(MailboxRole::Archive),
                 unread_emails: archive_unread,
                 total_emails: archive_total,
             },
@@ -45,14 +45,14 @@ impl MailboxReadStore for TestStore {
             MailboxSummary {
                 id: MailboxId::test("drafts"),
                 name: "Drafts".to_string(),
-                role: Some("drafts".to_string()),
+                role: Some(MailboxRole::Drafts),
                 unread_emails: drafts_unread,
                 total_emails: drafts_total,
             },
             MailboxSummary {
                 id: MailboxId::test("sent"),
                 name: "Sent".to_string(),
-                role: Some("sent".to_string()),
+                role: Some(MailboxRole::Sent),
                 unread_emails: sent_unread,
                 total_emails: sent_total,
             },
@@ -65,7 +65,7 @@ impl MailboxRoleOverrideStore for TestStore {
         &self,
         _account_id: &AccountId,
         _mailbox_id: &MailboxId,
-        _role: Option<&str>,
+        _role: Option<MailboxRole>,
         _clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError> {
         Ok(())

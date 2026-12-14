@@ -1,3 +1,5 @@
+use posthaste_observability::{events, ph_warn};
+
 use super::*;
 
 impl SmartMailboxToml {
@@ -11,7 +13,7 @@ impl SmartMailboxToml {
             name: self.name.clone(),
             kind: self.kind.to_domain(),
             default_key: self.default_key.clone(),
-            role: self.role.clone(),
+            role: lenient_view_role(&self.id, self.role.as_deref()),
             parent_id: self
                 .parent_id
                 .as_deref()
@@ -42,13 +44,31 @@ impl SmartMailboxToml {
             name: mailbox.name.clone(),
             kind: SmartMailboxKindToml::from_domain(&mailbox.kind),
             default_key: mailbox.default_key.clone(),
-            role: mailbox.role.clone(),
+            role: mailbox.role.map(|role| role.as_str().to_string()),
             parent_id: mailbox.parent_id.as_ref().map(|id| id.to_string()),
             rule: convert_group_to_toml(&mailbox.rule.root),
             created_at: Some(mailbox.created_at.clone()),
             updated_at: Some(mailbox.updated_at.clone()),
         }
     }
+}
+
+/// The view role a smart mailbox file names. Config load is lenient: a role
+/// outside the vocabulary (a hand edit, or a file written by a newer build) must
+/// not fail the load of the whole config, so it reads as `None` with a warning.
+/// The strict check lives on the API save path.
+fn lenient_view_role(smart_mailbox_id: &str, raw: Option<&str>) -> Option<MailboxRole> {
+    let raw = raw?;
+    let role = MailboxRole::parse(raw);
+    if role.is_none() {
+        ph_warn!(
+            events::CONFIG_SMART_MAILBOX_ROLE_UNKNOWN,
+            smart_mailbox_id = %smart_mailbox_id,
+            role = %raw,
+            "ignoring unknown smart mailbox role"
+        );
+    }
+    role
 }
 
 /// Recursively converts a TOML rule group to the domain representation.

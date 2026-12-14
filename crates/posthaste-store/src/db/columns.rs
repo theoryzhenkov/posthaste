@@ -59,6 +59,17 @@ pub(crate) fn keyword_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Ke
     })
 }
 
+/// Reads a nullable role column. Lenient by design: a role string outside the
+/// vocabulary came from a provider (or an older build) and reads as `None`
+/// rather than failing the row -- the column is not a trust boundary for
+/// provider-supplied roles, and a mailbox without a role is always valid.
+pub(crate) fn role_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<MailboxRole>> {
+    Ok(row
+        .get::<_, Option<String>>(index)?
+        .as_deref()
+        .and_then(MailboxRole::parse))
+}
+
 /// The rusqlite error an empty id in column `index` is reported as.
 pub(crate) fn empty_id_error(index: usize, error: EmptyId) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(error))
@@ -90,6 +101,25 @@ mod tests {
             .unwrap_err();
 
         assert!(matches!(error, StoreError::Corruption(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_role_column_reads_known_roles_and_everything_else_as_none() {
+        let connection = Connection::open_in_memory().expect("open");
+
+        let (known, unknown, absent) = connection
+            .query_row("SELECT 'inbox', 'important', NULL", [], |row| {
+                Ok((
+                    role_column(row, 0)?,
+                    role_column(row, 1)?,
+                    role_column(row, 2)?,
+                ))
+            })
+            .expect("decode");
+
+        assert_eq!(known, Some(MailboxRole::Inbox));
+        assert_eq!(unknown, None);
+        assert_eq!(absent, None);
     }
 
     #[test]

@@ -61,14 +61,14 @@ fn seed_messages(
                 posthaste_domain_model::MailboxRecord {
                     id: MailboxId::test("inbox"),
                     name: "Inbox".to_string(),
-                    role: Some("inbox".to_string()),
+                    role: Some(MailboxRole::Inbox),
                     unread_emails: 0,
                     total_emails: 0,
                 },
                 posthaste_domain_model::MailboxRecord {
                     id: MailboxId::test("archive"),
                     name: "Archive".to_string(),
-                    role: Some("archive".to_string()),
+                    role: Some(MailboxRole::Archive),
                     unread_emails: 0,
                     total_emails: 0,
                 },

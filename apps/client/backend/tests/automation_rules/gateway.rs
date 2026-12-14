@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use posthaste_domain_model::{
     AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
-    MessageId, MessageRecord, MutationOutcome, ReplyContext, SendMessageRequest,
+    MailboxRole, MessageId, MessageRecord, MutationOutcome, ReplyContext, SendMessageRequest,
     SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
@@ -198,7 +198,7 @@ impl MailGateway for ScriptedGateway {
         _account_id: &AccountId,
         _mailbox_id: &MailboxId,
         _expected_state: Option<&str>,
-        _role: Option<&str>,
+        _role: Option<MailboxRole>,
         _clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         Err(GatewayError::Rejected(

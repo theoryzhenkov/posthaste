@@ -110,7 +110,7 @@ fn structs_decode_strictly_from_domain_serialization() {
         &domain::MailboxSummary {
             id: domain::MailboxId::test("inbox"),
             name: "Inbox".into(),
-            role: Some("inbox".into()),
+            role: Some(domain::MailboxRole::Inbox),
             unread_emails: 3,
             total_emails: 10,
         },
@@ -297,6 +297,27 @@ fn automation_rule() -> domain::AutomationRule {
             },
         ],
         backfill: true,
+    }
+}
+
+#[test]
+fn mailbox_role_twin_covers_exactly_the_domain_roles() {
+    // Every domain role must decode into the twin, and the exhaustive match
+    // stops compiling if the twin gains a variant the domain lacks.
+    for role in domain::MailboxRole::ALL {
+        assert_mirrors::<mirror::MailboxRole>("MailboxRole", &role);
+        let twin: mirror::MailboxRole =
+            serde_json::from_value(serde_json::to_value(role).unwrap()).unwrap();
+        let back = match twin {
+            mirror::MailboxRole::Inbox => domain::MailboxRole::Inbox,
+            mirror::MailboxRole::Archive => domain::MailboxRole::Archive,
+            mirror::MailboxRole::Drafts => domain::MailboxRole::Drafts,
+            mirror::MailboxRole::Sent => domain::MailboxRole::Sent,
+            mirror::MailboxRole::Junk => domain::MailboxRole::Junk,
+            mirror::MailboxRole::Trash => domain::MailboxRole::Trash,
+            mirror::MailboxRole::Snooze => domain::MailboxRole::Snooze,
+        };
+        assert_eq!(back, role);
     }
 }
 

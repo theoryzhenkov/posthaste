@@ -1,5 +1,5 @@
 use super::*;
-use posthaste_domain_model::SendFiling;
+use posthaste_domain_model::{MailboxRole, SendFiling};
 
 pub(super) struct MutationGateway {
     pub(super) revision: Mutex<u64>,
@@ -325,7 +325,7 @@ impl MailGateway for MutationGateway {
         _account_id: &AccountId,
         _mailbox_id: &MailboxId,
         _expected_state: Option<&str>,
-        _role: Option<&str>,
+        _role: Option<MailboxRole>,
         _clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         Err(GatewayError::Rejected("unused".to_string()))

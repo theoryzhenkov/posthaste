@@ -4,7 +4,7 @@ use std::sync::Arc;
 use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, MailboxId, MailboxRecord,
-    MessageRecord, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
+    MailboxRole, MessageRecord, SyncBatch, SyncCursor, SyncObject, RFC3339_EPOCH,
 };
 use posthaste_domain_service::SyncWriteStore;
 use posthaste_store::DatabaseStore;
@@ -114,7 +114,7 @@ impl Harness {
             .map(|mb| MailboxRecord {
                 id: id::<MailboxId>(*mb),
                 name: mb.to_string(),
-                role: Some((*mb).to_string()),
+                role: MailboxRole::parse(mb),
                 unread_emails: 0,
                 total_emails: messages.iter().filter(|m| m.mailbox == *mb).count() as i64,
             })

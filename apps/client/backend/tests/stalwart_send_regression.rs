@@ -127,7 +127,10 @@ async fn jmap_send_without_prior_draft_settles_into_sent_and_leaves_drafts_empty
         mailboxes
             .iter()
             .find(|mb| &mb.id == mailbox_id)
-            .map(|mb| mb.role.clone().unwrap_or_else(|| mb.name.clone()))
+            .map(|mb| {
+                mb.role
+                    .map_or_else(|| mb.name.clone(), |role| role.as_str().to_string())
+            })
             .unwrap_or_else(|| mailbox_id.to_string())
     };
     let found = copies(&summaries);

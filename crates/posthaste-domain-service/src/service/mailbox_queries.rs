@@ -51,7 +51,7 @@ impl MailService {
         &self,
         account_id: &AccountId,
         mailbox_id: &MailboxId,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         gateway: &dyn MailGateway,
     ) -> Result<Vec<DomainEvent>, ServiceError> {
         let expected_state = self
@@ -62,7 +62,7 @@ impl MailService {
                 .mailbox_reader
                 .list_mailboxes(account_id)?
                 .into_iter()
-                .find(|mailbox| mailbox.id != *mailbox_id && mailbox.role.as_deref() == Some(role))
+                .find(|mailbox| mailbox.id != *mailbox_id && mailbox.role == Some(role))
                 .map(|mailbox| mailbox.id),
             None => None,
         };
@@ -240,19 +240,10 @@ impl MailService {
     }
 }
 
-/// Whether `role` is a provider-native mailbox role (one JMAP/IMAP accepts on
-/// the mailbox itself), vs a Posthaste-local role like "snooze".
-fn is_provider_role(role: &str) -> bool {
-    matches!(
-        posthaste_domain_model::MailboxRole::parse(role),
-        Some(role) if role != posthaste_domain_model::MailboxRole::Snooze
-    )
-}
-
-/// Whether `role` is Posthaste-local (no provider equivalent) — the gateway
-/// round-trip is skipped + the local override is written instead. `None`
-/// (clearing) is NOT local-only: clearing a provider role still goes through the
-/// gateway.
-fn is_local_only_role(role: Option<&str>) -> bool {
-    role.map(|r| !is_provider_role(r)).unwrap_or(false)
+/// Whether `role` is Posthaste-local (no provider equivalent, e.g. "snooze") —
+/// the gateway round-trip is skipped + the local override is written instead.
+/// `None` (clearing) is NOT local-only: clearing a provider role still goes
+/// through the gateway.
+fn is_local_only_role(role: Option<MailboxRole>) -> bool {
+    role == Some(MailboxRole::Snooze)
 }

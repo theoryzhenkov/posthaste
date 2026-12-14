@@ -1,8 +1,8 @@
 use posthaste_domain_model::{
-    AccountId, AddToMailboxCommand, CommandAck, DomainEvent, MailboxId, MessageChangeAssertion,
-    MessageId, Operation, OperationEntity, OperationEntityKind, OperationKind,
-    RemoveFromMailboxCommand, ReplaceMailboxesCommand, ServiceError, SetKeywordsCommand,
-    StoreError, EVENT_TOPIC_MESSAGE_UPDATED,
+    AccountId, AddToMailboxCommand, CommandAck, DomainEvent, MailboxId, MailboxRole,
+    MessageChangeAssertion, MessageId, Operation, OperationEntity, OperationEntityKind,
+    OperationKind, RemoveFromMailboxCommand, ReplaceMailboxesCommand, ServiceError,
+    SetKeywordsCommand, StoreError, EVENT_TOPIC_MESSAGE_UPDATED,
 };
 use serde_json::json;
 
@@ -15,12 +15,12 @@ use super::{encode_payload, MailService, MailboxReadStore};
 pub(super) fn mailbox_id_by_role_on(
     reader: &dyn MailboxReadStore,
     account_id: &AccountId,
-    role: &str,
+    role: MailboxRole,
 ) -> Result<Option<MailboxId>, StoreError> {
     Ok(reader
         .list_mailboxes(account_id)?
         .into_iter()
-        .find(|mailbox| mailbox.role.as_deref() == Some(role))
+        .find(|mailbox| mailbox.role == Some(role))
         .map(|mailbox| mailbox.id))
 }
 
@@ -29,7 +29,7 @@ impl MailService {
     pub(crate) fn mailbox_id_by_role(
         &self,
         account_id: &AccountId,
-        role: &str,
+        role: MailboxRole,
     ) -> Result<Option<MailboxId>, ServiceError> {
         Ok(mailbox_id_by_role_on(
             &*self.mailbox_reader,
@@ -46,7 +46,7 @@ impl MailService {
         Ok(mailbox_id_by_role_on(
             &*self.mailbox_reader,
             account_id,
-            "drafts",
+            MailboxRole::Drafts,
         )?)
     }
     fn queue_message_operation(
@@ -267,7 +267,7 @@ impl MailService {
             .mailbox_reader
             .list_mailboxes(account_id)?
             .into_iter()
-            .find(|mailbox| mailbox.role.as_deref() == Some("inbox"))
+            .find(|mailbox| mailbox.role == Some(MailboxRole::Inbox))
             .map(|mailbox| mailbox.id);
         let Some(inbox_id) = inbox_id else {
             return Ok(0);

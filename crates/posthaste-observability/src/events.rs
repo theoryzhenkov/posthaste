@@ -52,6 +52,8 @@ pub const CACHE_SEARCH_VISIBILITY_SCOPE_COUNT_FAILED: LogEvent =
 
 pub const CONFIG_DEFAULT_INITIALIZED: LogEvent = LogEvent::new("config.default_initialized");
 pub const CONFIG_BOOTSTRAP_IMPORTED: LogEvent = LogEvent::new("config.bootstrap_imported");
+pub const CONFIG_SMART_MAILBOX_ROLE_UNKNOWN: LogEvent =
+    LogEvent::new("config.smart_mailbox.role_unknown");
 pub const DATABASE_OPENED: LogEvent = LogEvent::new("database.opened");
 pub const DATABASE_CORRUPT_REPAIRED: LogEvent = LogEvent::new("database.corrupt.repaired");
 pub const DESKTOP_BACKEND_STARTED: LogEvent = LogEvent::new("desktop.backend.started");

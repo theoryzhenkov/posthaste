@@ -15,8 +15,8 @@ pub struct CreateSmartMailboxIntent {
     /// Optional view role (e.g. `"archive"`) giving the smart mailbox a
     /// built-in role's icon/accent and contextual actions.
     #[serde(default)]
-    #[ts(optional = nullable)]
-    pub role: Option<String>,
+    #[ts(optional = nullable, as = "Option<crate::mirror::MailboxRole>")]
+    pub role: Option<domain::MailboxRole>,
     #[ts(as = "crate::mirror::MailQueryRule")]
     pub rule: domain::MailQueryRule,
 }
@@ -33,8 +33,8 @@ pub struct UpdateSmartMailboxIntent {
     pub name: Option<String>,
     /// Set or clear the view role; absent (`keep`) leaves it unchanged.
     #[serde(default)]
-    #[ts(optional, as = "Option<FieldPatch<String>>")]
-    pub role: FieldPatch<String>,
+    #[ts(optional, as = "Option<FieldPatch<crate::mirror::MailboxRole>>")]
+    pub role: FieldPatch<domain::MailboxRole>,
     #[serde(default)]
     #[ts(optional = nullable, as = "Option<crate::mirror::MailQueryRule>")]
     pub rule: Option<domain::MailQueryRule>,

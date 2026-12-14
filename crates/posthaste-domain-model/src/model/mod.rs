@@ -12,7 +12,7 @@ use time::OffsetDateTime;
 use crate::{
     cache::{CacheFetchUnit, CachePolicy},
     imap::{ImapMailboxSyncState, ImapMessageLocation, ImapMessageLocationKey},
-    ConfigError, Keyword, ProviderKind,
+    ConfigError, Keyword, MailboxRole, ProviderKind,
 };
 
 /// Error returned when an identifier is constructed from an empty string.

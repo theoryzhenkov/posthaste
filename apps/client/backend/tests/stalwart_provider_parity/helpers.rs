@@ -205,10 +205,10 @@ pub(super) fn mailbox_labels_for_subject(
 }
 
 fn mailbox_label(mailbox: &MailboxSummary) -> String {
-    mailbox
-        .role
-        .clone()
-        .unwrap_or_else(|| mailbox.name.to_ascii_lowercase())
+    mailbox.role.map_or_else(
+        || mailbox.name.to_ascii_lowercase(),
+        |role| role.as_str().to_string(),
+    )
 }
 
 pub(super) fn imap_location_count(harness: &Harness) -> usize {

@@ -5,6 +5,7 @@
 //! @spec docs/eph/DESIGN-L2-snooze
 
 use super::*;
+use posthaste_domain_model::MailboxRole;
 
 #[tokio::test]
 async fn local_only_role_skips_the_gateway() {
@@ -17,7 +18,7 @@ async fn local_only_role_skips_the_gateway() {
     let mailbox = MailboxId::test("mb-junk");
 
     let events = service
-        .set_mailbox_role(&account, &mailbox, Some("snooze"), &gateway)
+        .set_mailbox_role(&account, &mailbox, Some(MailboxRole::Snooze), &gateway)
         .await
         .expect("the snooze role is local-only — the gateway must be skipped");
     assert_eq!(
@@ -39,7 +40,7 @@ async fn standard_role_still_uses_the_gateway() {
     let mailbox = MailboxId::test("mb-x");
 
     let result = service
-        .set_mailbox_role(&account, &mailbox, Some("archive"), &gateway)
+        .set_mailbox_role(&account, &mailbox, Some(MailboxRole::Archive), &gateway)
         .await;
     assert!(
         result.is_err(),

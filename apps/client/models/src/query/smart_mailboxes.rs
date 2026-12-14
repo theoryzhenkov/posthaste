@@ -24,7 +24,8 @@ pub struct SmartMailboxRow {
     pub default_key: Option<String>,
     /// The mailbox role whose semantics apply to this view (e.g. `"trash"`),
     /// driving contextual actions like Delete Permanently.
-    pub role: Option<String>,
+    #[ts(as = "Option<crate::mirror::MailboxRole>")]
+    pub role: Option<domain::MailboxRole>,
     #[ts(optional = nullable, as = "Option<crate::mirror::SmartMailboxId>")]
     pub parent_id: Option<domain::SmartMailboxId>,
     /// The saved query rule this mailbox evaluates.

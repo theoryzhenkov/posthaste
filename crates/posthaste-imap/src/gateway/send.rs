@@ -1,6 +1,6 @@
 use super::*;
 use posthaste_call_policy::SEND_TOTAL;
-use posthaste_domain_model::SendFiling;
+use posthaste_domain_model::{MailboxRole, SendFiling};
 
 use crate::smtp::smtp_stable_message_id;
 
@@ -39,7 +39,7 @@ pub(crate) async fn send_message_via_smtp(
         .discovery
         .mailboxes
         .iter()
-        .find(|mailbox| mailbox.selectable && mailbox.role == Some("sent"))
+        .find(|mailbox| mailbox.selectable && mailbox.role == Some(MailboxRole::Sent))
     else {
         ph_warn!(
             events::IMAP_SMTP_SENT_MAILBOX_MISSING,

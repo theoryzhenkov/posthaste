@@ -6,8 +6,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use posthaste_domain_model::{
     AccountId, BlobId, FetchedBody, GatewayError, Identity, Keyword, MailboxId, MailboxRecord,
-    MessageId, MessageReadback, MessageRecord, MutationOutcome, Recipient, ReplyContext,
-    SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
+    MailboxRole, MessageId, MessageReadback, MessageRecord, MutationOutcome, Recipient,
+    ReplyContext, SendMessageRequest, SetKeywordsCommand, SyncBatch, SyncCursor, SyncObject,
 };
 use posthaste_domain_service::{MailGateway, PushTransport};
 use tokio::sync::Notify;
@@ -478,7 +478,7 @@ impl MailGateway for MockJmapGateway {
         _account_id: &AccountId,
         mailbox_id: &MailboxId,
         expected_state: Option<&str>,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<MutationOutcome, GatewayError> {
         validate_mailbox_role(role)?;
@@ -500,7 +500,7 @@ impl MailGateway for MockJmapGateway {
             .iter_mut()
             .find(|mailbox| &mailbox.id == mailbox_id)
             .ok_or_else(|| GatewayError::Rejected("unknown mailbox".to_string()))?;
-        mailbox.role = role.map(str::to_string);
+        mailbox.role = role;
         bump_revision(&mut state);
         Ok(mutation_outcome(&state, SyncObject::Mailbox))
     }

@@ -39,7 +39,7 @@ pub(super) fn list_cache_rescore_candidates(
                      AND mb.id = mm.mailbox_id
                     WHERE mm.account_id = m.account_id
                       AND mm.message_id = m.id
-                      AND mb.role = 'inbox'
+                      AND mb.role = ?3
                 ) AS in_inbox,
                 m.is_read,
                 m.is_flagged,
@@ -67,73 +67,80 @@ pub(super) fn list_cache_rescore_candidates(
         )
         .map_err(sql_to_store_error)?;
     let rows = statement
-        .query_map(params![account_id.as_str(), limit as i64], |row| {
-            let object_id: String = row.get(3)?;
-            let search_total_messages = optional_i64_to_u64(row.get(18)?, 18)?;
-            let search_result_count = optional_i64_to_u64(row.get(19)?, 19)?;
-            let search_result_rank = optional_i64_to_u64(row.get(20)?, 20)?;
-            let search = match (
-                search_total_messages,
-                search_result_count,
-                search_result_rank,
-            ) {
-                (Some(total_messages), Some(result_count), Some(result_rank)) => {
-                    Some(CacheSearchSignals {
-                        total_messages,
-                        result_count,
-                        result_rank,
-                    })
-                }
-                _ => None,
-            };
-            Ok(CacheRescoreCandidate {
-                account_id: row.get(0)?,
-                message_id: row.get(1)?,
-                layer: parse_cache_layer(row.get(2)?)?,
-                object_id: if object_id.is_empty() {
-                    None
-                } else {
-                    Some(object_id)
-                },
-                fetch_unit: parse_cache_fetch_unit(row.get(4)?)?,
-                state: parse_cache_object_state(row.get(5)?)?,
-                value_bytes: i64_to_u64(row.get(6)?).map_err(|err| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        6,
-                        rusqlite::types::Type::Integer,
-                        Box::new(std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            err.to_string(),
-                        )),
-                    )
-                })?,
-                fetch_bytes: i64_to_u64(row.get(7)?).map_err(|err| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        7,
-                        rusqlite::types::Type::Integer,
-                        Box::new(std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            err.to_string(),
-                        )),
-                    )
-                })?,
-                priority: row.get(8)?,
-                message_size: row.get(9)?,
-                has_attachment: row.get::<_, i64>(10)? != 0,
-                received_at: row.get(11)?,
-                in_inbox: row.get::<_, i64>(12)? != 0,
-                unread: row.get::<_, i64>(13)? == 0,
-                flagged: row.get::<_, i64>(14)? != 0,
-                thread_activity: row.get(15)?,
-                sender_affinity: row.get(16)?,
-                local_behavior: row.get(17)?,
-                search,
-                direct_user_boost: row.get(21)?,
-                pinned: row.get::<_, i64>(22)? != 0,
-                signal_reason: row.get(23)?,
-                rescore_priority: row.get(24)?,
-            })
-        })
+        .query_map(
+            params![
+                account_id.as_str(),
+                limit as i64,
+                MailboxRole::Inbox.as_str()
+            ],
+            |row| {
+                let object_id: String = row.get(3)?;
+                let search_total_messages = optional_i64_to_u64(row.get(18)?, 18)?;
+                let search_result_count = optional_i64_to_u64(row.get(19)?, 19)?;
+                let search_result_rank = optional_i64_to_u64(row.get(20)?, 20)?;
+                let search = match (
+                    search_total_messages,
+                    search_result_count,
+                    search_result_rank,
+                ) {
+                    (Some(total_messages), Some(result_count), Some(result_rank)) => {
+                        Some(CacheSearchSignals {
+                            total_messages,
+                            result_count,
+                            result_rank,
+                        })
+                    }
+                    _ => None,
+                };
+                Ok(CacheRescoreCandidate {
+                    account_id: row.get(0)?,
+                    message_id: row.get(1)?,
+                    layer: parse_cache_layer(row.get(2)?)?,
+                    object_id: if object_id.is_empty() {
+                        None
+                    } else {
+                        Some(object_id)
+                    },
+                    fetch_unit: parse_cache_fetch_unit(row.get(4)?)?,
+                    state: parse_cache_object_state(row.get(5)?)?,
+                    value_bytes: i64_to_u64(row.get(6)?).map_err(|err| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            6,
+                            rusqlite::types::Type::Integer,
+                            Box::new(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                err.to_string(),
+                            )),
+                        )
+                    })?,
+                    fetch_bytes: i64_to_u64(row.get(7)?).map_err(|err| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            7,
+                            rusqlite::types::Type::Integer,
+                            Box::new(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                err.to_string(),
+                            )),
+                        )
+                    })?,
+                    priority: row.get(8)?,
+                    message_size: row.get(9)?,
+                    has_attachment: row.get::<_, i64>(10)? != 0,
+                    received_at: row.get(11)?,
+                    in_inbox: row.get::<_, i64>(12)? != 0,
+                    unread: row.get::<_, i64>(13)? == 0,
+                    flagged: row.get::<_, i64>(14)? != 0,
+                    thread_activity: row.get(15)?,
+                    sender_affinity: row.get(16)?,
+                    local_behavior: row.get(17)?,
+                    search,
+                    direct_user_boost: row.get(21)?,
+                    pinned: row.get::<_, i64>(22)? != 0,
+                    signal_reason: row.get(23)?,
+                    rescore_priority: row.get(24)?,
+                })
+            },
+        )
         .map_err(sql_to_store_error)?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(sql_to_store_error)

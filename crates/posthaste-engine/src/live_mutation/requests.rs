@@ -1,4 +1,4 @@
-use posthaste_domain_model::{GatewayError, MailboxId, MessageId, SetKeywordsCommand};
+use posthaste_domain_model::{GatewayError, MailboxId, MailboxRole, MessageId, SetKeywordsCommand};
 use posthaste_provider_call::{CallClass, HttpRequestSpec};
 use serde_json::{json, Map, Value};
 
@@ -60,12 +60,12 @@ pub(crate) fn set_mailbox_role_request_body(
     account_id: &str,
     expected_state: Option<&str>,
     mailbox_id: &MailboxId,
-    role: Option<&str>,
+    role: Option<MailboxRole>,
 ) -> Value {
     let mut patch = Map::new();
     patch.insert(
         "role".to_string(),
-        role.map_or(Value::Null, |role| Value::String(role.to_string())),
+        role.map_or(Value::Null, |role| Value::String(role.as_str().to_string())),
     );
 
     let mut arguments = Map::new();

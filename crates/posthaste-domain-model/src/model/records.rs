@@ -8,7 +8,7 @@ use super::*;
 pub struct MailboxRecord {
     pub id: MailboxId,
     pub name: String,
-    pub role: Option<String>,
+    pub role: Option<MailboxRole>,
     pub unread_emails: i64,
     pub total_emails: i64,
 }

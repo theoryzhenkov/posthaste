@@ -18,7 +18,7 @@ pub trait MailboxRoleOverrideStore: Send + Sync {
         &self,
         account_id: &AccountId,
         mailbox_id: &MailboxId,
-        role: Option<&str>,
+        role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError>;
 }

@@ -1,7 +1,12 @@
 /**
  * Shared types for the settings panel editor components.
  */
-import type { AccountDriver, MailQueryRule, TransportSecurity } from '@/gen'
+import type {
+  AccountDriver,
+  MailboxRole,
+  MailQueryRule,
+  TransportSecurity,
+} from '@/gen'
 
 /** Editor target: `"new"` for create mode, or an existing entity ID. */
 export type EditorTarget = 'new' | string
@@ -37,7 +42,7 @@ export interface AccountFormState {
 export interface SmartMailboxFormState {
   name: string
   /** Optional view role; `null` for a plain saved query. */
-  role: string | null
+  role: MailboxRole | null
   rule: MailQueryRule
 }
 

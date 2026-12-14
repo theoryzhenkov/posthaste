@@ -88,10 +88,9 @@ pub(crate) async fn set_mailbox_role(
     gateway: &LiveJmapGateway,
     mailbox_id: &MailboxId,
     expected_state: Option<&str>,
-    role: Option<&str>,
+    role: Option<MailboxRole>,
     clear_role_from: Option<&MailboxId>,
 ) -> Result<MutationOutcome, GatewayError> {
-    validate_mailbox_role(role)?;
     let mut assignment_expected_state = expected_state.map(str::to_string);
     if let Some(clear_role_from) = clear_role_from.filter(|id| *id != mailbox_id) {
         let request = set_mailbox_role_request_body(
@@ -252,16 +251,6 @@ pub(crate) async fn destroy_message(
     let mut outcome = message_mutation_outcome(new_state)?;
     outcome.message = Some(MessageReadback::Removed);
     Ok(outcome)
-}
-
-fn validate_mailbox_role(role: Option<&str>) -> Result<(), GatewayError> {
-    match role {
-        None => Ok(()),
-        Some(value) if MailboxRole::parse(value).is_some() => Ok(()),
-        Some(other) => Err(GatewayError::Rejected(format!(
-            "unsupported mailbox role: {other}"
-        ))),
-    }
 }
 
 #[cfg(test)]

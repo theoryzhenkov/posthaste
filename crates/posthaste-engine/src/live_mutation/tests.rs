@@ -67,7 +67,7 @@ fn set_mailbox_role_request_sets_archive_role() {
         "account-1",
         None,
         &MailboxId::test("mailbox-1"),
-        Some("archive"),
+        Some(MailboxRole::Archive),
     );
 
     assert_eq!(

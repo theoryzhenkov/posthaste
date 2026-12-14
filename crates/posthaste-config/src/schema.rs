@@ -3,10 +3,10 @@ use posthaste_domain_model::{
     AppSettings, Appearance, AutomationAction, AutomationRule, AutomationTrigger, CachePolicy,
     DateUnit, DateValue, GlassTheme, ImapTransportSettings, MailQueryCondition, MailQueryField,
     MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
-    MailQueryValue, MailboxColor, MailboxGroup, MailboxId, Notifications, ProviderAuthKind,
-    ProviderHint, SecretKind, SecretRef, SmartMailbox, SmartMailboxId, SmartMailboxKind,
-    SmtpTransportSettings, TagAppearance, ThemeColors, ThemeMode, TransportSecurity, UiDensity,
-    RFC3339_EPOCH,
+    MailQueryValue, MailboxColor, MailboxGroup, MailboxId, MailboxRole, Notifications,
+    ProviderAuthKind, ProviderHint, SecretKind, SecretRef, SmartMailbox, SmartMailboxId,
+    SmartMailboxKind, SmtpTransportSettings, TagAppearance, ThemeColors, ThemeMode,
+    TransportSecurity, UiDensity, RFC3339_EPOCH,
 };
 use serde::{Deserialize, Serialize};
 

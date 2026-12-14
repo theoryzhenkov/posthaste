@@ -39,7 +39,7 @@ impl MailboxReadStore for DatabaseStore {
                 Ok(MailboxSummary {
                     id: id_column::<MailboxId>(row, 0)?,
                     name: row.get(1)?,
-                    role: row.get(2)?,
+                    role: role_column(row, 2)?,
                     unread_emails: row.get(3)?,
                     total_emails: row.get(4)?,
                 })

@@ -15,7 +15,7 @@ use posthaste_domain_model::{
     now_iso8601, AccountId, AccountSettings, AppSettings, CommandResult, ConversationCursor,
     ConversationId, ConversationPage, ConversationSortField, ConversationView, DomainEvent,
     DraftContent, DraftContentResult, GatewayError, Id, Identity, Keyword, MailQueryRule,
-    MailboxId, MailboxSummary, MessageCursor, MessageDetail, MessageId, MessagePage,
+    MailboxId, MailboxRole, MailboxSummary, MessageCursor, MessageDetail, MessageId, MessagePage,
     MessageSortField, MessageSummary, Operation, OperationEntity, OperationEntityKind, OperationId,
     OperationKind, OperationOutcome, OperationSettlement, OperationState, Recipient,
     SendMessageRequest, ServiceError, SetKeywordsCommand, SmartMailbox, SmartMailboxId,

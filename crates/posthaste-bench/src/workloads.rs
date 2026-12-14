@@ -10,8 +10,9 @@ use std::collections::BTreeSet;
 
 use posthaste_domain_model::{
     AccountId, ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapUid, ImapUidValidity,
-    Keyword, MailboxId, MailboxRecord, MessageId, MessagePage, MessageRecord, MessageSortField,
-    MessageSummary, Recipient, SortDirection, SyncBatch, SyncCursor, SyncObject, ThreadId,
+    Keyword, MailboxId, MailboxRecord, MailboxRole, MessageId, MessagePage, MessageRecord,
+    MessageSortField, MessageSummary, Recipient, SortDirection, SyncBatch, SyncCursor, SyncObject,
+    ThreadId,
 };
 use posthaste_domain_service::{
     MessageDetailStore, MessageListStore, SmartMailboxStore, SourceProjectionStore, SyncWriteStore,
@@ -104,14 +105,14 @@ fn mailboxes() -> Vec<MailboxRecord> {
         MailboxRecord {
             id: id::<MailboxId>("inbox"),
             name: "Inbox".to_string(),
-            role: Some("inbox".to_string()),
+            role: Some(MailboxRole::Inbox),
             unread_emails: 0,
             total_emails: 0,
         },
         MailboxRecord {
             id: id::<MailboxId>("archive"),
             name: "Archive".to_string(),
-            role: Some("archive".to_string()),
+            role: Some(MailboxRole::Archive),
             unread_emails: 0,
             total_emails: 0,
         },

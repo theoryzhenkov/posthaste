@@ -17,14 +17,8 @@ export type { MailboxSummary as Mailbox } from '@/gen'
 
 import type { MessageAttachment, MessageSummary, ListUnsubscribe } from '@/gen'
 
-export type KnownMailboxRole =
-  | 'inbox'
-  | 'archive'
-  | 'drafts'
-  | 'sent'
-  | 'junk'
-  | 'trash'
-  | 'snooze'
+/** The closed role vocabulary (generated `MailboxRole`). */
+export type { MailboxRole as KnownMailboxRole } from '@/gen'
 
 /**
  * Full message detail including sanitized body HTML — the summary projection

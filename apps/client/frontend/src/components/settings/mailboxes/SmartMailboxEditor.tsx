@@ -2,7 +2,7 @@
  * Smart mailbox create/edit form with rule builder integration.
  *
  */
-import type { AccountRow, SmartMailboxesResult } from '@/gen'
+import type { AccountRow, MailboxRole, SmartMailboxesResult } from '@/gen'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type {
@@ -43,7 +43,7 @@ function roleLabel(role: string): string {
 
 function smartMailboxFieldsSignature(form: {
   name: string
-  role: string | null
+  role: MailboxRole | null
   rule: unknown
 }): string {
   return JSON.stringify({
@@ -183,7 +183,9 @@ export function SmartMailboxEditor({
             onValueChange={(value) =>
               setForm((current) => ({
                 ...current,
-                role: value === NO_ROLE ? null : value,
+                role:
+                  ASSIGNABLE_MAILBOX_ROLES.find((role) => role === value) ??
+                  null,
               }))
             }
           >

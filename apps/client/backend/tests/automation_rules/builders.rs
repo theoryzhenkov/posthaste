@@ -2,7 +2,7 @@ use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, AutomationAction,
     AutomationRule, AutomationTrigger, MailQueryCondition, MailQueryField, MailQueryGroup,
     MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue,
-    MailboxId, MailboxRecord, MessageId, MessageRecord, ThreadId, RFC3339_EPOCH,
+    MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, ThreadId, RFC3339_EPOCH,
 };
 
 pub(super) fn account(id: &str, name: &str) -> AccountSettings {
@@ -25,7 +25,7 @@ pub(super) fn mailbox(id: &str, name: &str, role: Option<&str>) -> MailboxRecord
     MailboxRecord {
         id: MailboxId::test(id),
         name: name.to_string(),
-        role: role.map(str::to_string),
+        role: role.map(|role| MailboxRole::parse(role).expect("test role is in the vocabulary")),
         unread_emails: 0,
         total_emails: 0,
     }

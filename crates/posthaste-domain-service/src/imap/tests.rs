@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::MailboxRole;
 
 #[test]
 fn imap_message_id_includes_uid_validity_to_avoid_uid_reuse_aliasing() {
@@ -216,13 +217,44 @@ fn planner_uses_qresync_delta_for_gmail_because_x_gm_msgid_canonicalizes() {
 fn special_use_mapping_prefers_standard_attributes() {
     assert_eq!(
         imap_special_use_role("Sent Items", ["\\Sent"]),
-        Some("sent")
+        Some(MailboxRole::Sent)
     );
     assert_eq!(
         imap_special_use_role("INBOX", [] as [&str; 0]),
-        Some("inbox")
+        Some(MailboxRole::Inbox)
     );
     assert_eq!(imap_special_use_role("Projects", ["\\HasNoChildren"]), None);
+}
+
+#[test]
+fn each_special_use_attribute_maps_to_its_role() {
+    for (attribute, role) in [
+        ("\\Inbox", MailboxRole::Inbox),
+        ("\\Sent", MailboxRole::Sent),
+        ("\\Drafts", MailboxRole::Drafts),
+        ("\\Trash", MailboxRole::Trash),
+        ("\\Junk", MailboxRole::Junk),
+        ("\\Archive", MailboxRole::Archive),
+    ] {
+        // The attribute decides, not the folder name, and matching ignores case.
+        assert_eq!(
+            imap_special_use_role("Localized Name", [attribute]),
+            Some(role),
+            "{attribute}"
+        );
+        assert_eq!(
+            imap_special_use_role("Localized Name", [attribute.to_ascii_lowercase()]),
+            Some(role),
+            "{attribute} (lowercase)"
+        );
+    }
+    for unsupported in ["\\All", "\\Flagged", "\\Important"] {
+        assert_eq!(
+            imap_special_use_role("Localized Name", [unsupported]),
+            None,
+            "{unsupported}"
+        );
+    }
 }
 
 #[test]

@@ -15,7 +15,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],
@@ -42,7 +42,7 @@ fn account_scoped_reads_do_not_leak() -> Result<(), StoreError> {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],
@@ -112,7 +112,7 @@ fn sync_batch_is_atomic_when_junction_insert_fails() -> Result<(), StoreError> {
             mailboxes: vec![posthaste_domain_model::MailboxRecord {
                 id: MailboxId::test("inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 0,
             }],

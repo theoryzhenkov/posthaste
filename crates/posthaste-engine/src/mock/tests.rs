@@ -188,7 +188,7 @@ async fn set_mailbox_role_can_clear_existing_owner() {
             &AccountId::test("primary"),
             &MailboxId::test("mb-archive"),
             Some("mailbox-1"),
-            Some("inbox"),
+            Some(MailboxRole::Inbox),
             Some(&MailboxId::test("mb-inbox")),
         )
         .await

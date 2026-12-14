@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { MailboxCountsRow } from '@/gen'
+import type { MailboxCountsRow, MailboxRole } from '@/gen'
 import { inboxUnreadTotal } from './useDockBadge'
 
 function countRow(
   accountId: string,
-  role: string | null,
+  role: MailboxRole | null,
   unreadEmails: number,
 ): MailboxCountsRow {
   return {

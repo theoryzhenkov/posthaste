@@ -14,6 +14,7 @@ import type {
   Command,
   CommandAccepted,
   MailboxId,
+  MailboxRole,
   MessageId,
   SendMessageRequest,
 } from '@/gen'
@@ -97,7 +98,7 @@ function makeCommands(client: MailClient, queryClient: QueryClient) {
     setMailboxRole: (
       accountId: AccountId,
       mailboxId: MailboxId,
-      role: string | null,
+      role: MailboxRole | null,
     ) => run({ setMailboxRole: { accountId, mailboxId, role } }),
 
     /** Moves the message to the account's archive mailbox, resolved by role. */

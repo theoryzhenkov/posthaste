@@ -42,7 +42,7 @@ pub fn imap_mailbox_sync_batch(
         .map(|mailbox| MailboxRecord {
             id: mailbox.id.clone(),
             name: mailbox.name.clone(),
-            role: mailbox.role.map(str::to_string),
+            role: mailbox.role,
             unread_emails: 0,
             total_emails: 0,
         })

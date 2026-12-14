@@ -1,4 +1,5 @@
 use super::*;
+use posthaste_domain_model::MailboxRole;
 
 impl SyncWriteStore for TestStore {
     fn apply_sync_batch(
@@ -424,11 +425,11 @@ impl MessageOverlayStore for TestStore {
         let mailboxes = MailboxReadStore::list_mailboxes(self, account_id)?;
         let drafts_mailbox = mailboxes
             .iter()
-            .find(|m| m.role.as_deref() == Some("drafts"))
+            .find(|m| m.role == Some(MailboxRole::Drafts))
             .map(|m| m.id.clone());
         let sent_mailbox = mailboxes
             .iter()
-            .find(|m| m.role.as_deref() == Some("sent"))
+            .find(|m| m.role == Some(MailboxRole::Sent))
             .map(|m| m.id.clone());
         let base_present = base.is_some();
         let was_visible = overlay_entry.as_ref().is_some_and(|entry| entry.is_some());
@@ -496,11 +497,11 @@ impl MessageOverlayStore for TestStore {
         let mailboxes = MailboxReadStore::list_mailboxes(self, account_id)?;
         let drafts_mailbox = mailboxes
             .iter()
-            .find(|m| m.role.as_deref() == Some("drafts"))
+            .find(|m| m.role == Some(MailboxRole::Drafts))
             .map(|m| m.id.clone());
         let sent_mailbox = mailboxes
             .iter()
-            .find(|m| m.role.as_deref() == Some("sent"))
+            .find(|m| m.role == Some(MailboxRole::Sent))
             .map(|m| m.id.clone());
         let mut diffs = Vec::with_capacity(row_ids.len());
         for row_id in row_ids {

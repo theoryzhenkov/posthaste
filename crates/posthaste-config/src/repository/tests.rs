@@ -306,3 +306,66 @@ tag = "Project X"
     let rules = repo.load_snapshot().unwrap().app_settings.automation_rules;
     assert_eq!(rules.len(), 1);
 }
+
+/// Collects formatted tracing output so a test can assert a warning fired.
+#[derive(Clone, Default)]
+struct LogBuffer(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+    type Writer = LogBuffer;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+#[test]
+fn unknown_smart_mailbox_role_loads_as_none_with_a_warning() {
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let root = temp_root();
+    let repo = TomlConfigRepository::open(&*root).unwrap();
+    repo.initialize_defaults().unwrap();
+    fs::write(
+        root.join("smart-mailboxes/legacy-view.toml"),
+        "id = \"legacy-view\"\nname = \"Legacy\"\nrole = \"important\"\n\n[rule]\n",
+    )
+    .unwrap();
+
+    let logs = LogBuffer::default();
+    let guard = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .finish()
+        .set_default();
+    let snapshot = TomlConfigRepository::open(&*root)
+        .expect("an unknown role must not fail config load")
+        .load_snapshot()
+        .unwrap();
+    drop(guard);
+
+    let legacy = snapshot
+        .smart_mailboxes
+        .iter()
+        .find(|mailbox| mailbox.id.as_str() == "legacy-view")
+        .expect("the file still loads");
+    assert_eq!(legacy.role, None);
+    // The other files are unaffected.
+    assert_eq!(snapshot.smart_mailboxes.len(), 8);
+    let output = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains("config.smart_mailbox.role_unknown") && output.contains("important"),
+        "expected a role warning, got: {output}"
+    );
+}

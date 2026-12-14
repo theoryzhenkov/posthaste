@@ -1,6 +1,7 @@
 use posthaste_domain_model::Keyword;
 use posthaste_domain_model::{
-    MailboxId, MailboxRecord, MessageId, MessageRecord, SyncBatch, SyncCursor, SyncObject, ThreadId,
+    MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, SyncBatch, SyncCursor,
+    SyncObject, ThreadId,
 };
 
 pub(super) fn jmap_sync_batch() -> SyncBatch {
@@ -8,7 +9,7 @@ pub(super) fn jmap_sync_batch() -> SyncBatch {
         mailboxes: vec![MailboxRecord {
             id: MailboxId::test("inbox"),
             name: "Inbox".to_string(),
-            role: Some("inbox".to_string()),
+            role: Some(MailboxRole::Inbox),
             unread_emails: 0,
             total_emails: 1,
         }],
@@ -82,14 +83,14 @@ fn jmap_label_batch(mailbox_ids: Vec<MailboxId>, state: &str) -> SyncBatch {
             MailboxRecord {
                 id: MailboxId::test("jmap-inbox"),
                 name: "Inbox".to_string(),
-                role: Some("inbox".to_string()),
+                role: Some(MailboxRole::Inbox),
                 unread_emails: 0,
                 total_emails: 1,
             },
             MailboxRecord {
                 id: MailboxId::test("jmap-archive"),
                 name: "Archive".to_string(),
-                role: Some("archive".to_string()),
+                role: Some(MailboxRole::Archive),
                 unread_emails: 0,
                 total_emails: 1,
             },
