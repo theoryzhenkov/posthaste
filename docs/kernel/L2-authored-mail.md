@@ -49,10 +49,10 @@ struct Authored {
     local: LocalId,
     content: Content,          // the full message; attachments by local blob reference
     rev: Rev,                  // bumped by every edit
-    send: Send,
+    send: SendState,
 }
 
-enum Send {
+enum SendState {
     Composing,
     Held      { due: Hold, attempt: u32 },
     Sending   { attempt: u32 },
@@ -85,7 +85,7 @@ means base shows a Sent copy ([§4](#4-delivery-evidence)).
 | Held | `CancelSend` | `Composing` |
 | Held | claim, `due` passed | `Sending { attempt + 1 }`, command `Send` |
 | Sending | settle `Accepted` | `Delivered` |
-| Sending | settle `NotDispatched`, `attempt < cap` | `Held { Monotonic(now + backoff(attempt)), attempt }` |
+| Sending | settle `NotDispatched`, `attempt < cap` | `Held { Monotonic(now + backoff(attempt)), attempt }` (`backoff(n)`: the delay after the `n`-th failure) |
 | Sending | settle `NotDispatched` at `cap`, or `Rejected` | `Failed`, notice |
 | Sending | settle `Unknown`, or a journal row found at restart | `Uncertain`, notice |
 | Uncertain, Failed | `RetrySend` | `Held { Monotonic(now), attempt: 0 }` |
@@ -93,6 +93,9 @@ means base shows a Sent copy ([§4](#4-delivery-evidence)).
 | Held, Uncertain, Failed | claim, evidence | `Delivered` |
 | Delivered | claim, evidence | removed (`Adopted`, [§5](#5-retirement)) |
 | Held | restart | a `Monotonic` due becomes `now + undo window` |
+
+When several messages are ready at one claim, the earliest due goes first,
+then the lowest `LocalId`.
 
 Any other event is rejected and changes nothing. An `Edit` with a stale
 `rev` is rejected, so two windows editing one draft cannot overwrite each

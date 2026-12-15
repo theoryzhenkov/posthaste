@@ -1,0 +1,24 @@
+[package]
+name = "posthaste-port"
+version = "0.1.0"
+edition = "2021"
+
+# The provider port: the types every adapter speaks and the one trait it implements
+# (docs/kernel/L2-port). Types only.
+#
+# PURITY: no I/O, clock, randomness, or async runtime (docs/kernel/L1-kernel §7
+# guardrails, assertion `pure-units`). `async fn` in a trait needs no runtime.
+#
+# DEPENDENCY ALLOWLIST: posthaste-vocab, posthaste-algebra, serde. Enforced by
+# `tools/check-pure.sh`.
+
+[dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

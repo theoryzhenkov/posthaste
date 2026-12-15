@@ -9,6 +9,13 @@
 
 # The core.
 posthaste-algebra -> posthaste-vocab
+posthaste-port -> posthaste-algebra
+posthaste-port -> posthaste-vocab
+posthaste-planner -> posthaste-algebra
+posthaste-planner -> posthaste-port
+posthaste-planner -> posthaste-vocab
+posthaste-send -> posthaste-port
+posthaste-send -> posthaste-vocab
 
 # Legacy.
 posthaste-bench -> posthaste-domain-model

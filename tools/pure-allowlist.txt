@@ -9,6 +9,9 @@
 # The pure crates themselves.
 posthaste-vocab
 posthaste-algebra
+posthaste-port
+posthaste-planner
+posthaste-send
 
 # Serialization (serde + its derive macro stack).
 serde

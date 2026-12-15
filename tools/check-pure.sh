@@ -11,6 +11,9 @@ set -euo pipefail
 PURE_CRATES="
 posthaste-vocab: serde thiserror time
 posthaste-algebra: posthaste-vocab serde
+posthaste-port: posthaste-algebra posthaste-vocab serde
+posthaste-planner: posthaste-algebra posthaste-port posthaste-vocab serde
+posthaste-send: posthaste-port posthaste-vocab serde
 "
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

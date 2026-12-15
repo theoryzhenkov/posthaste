@@ -1,0 +1,22 @@
+[package]
+name = "posthaste-planner"
+version = "0.1.0"
+edition = "2021"
+
+# The planner and the mailbox unit: the patch plane, user changes, batched commands,
+# settling, and online-only mailbox management (docs/kernel/L2-planner).
+#
+# PURITY: no I/O, clock, randomness, or async runtime (docs/kernel/L1-kernel §7
+# guardrails, assertion `pure-units`). Time arrives as an argument.
+#
+# DEPENDENCY ALLOWLIST: posthaste-vocab, posthaste-algebra, posthaste-port, serde.
+# Enforced by `tools/check-pure.sh`.
+
+[dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+
+[lints]
+workspace = true

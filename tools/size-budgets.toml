@@ -12,7 +12,16 @@
 # when recorded plus about 25%.
 
 [crates.posthaste-vocab]
-max-lines = 1050   # recorded 842 (includes its inline unit tests)
+max-lines = 1280   # recorded 1025 (includes its inline unit tests)
 
 [crates.posthaste-algebra]
 max-lines = 320  # recorded 258 (tests live in tests/, not counted)
+
+[crates.posthaste-port]
+max-lines = 220  # recorded 175 (tests live in tests/, not counted)
+
+[crates.posthaste-planner]
+max-lines = 880  # recorded 706 (tests live in tests/, not counted)
+
+[crates.posthaste-send]
+max-lines = 420  # recorded 336 (tests live in tests/, not counted)

@@ -1,0 +1,21 @@
+[package]
+name = "posthaste-send"
+version = "0.1.0"
+edition = "2021"
+
+# The send unit: authored mail from the first keystroke until its Sent copy arrives
+# (docs/kernel/L2-authored-mail).
+#
+# PURITY: no I/O, clock, randomness, or async runtime (docs/kernel/L1-kernel §7
+# guardrails, assertion `pure-units`). Time arrives as an argument.
+#
+# DEPENDENCY ALLOWLIST: posthaste-vocab, posthaste-port, serde. Enforced by
+# `tools/check-pure.sh`.
+
+[dependencies]
+posthaste-port = { path = "../posthaste-port" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+
+[lints]
+workspace = true

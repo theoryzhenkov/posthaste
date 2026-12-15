@@ -183,12 +183,26 @@ string_id!(
 );
 
 string_id!(
-    /// A provider's identifier for one stored copy of a message (JMAP email
-    /// id, IMAP-derived id).
+    /// A provider's identifier for a message. Stable for the life of the
+    /// message on the provider: a move or a label change does not change it
+    /// (promise A1).
     ///
-    /// @spec docs/kernel/L1-kernel#6-identity
+    /// @spec docs/kernel/L2-port#2-promises
     ProviderId
 );
+
+/// What a change or a patch row points at: a message the provider shows, or an
+/// authored message that has been delivered but whose Sent copy has not yet
+/// arrived in base.
+///
+/// @spec docs/kernel/L1-kernel#6-identity
+#[derive(
+    Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, ::serde::Serialize, ::serde::Deserialize,
+)]
+pub enum MessageRef {
+    Remote(ProviderId),
+    Authored(LocalId),
+}
 
 #[cfg(test)]
 mod id_tests {

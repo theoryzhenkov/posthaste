@@ -61,8 +61,16 @@ A user change commits in its own transaction:
 2. **Compose.** For each target, `patch := compose(patch, change)`, the
    attempt count resets to 0, and `not_before` clears: a new user decision
    starts fresh.
-3. **Retire if satisfied.** If `residual(base, patch)` is `∅` (base already
-   shows it), the row is deleted.
+
+A user change never retires a row, even when base already shows it.
+Retirement happens only in the claim and settle transactions, the two places
+where base and the command in flight are known together. Retiring earlier
+loses an undo: with `add a` in flight against a base without `a`, a user
+`remove a` composes to a row whose residual against the current base is
+empty, but the command is about to add `a`. Kept, the row is planned again
+after the write-through, and `a` is removed. A row whose residual is empty
+does no harm until the next claim, because the view shows base either
+way.
 
 Thread and selection actions expand to message targets when they commit.
 Undo is an ordinary user change; the caller passes the delta that restores
@@ -98,7 +106,8 @@ struct Plan {
    there is nothing to tell the user.
 2. **Choose.** Among `Remote` rows whose `not_before` has passed, take the
    oldest by `order`. Its residual `r` (or `Destroy`) selects the group:
-   every ready row with the same residual, up to the account's batch limit,
+   every ready row with the same residual, up to the batch limit (the
+   smaller of the configured limit and the adapter's `max_batch`),
    oldest first.
 3. **Emit** `Change { messages, delta: r }` or `Destroy { messages }`.
 
@@ -117,14 +126,18 @@ The outcome arrives in the settle transaction, one item per message.
 | Item outcome | Effect on the row | Write-through |
 |---|---|---|
 | `Applied { version }` | retire as `Applied` if `residual(base', patch)` is now `∅`; otherwise keep it (the user changed it again while the command ran) | `WriteThrough { id, delta: sent delta, version }`, or a `Gone` fact for a destroy |
-| `NotApplied`, `attempts < cap` | `attempts + 1`, `not_before = now + backoff(attempts)` | — |
+| any other outcome, when base already shows the row | retire as `Satisfied`; no attempt counted, no notice | — |
+| `NotApplied`, `attempts < cap` | `attempts + 1`, `not_before = now + backoff(attempts + 1)` | — |
 | `NotApplied` at `cap`, or `Rejected` | delete the row, record a notice | — |
 | `Unknown`, `attempts < cap` | `attempts + 1`; the driver wants a pull before the next claim | — |
 | `Unknown` at `cap` | delete the row, record a notice | — |
 
 The write-through version is the outcome's `version` in the versioned tier,
 and the next arrival number in the linearizable tier
-([L2-port §3](L2-port.md#3-ordering-tiers)).
+([L2-port §3](L2-port.md#3-ordering-tiers)). An `Applied` without a version in
+the versioned tier breaks promise A4; the item is settled as `Unknown`.
+`backoff(n)` is the delay after the `n`-th failure; the first failure waits
+the base delay.
 
 An unknown change is planned again from the residual after the pull. If it
 landed, the residual is `∅` and the row retires. If it did not, the same
@@ -135,7 +148,7 @@ rule out without server preconditions, and it needs two failures in a row
 on the same message.
 
 ```rust
-enum Retirement { Applied, Satisfied, Obsolete, Rejected, Exhausted }
+enum Retirement { Applied, Satisfied, Obsolete, Rejected, Exhausted, Rekeyed }
 ```
 
 Every way a row leaves the patch plane is one of these, applied by one
@@ -150,6 +163,7 @@ cannot be the target of a change, so there are no local mailbox ids.
 struct MailboxRequest {
     request: MailboxRequestId,
     op: MailboxOp,             // Create { parent, name } | Rename { id, name } | Delete { id }
+                               // the id is minted in increasing order and orders requests
     attempts: u32,
     not_before: Option<Instant>,
 }
@@ -159,7 +173,8 @@ struct MailboxRequest {
   target; a pending rename shows the new name as pending; a pending delete
   hides the mailbox from targets.
 - **Poll.** The oldest ready request becomes `CreateMailbox`,
-  `RenameMailbox`, or `DeleteMailbox`. The commands carry ensure semantics
+  `RenameMailbox`, or `DeleteMailbox`, carrying the request id so settle
+  finds its request. The commands carry ensure semantics
   ([L2-port §6](L2-port.md#6-commands-and-outcomes)), so repeating one after an
   unknown outcome does not create a second mailbox.
 - **Settle.** `Applied(fact)` merges the fact into base and deletes the
@@ -175,6 +190,7 @@ leave with a notice.
 | one-row-per-message | MUST | The patch plane holds at most one row per message, the composition of every pending user change. |
 | validate-on-commit | MUST | A user change naming an invisible target, an absent or pending-deletion mailbox, or a destroyed message is rejected whole. |
 | retire-on-residual | MUST | A row retires only when its residual against base is `∅`, its target is gone, or it is rejected or exhausted, through the one `Retirement` function. |
+| retire-at-claim | MUST | Rows retire only in the claim and settle transactions; a user change never retires a row. |
 | batch-by-residual | MUST | A command carries one residual and only rows whose residual equals it. |
 | oldest-first | MUST | The planner chooses the oldest ready row's group first. |
 | write-through | MUST | A known `Applied` item is merged into base, at its version, in the same transaction that settles it. |

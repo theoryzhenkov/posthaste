@@ -11,10 +11,14 @@
 
 #![warn(clippy::cognitive_complexity)]
 
+mod clock;
 mod ids;
+mod message_id;
 mod timestamp;
 mod vocab;
 
+pub use clock::*;
 pub use ids::*;
+pub use message_id::*;
 pub use timestamp::*;
 pub use vocab::*;

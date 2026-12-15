@@ -36,7 +36,8 @@ trait Port {
 }
 
 struct Chunk {
-    facts: Vec<Fact>,                          // L2-algebra §3
+    messages: Vec<Fact<ProviderId, MessageState>>,   // L2-algebra §3
+    mailboxes: Vec<Fact<MailboxId, MailboxMeta>>,
     metas: Vec<(ProviderId, MessageMeta)>,     // immutable data, sent with a message's first fact
     listing: Option<Listing>,                  // only on the last chunk of a complete listing
     checkpoint: Checkpoint,
@@ -146,8 +147,8 @@ enum Command {
     Destroy { messages: Vec<ProviderId> },
     Send    { local: LocalId, message_id: MessageIdHeader, content: Content },
     CreateMailbox { request: MailboxRequestId, parent: Option<MailboxId>, name: String },
-    RenameMailbox { id: MailboxId, name: String },
-    DeleteMailbox { id: MailboxId },
+    RenameMailbox { request: MailboxRequestId, id: MailboxId, name: String },
+    DeleteMailbox { request: MailboxRequestId, id: MailboxId },
 }
 
 enum Outcome {
