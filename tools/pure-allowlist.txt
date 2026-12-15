@@ -1,0 +1,34 @@
+# Every package a pure crate may depend on, transitively (normal + build edges,
+# all targets). One name per line. `tools/check-pure.sh` fails on any package
+# in a pure crate's dependency tree that is not listed here.
+#
+# docs/kernel/L1-kernel §7 `pure-units`: no async runtime, I/O, database,
+# clock, or RNG crate. Adding a line is a review decision: justify it in the
+# commit message.
+
+# The pure crates themselves.
+posthaste-vocab
+posthaste-algebra
+
+# Serialization (serde + its derive macro stack).
+serde
+serde_core
+serde_derive
+proc-macro2
+quote
+syn
+unicode-ident
+
+# Typed errors (thiserror derive).
+thiserror
+thiserror-impl
+
+# `time` is used by posthaste-vocab's Timestamp for RFC 3339 parse/format only;
+# its `now_*` clock reads are never called (and denied in clippy.toml). The
+# rest are its small arithmetic/formatting support crates.
+time
+time-core
+deranged
+num-conv
+powerfmt
+itoa

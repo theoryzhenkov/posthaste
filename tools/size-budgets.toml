@@ -1,0 +1,18 @@
+# Size budgets for the core crates (docs/kernel/L1-kernel §7, assertion
+# `size-budgets`). `max-lines` is the ceiling on non-blank, non-comment lines
+# of `.rs` files under the crate's `src/`, checked by
+# `tools/check-size-budgets.sh`. A line is a comment when it starts with `//`.
+#
+# Complexity is bounded separately: each crate's clippy.toml sets
+# `cognitive-complexity-threshold`, and its lib.rs enables
+# `clippy::cognitive_complexity`, so `just backend check` (clippy with
+# `-D warnings`) enforces it.
+#
+# Raising a budget is an explicit, reviewed change. Each is set at the size
+# when recorded plus about 25%.
+
+[crates.posthaste-vocab]
+max-lines = 1050   # recorded 842 (includes its inline unit tests)
+
+[crates.posthaste-algebra]
+max-lines = 320  # recorded 258 (tests live in tests/, not counted)

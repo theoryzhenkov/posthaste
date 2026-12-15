@@ -1,0 +1,7 @@
+# Single-writer table map: "<table> <owner file path or glob>" per line, paths
+# relative to the repo root. `tools/check-table-writers.sh` fails when a
+# statement that writes a mapped table appears in any other .rs or .sql file
+# under crates/ or apps/client/backend/.
+#
+# Empty for now: the core tables arrive with the store step
+# (docs/kernel/L1-kernel §7).

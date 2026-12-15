@@ -1,0 +1,21 @@
+# Vocabulary purity: `posthaste-vocab` is a dependency of the core's pure crates and
+# must stay clock-free (docs/kernel/L1-kernel §7 `pure-units`). `Timestamp::now()` and
+# generated ids live in `posthaste-domain-model`. `time` is used here to parse
+# and format only. The transitive dependency check lives in `tools/check-pure.sh`.
+
+cognitive-complexity-threshold = 15
+
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "the vocabulary is clock-free; `now` lives in posthaste-domain-model" },
+  { path = "std::time::SystemTime::now", reason = "the vocabulary is clock-free; `now` lives in posthaste-domain-model" },
+  { path = "time::OffsetDateTime::now_utc", reason = "the vocabulary is clock-free; `now` lives in posthaste-domain-model" },
+  { path = "time::Instant::now", reason = "the vocabulary is clock-free; `now` lives in posthaste-domain-model" },
+  { path = "std::thread::sleep", reason = "the vocabulary never blocks or waits" },
+  { path = "std::env::var", reason = "the vocabulary reads no ambient state" },
+  { path = "std::env::var_os", reason = "the vocabulary reads no ambient state" },
+]
+
+disallowed-types = [
+  { path = "std::time::Instant", reason = "the vocabulary is clock-free" },
+  { path = "std::time::SystemTime", reason = "the vocabulary is clock-free" },
+]

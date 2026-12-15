@@ -3877,6 +3877,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "posthaste-algebra"
+version = "0.1.0"
+dependencies = [
+ "posthaste-vocab",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "posthaste-bench"
 version = "0.1.0"
 dependencies = [

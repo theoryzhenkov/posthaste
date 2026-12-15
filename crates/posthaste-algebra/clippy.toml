@@ -1,0 +1,21 @@
+# Algebra purity: the crate is a pure unit (docs/kernel/L1-kernel §7 `pure-units`).
+# It reads no clock, draws no randomness, and does no I/O. Time and ambient state
+# enter, if ever, as values. The transitive dependency check lives in
+# `tools/check-pure.sh`; `#![no_std]` keeps `std` out of the source.
+
+cognitive-complexity-threshold = 15
+
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "the algebra is clock-free" },
+  { path = "std::time::SystemTime::now", reason = "the algebra is clock-free" },
+  { path = "time::OffsetDateTime::now_utc", reason = "the algebra is clock-free" },
+  { path = "time::Instant::now", reason = "the algebra is clock-free" },
+  { path = "std::thread::sleep", reason = "the algebra never blocks or waits" },
+  { path = "std::env::var", reason = "the algebra reads no ambient state" },
+  { path = "std::env::var_os", reason = "the algebra reads no ambient state" },
+]
+
+disallowed-types = [
+  { path = "std::time::Instant", reason = "the algebra is clock-free" },
+  { path = "std::time::SystemTime", reason = "the algebra is clock-free" },
+]

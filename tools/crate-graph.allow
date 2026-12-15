@@ -1,0 +1,58 @@
+# Allowed workspace-internal dependency edges, "<dependent> -> <dependency>"
+# (normal and build edges; dev edges are not checked). `tools/check-crate-graph.sh`
+# fails on any edge that is not listed here and on any listed edge that no
+# longer exists. Mirrors docs/kernel/L1-kernel §1 for the core; the rest is
+# the legacy graph, which the core replaces step by step.
+#
+# Adding or removing a line is a design change: edit the pipeline spec and
+# the size budgets in the same change.
+
+# The core.
+posthaste-algebra -> posthaste-vocab
+
+# Legacy.
+posthaste-bench -> posthaste-domain-model
+posthaste-bench -> posthaste-domain-service
+posthaste-bench -> posthaste-query-grammar
+posthaste-bench -> posthaste-store
+posthaste-call-policy -> posthaste-domain-model
+posthaste-client-backend -> posthaste-client-models
+posthaste-client-backend -> posthaste-config
+posthaste-client-backend -> posthaste-domain-model
+posthaste-client-backend -> posthaste-domain-service
+posthaste-client-backend -> posthaste-engine
+posthaste-client-backend -> posthaste-imap
+posthaste-client-backend -> posthaste-observability
+posthaste-client-backend -> posthaste-query-grammar
+posthaste-client-backend -> posthaste-store
+posthaste-client-desktop -> posthaste-client-backend
+posthaste-client-desktop -> posthaste-observability
+posthaste-client-models -> posthaste-domain-model
+posthaste-config -> posthaste-domain-model
+posthaste-config -> posthaste-domain-service
+posthaste-config -> posthaste-observability
+posthaste-domain-model -> posthaste-vocab
+posthaste-domain-service -> posthaste-call-policy
+posthaste-domain-service -> posthaste-domain-model
+posthaste-domain-service -> posthaste-observability
+posthaste-domain-service -> posthaste-replica-core
+posthaste-engine -> posthaste-domain-model
+posthaste-engine -> posthaste-domain-service
+posthaste-engine -> posthaste-observability
+posthaste-engine -> posthaste-provider-call
+posthaste-imap -> posthaste-call-policy
+posthaste-imap -> posthaste-domain-model
+posthaste-imap -> posthaste-domain-service
+posthaste-imap -> posthaste-observability
+posthaste-lab -> posthaste-config
+posthaste-provider-call -> posthaste-call-policy
+posthaste-provider-call -> posthaste-domain-model
+posthaste-query-grammar -> posthaste-domain-model
+posthaste-store -> posthaste-domain-model
+posthaste-store -> posthaste-domain-service
+posthaste-store -> posthaste-observability
+posthaste-testkit -> posthaste-config
+posthaste-testkit -> posthaste-domain-model
+posthaste-testkit -> posthaste-domain-service
+posthaste-testkit -> posthaste-imap
+posthaste-testkit -> posthaste-store

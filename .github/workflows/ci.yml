@@ -25,6 +25,7 @@ jobs:
           cache-on-failure: true
       - run: just backend fmt-check
       - run: just backend check
+      - run: just backend guardrails
       - run: just backend test
 
   # The same clippy + test gate on macOS. Linux-only CI let three macOS

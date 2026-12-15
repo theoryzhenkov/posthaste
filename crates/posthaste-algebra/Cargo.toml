@@ -1,0 +1,22 @@
+[package]
+name = "posthaste-algebra"
+version = "0.1.0"
+edition = "2021"
+
+# The instruction set of the mail core: message state, deltas and patches, versioned
+# facts, and the join that merges them (docs/kernel/L2-algebra).
+#
+# PURITY: no I/O, clock, randomness, or async runtime (docs/kernel/L1-kernel §7
+# guardrails, assertion `pure-units`). The crate is `#![no_std]` + `alloc`.
+#
+# DEPENDENCY ALLOWLIST: posthaste-vocab, serde. Enforced by `tools/check-pure.sh`.
+
+[dependencies]
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

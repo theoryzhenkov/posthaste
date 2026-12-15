@@ -42,6 +42,15 @@ check:
     # they rot silently without this.
     cargo check -p posthaste-domain-service --features openapi
 
+# Structural guardrails (docs/kernel/L1-kernel §7): purity, crate graph,
+# single-writer tables (plus its self-test), size budgets
+guardrails:
+    bash tools/check-pure.sh
+    bash tools/check-crate-graph.sh
+    bash tools/test-table-writers.sh
+    bash tools/check-table-writers.sh
+    bash tools/check-size-budgets.sh
+
 # Format code
 fmt:
     cargo fmt --all
