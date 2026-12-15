@@ -4067,6 +4067,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "posthaste-kernel"
+version = "0.1.0"
+dependencies = [
+ "posthaste-vocab",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "posthaste-lab"
 version = "0.1.0"
 dependencies = [

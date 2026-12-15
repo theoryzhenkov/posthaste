@@ -11,7 +11,7 @@ use thiserror::Error;
 ///
 /// @spec docs/L1-api#mailbox-metadata
 /// @spec docs/L1-accounts#smart-mailbox-defaults
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailboxRole {
     #[serde(rename = "inbox")]

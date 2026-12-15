@@ -45,6 +45,11 @@ where
 /// The field is private and there is no `Default` or infallible `From`: an
 /// empty id cannot be built, deserialized, or parsed. The wire form stays a
 /// plain JSON string.
+///
+/// The expansion contains no `cfg(feature = ..)`, because a `cfg` inside a
+/// `macro_rules!` body is evaluated in the *calling* crate. A caller that wants
+/// a `ToSchema` derive or a test constructor adds them itself (see
+/// [`string_id_test_ctor!`]); this crate's own ids do so through `vocab_id!`.
 #[macro_export]
 macro_rules! string_id {
     ($(#[$meta:meta])* $name:ident) => {
@@ -52,8 +57,6 @@ macro_rules! string_id {
         #[derive(
             Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, ::serde::Serialize, ::serde::Deserialize,
         )]
-        #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-        #[cfg_attr(feature = "openapi", schema(value_type = String))]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
@@ -74,16 +77,6 @@ macro_rules! string_id {
 
             pub fn into_string(self) -> String {
                 self.0
-            }
-
-            /// Test-only constructor; panics on an empty string.
-            #[cfg(any(test, feature = "test-support"))]
-            #[track_caller]
-            pub fn test(value: impl Into<String>) -> Self {
-                match Self::new(value) {
-                    Ok(id) => id,
-                    Err(error) => panic!("{error}"),
-                }
             }
         }
 
@@ -125,56 +118,95 @@ macro_rules! string_id {
     };
 }
 
-string_id!(
+/// Adds the panicking `X::test(..)` constructor to an id made by [`string_id!`].
+/// Wrap the call in the `cfg` that should gate it:
+///
+/// ```ignore
+/// #[cfg(any(test, feature = "test-support"))]
+/// posthaste_vocab::string_id_test_ctor!(OperationId);
+/// ```
+#[macro_export]
+macro_rules! string_id_test_ctor {
+    ($name:ident) => {
+        impl $name {
+            /// Test-only constructor; panics on an empty string.
+            #[track_caller]
+            pub fn test(value: impl Into<String>) -> Self {
+                match Self::new(value) {
+                    Ok(id) => id,
+                    Err(error) => panic!("{error}"),
+                }
+            }
+        }
+    };
+}
+
+/// [`string_id!`] plus this crate's feature-gated extras, whose `cfg`s are
+/// evaluated here, in the crate that declares the features.
+macro_rules! vocab_id {
+    ($(#[$meta:meta])* $name:ident) => {
+        string_id!(
+            $(#[$meta])*
+            #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+            #[cfg_attr(feature = "openapi", schema(value_type = String))]
+            $name
+        );
+
+        #[cfg(any(test, feature = "test-support"))]
+        string_id_test_ctor!($name);
+    };
+}
+
+vocab_id!(
     /// Opaque server-assigned identifier for a mail account.
     ///
     /// @spec docs/L0-accounts#the-invariant
     AccountId
 );
 
-string_id!(
+vocab_id!(
     /// Opaque server-assigned identifier for a mailbox (folder or label).
     ///
     /// @spec docs/L1-jmap#core-types
     MailboxId
 );
 
-string_id!(
+vocab_id!(
     /// Opaque server-assigned identifier for a single email message.
     ///
     /// @spec docs/L1-jmap#core-types
     MessageId
 );
 
-string_id!(
+vocab_id!(
     /// Opaque server-assigned identifier for a JMAP thread.
     ///
     /// @spec docs/L1-jmap#core-types
     ThreadId
 );
 
-string_id!(
+vocab_id!(
     /// Opaque server-assigned identifier for a binary blob (attachment or body content).
     ///
     /// @spec docs/L1-jmap#methods-used
     BlobId
 );
 
-string_id!(
+vocab_id!(
     /// Locally-derived identifier for a conversation (cross-source thread grouping).
     ///
     /// @spec docs/L1-sync#conversation-pagination
     ConversationId
 );
 
-string_id!(
+vocab_id!(
     /// Identifier for a smart mailbox (saved query with display metadata).
     ///
     /// @spec docs/L1-search#smart-mailbox-data-model
     SmartMailboxId
 );
 
-string_id!(
+vocab_id!(
     /// Identifier of one authored message (draft or send) for its whole life.
     /// Minted by the backend when a compose session starts, never by a client.
     ///
@@ -182,7 +214,7 @@ string_id!(
     LocalId
 );
 
-string_id!(
+vocab_id!(
     /// A provider's identifier for one stored copy of a message (JMAP email
     /// id, IMAP-derived id).
     ///

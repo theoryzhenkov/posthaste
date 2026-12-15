@@ -10,9 +10,11 @@
 //! @spec docs/kernel/L1-kernel#1-boundary
 
 mod ids;
+mod message_id;
 mod timestamp;
 mod vocab;
 
 pub use ids::*;
+pub use message_id::*;
 pub use timestamp::*;
 pub use vocab::*;

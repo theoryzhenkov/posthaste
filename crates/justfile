@@ -33,14 +33,23 @@ send-gate:
 # Run clippy + check
 check:
     bash tools/dev/logs/check-rust-contract.sh
+    just backend check-kernel-pure
     cargo clippy --workspace --all-targets -- -D warnings
-    # Production guard: dev-only `X::test(..)` id constructors (domain-model
-    # `test-support`) must not leak into the shipped crates. Without --tests the
-    # dev-dependency feature is off, so a production `::test(` fails to compile.
-    cargo check -p posthaste-client-backend -p posthaste-client-desktop -p posthaste-lab --lib --bins
+    # Production guard: dev-only `X::test(..)` id constructors (`test-support`) must
+    # not leak into the shipped crates or the kernel and vocabulary libraries.
+    # Without --tests the dev-dependency feature is off, so a production `::test(`
+    # fails to compile.
+    cargo check -p posthaste-client-backend -p posthaste-client-desktop -p posthaste-lab -p posthaste-kernel -p posthaste-vocab --lib --bins
     # The optional `openapi` schema derives are off in every other build, so
     # they rot silently without this.
     cargo check -p posthaste-domain-service --features openapi
+
+# The kernel stays pure: its direct dependencies are a fixed set and its whole
+# dependency tree must be on the allowlist (docs/kernel/L1-kernel §7
+# `kernel-pure`). The kernel is `#![no_std]`; direct clock/sleep uses are denied
+# by crates/posthaste-kernel/clippy.toml (and posthaste-vocab's), run by `check`.
+check-kernel-pure:
+    bash tools/check-kernel-pure.sh
 
 # Format code
 fmt:

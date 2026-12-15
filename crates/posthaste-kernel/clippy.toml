@@ -1,0 +1,22 @@
+# Kernel purity (docs/kernel/L1-kernel §7 `kernel-pure`, `time-as-input`):
+# the kernel reads no clock, draws no randomness, and sleeps never. Time enters
+# only through the `Clocks` stamp of each event. The crate is also `#![no_std]`,
+# so its source cannot name `std` at all; this file is the second line. The
+# transitive dependency check lives in `tools/check-kernel-pure.sh`.
+
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "the kernel reads no clock; time arrives as an event stamp" },
+  { path = "std::time::SystemTime::now", reason = "the kernel reads no clock; time arrives as an event stamp" },
+  { path = "time::OffsetDateTime::now_utc", reason = "the kernel reads no clock; time arrives as an event stamp" },
+  { path = "time::Instant::now", reason = "the kernel reads no clock; time arrives as an event stamp" },
+  { path = "std::thread::sleep", reason = "the kernel never blocks or waits" },
+  { path = "std::env::var", reason = "the kernel reads no ambient state" },
+  { path = "std::env::var_os", reason = "the kernel reads no ambient state" },
+]
+
+disallowed-types = [
+  { path = "std::time::Instant", reason = "use the kernel's own monotonic `Instant`" },
+  { path = "std::time::SystemTime", reason = "wall time arrives as an event stamp" },
+  { path = "std::collections::HashMap", reason = "randomly seeded iteration order; use BTreeMap" },
+  { path = "std::collections::HashSet", reason = "randomly seeded iteration order; use BTreeSet" },
+]

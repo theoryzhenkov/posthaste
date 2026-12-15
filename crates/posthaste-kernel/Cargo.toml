@@ -1,0 +1,28 @@
+[package]
+name = "posthaste-kernel"
+version = "0.1.0"
+edition = "2021"
+
+# The mail kernel: pure state machines, `step(state, event) -> (state, effects)`.
+#
+# PURITY (docs/kernel/L1-kernel §7 `kernel-pure`): no async runtime, I/O, SQL,
+# clock, or RNG, transitively. The crate is `#![no_std]` (plus `alloc`), so its
+# source cannot name `std`. `tools/check-kernel-pure.sh` (run by `just backend
+# check`) fails unless (a) the direct normal dependencies are exactly
+# {posthaste-vocab, serde, thiserror} and (b) every package in the normal
+# dependency tree is on `pure-allowlist.txt`. Adding a dependency means
+# changing both on purpose.
+
+[dependencies]
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# `test-support` only here: `just backend check` builds the kernel library
+# without dev-dependencies, so a `::test(..)` constructor in library code fails.
+posthaste-vocab = { path = "../posthaste-vocab", features = ["test-support"] }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

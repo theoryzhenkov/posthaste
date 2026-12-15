@@ -15,6 +15,8 @@ use super::commands::{ReplaceMailboxesCommand, SendMessageRequest, SetKeywordsCo
 use super::AccountId;
 
 posthaste_vocab::string_id!(
+    #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     /// Runtime-minted, globally-stable identifier for an outbox operation.
     ///
     /// Used as the idempotency key for the runtime/provider boundary. The
@@ -23,6 +25,9 @@ posthaste_vocab::string_id!(
     /// @spec docs/L1-outbox#idempotency
     OperationId
 );
+
+#[cfg(any(test, feature = "test-support"))]
+posthaste_vocab::string_id_test_ctor!(OperationId);
 
 /// The kind of mutation an operation carries.
 ///
