@@ -10,7 +10,13 @@ runs:
     - uses: cachix/install-nix-action@v32
       with:
         github_access_token: ${{ github.token }}
-    # Everything except the Rust toolchain substitutes from cache.nixos.org
-    # (~1 GB on Linux); the toolchain comes from static.rust-lang.org. No
-    # GitHub-side store cache: it would cost more quota than it saves.
+    # Restore the devshell's store paths from the GitHub Actions cache instead
+    # of substituting them one by one from cache.nixos.org and
+    # static.rust-lang.org. The key changes only when the flake inputs, the
+    # devshell fragments or the toolchain pin change; a miss falls back to the
+    # newest cache for the OS and saves a fresh one at job end.
+    - uses: nix-community/cache-nix-action@v7
+      with:
+        primary-key: nix-devshell-${{ runner.os }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**/*.nix', 'rust-toolchain.toml') }}
+        restore-prefixes-first-match: nix-devshell-${{ runner.os }}-
     - uses: nicknovitski/nix-develop@v1
