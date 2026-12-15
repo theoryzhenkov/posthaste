@@ -36,30 +36,64 @@ enum ProviderOutcome {                          // one variant per command kind
     Delta(DeltaOutcome),
 }
 
-enum SendOutcome {
-    Accepted      { filing: SendFiling },
-    NotDispatched { reason: Transient },          // provably not received; safe to retry
-    Uncertain     { cause: Uncertainty },         // may have been sent
-    Rejected      { reason: RejectReason },       // permanent
+enum SendOutcome {                                // class
+    Accepted      { filing: SendFiling, readback: Readback }, // observation
+    NotDispatched { reason: Transient, readback: Readback },  // refusal: provably not sent
+    Rejected      { reason: RejectReason, readback: Readback },// refusal: permanent
+    Unknown       { cause: Uncertainty },                     // unknown: may have been sent
 }
 
 enum CopyOutcome {                                // SaveDraft, DestroyCopy, FileSent
-    Done       { readback: CopyReadback },        // what the command did
-    NotApplied { reason: Transient },             // provably not applied
-    Unknown    { cause: Uncertainty },            // may have been applied
-    Rejected   { reason: RejectReason },
+    Done       { readback: Readback },            // observation
+    NotApplied { reason: Transient },             // refusal: provably not applied
+    Rejected   { reason: RejectReason },          // refusal: permanent
+    Unknown    { cause: Uncertainty },            // unknown: may have been applied
 }
 
 enum DeltaOutcome {                               // intents
-    Applied   { watermark: Option<Checkpoint>, readback: Option<Vec<RemoteMessage>> },
-    Transient { reason: Transient },              // deltas are safe to retry
-    Rejected  { reason: RejectReason },
+    Applied    { readback: Option<Readback> },    // observation (or applied without readback)
+    NotApplied { reason: Transient },             // refusal: provably not applied
+    Rejected   { reason: RejectReason },          // refusal: permanent
+    Unknown    { cause: Uncertainty },            // unknown: may have been applied
+}
+
+struct Readback {                                 // the scope objects the command touched:
+    present: Vec<RemoteMessage>,                  //   created or changed, as they are after it
+    removed: Vec<ProviderId>,                     //   removed by it
 }
 ```
 
 Each outcome type has only the answers its command can produce, so every
 variant has a transition in its machine
-([L2-authored-mail](L2-authored-mail.md), [L2-intents](L2-intents.md)).
+([L2-authored-mail](L2-authored-mail.md), [L2-intents](L2-intents.md)). Each
+variant is classified as an observation, a refusal, or unknown, and the kernel
+treats it by that class ([L1-kernel §4](L1-kernel.md#observations-and-causality)).
+A refusal's readback lists objects the attempt left behind: a JMAP send that
+created its email but failed to submit it reports that email, still in
+Drafts. A timeout, a dropped connection, or a response the adapter cannot
+parse is `Unknown`, never a refusal.
+
+### Axioms
+
+The kernel's guarantees are proved against these properties of a provider
+and its adapter, and nothing stronger. They cannot be proved from inside the
+kernel. Adapter tests against real servers check them, and the model
+checker's simulated provider obeys exactly these.
+
+| ID | Axiom |
+|---|---|
+| P1 scope | A command affects only objects in its declared scope ([L1-kernel §4](L1-kernel.md#observations-and-causality)). |
+| P2 readback | A readback states exactly the objects in the scope that the command created, changed, or removed, as they are after it. |
+| P3 honest-refusal | `NotDispatched` and `NotApplied` are reported only when the command provably was not applied. `Rejected` is reported only when it was not applied and will not be if repeated unchanged. |
+| P4 bounded-settling | A command is applied, if ever, before its outcome is reported, or strictly before the settle bound `T` has passed since the adapter gave up on it. `T` is shell configuration and is at least the provider's request timeout. |
+| P5 read-after-settle | A fetch issued after a command has settled (its outcome reported, or `T` passed since the adapter gave up) reflects it. |
+| P6 complete-set | A `CompleteIdSet` is produced only by paging a scope to exhaustion ([§3](#3-remote-deltas)). |
+| P7 foreign-writers | Other clients may change any object at any time. A foreign change to one of our own copies, between our observation and our command on it, is last-writer-wins ([L2-authored-mail §7](L2-authored-mail.md#7-open-questions)); every other guarantee holds, and observations converge once foreign writes stop. |
+
+P4 is the one that client logic cannot replace. A timed-out HTTP request can
+still be processed by the server, and without provider support for
+conditional or idempotent writes no client can know whether it will be. The
+settle bound turns "unknown forever" into "unknown for at most `T`".
 
 Adapters (JMAP, IMAP) hold connections and protocol state for the duration of
 a call. They hold no mail state, never read the store, and their output is a
@@ -121,7 +155,10 @@ the next fetch resumes from the last committed checkpoint.
 
 While applying, the kernel classifies each row against the live authored
 entities by exact lookup on `authored_local_id` and `Message-ID`, and records
-draft and Sent copies as observations of their entity
+draft and Sent copies as observations of their entity. Base stores
+`Message-ID` in one normalized form, without angle brackets, so JMAP's
+`messageId` and an IMAP header compare equal; the vocabulary crate owns the
+normalization
 ([L2-authored-mail §4](L2-authored-mail.md#4-copies)). There is no prefix
 matching and no second adoption pass.
 
@@ -129,11 +166,19 @@ matching and no second adoption pass.
 
 A **sync cycle** fetches every scope of an account once, from its stored
 checkpoints. The shell reports `Remote(CycleStarted)` before the first fetch
-and `Remote(CycleCompleted)` after the last; the kernel numbers cycles and
-records both. IMAP causal truncation
-([L2-intents §4](L2-intents.md#4-retirement)) and copy ops awaiting a fresh
-observation ([L2-authored-mail §4](L2-authored-mail.md#4-copies)) order
-against those markers. Whether the shell flushes
+and `Remote(CycleCompleted)` after the last. The kernel stamps each cycle with
+a `Seq` from its logical clock and the start event's monotonic reading, and
+records its completion. A `CycleStarted` while a cycle is running abandons the
+running one (the shell cancelled it), and so does `Restarted`; an abandoned
+cycle never completes and settles nothing. Rows it delivered before being
+abandoned are still observations at its `Seq`. A `Changes` or `Snapshot`
+delta arriving with no cycle running has no `Seq` and is rejected.
+
+Completed cycles are how scopes settle: a cycle that started at or after a
+scope's `settle_at` makes it `Current`
+([L1-kernel §4](L1-kernel.md#observations-and-causality)), and intent
+truncation orders against cycles the same way
+([L2-intents §4](L2-intents.md#4-retirement)). Whether the shell flushes
 pending intents before fetching is a latency choice, not a correctness
 requirement: deltas commute with remote changes, and the fold reconciles
 either order.
@@ -151,4 +196,6 @@ either order.
 | absence-is-remove-absent | MUST | Removal by absence is expressed only as `BaseDiff::RemoveAbsent`, whose `keep` set is a `CompleteIdSet`. |
 | reset-refetches | MUST | `Reset` leads to a fetch from an empty checkpoint for the scope, on every provider. |
 | exact-adoption | MUST | Provider copies are matched to authored entities only by exact `Message-ID` or `authored_local_id` lookup. |
-| cycle-markers | MUST | Cycle start and completion are recorded so IMAP truncation can order against them. |
+| cycle-markers | MUST | Cycle start (with its `Seq` and monotonic reading) and completion are recorded; scopes settle and intents truncate only against completed cycles. |
+| outcomes-honest | MUST | Adapters report `Unknown` for every outcome they cannot prove; a timeout or unparsable response is never a refusal (axioms P2–P4). |
+| message-id-normalized | MUST | `Message-ID` is stored and compared in one normalized form produced by the vocabulary crate. |

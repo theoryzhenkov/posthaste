@@ -85,7 +85,7 @@ which enqueues the return delta. No scheduler reads a clock.
 enum IntentState {
     Queued   { attempt: u32, not_before: Option<Instant> },
     InFlight { attempt: u32, call: CallId },
-    Applied  { watermark: Option<Checkpoint> },
+    Applied  { at: Seq },                    // applied without readback; awaits truncation
     Rejected { reason: RejectReason },
 }
 ```
@@ -94,15 +94,24 @@ enum IntentState {
 |---|---|---|
 | — | `User(command)` | `Queued { attempt: 0 }` |
 | Queued | dispatch slot free and `not_before` passed | `InFlight` + `Execute(ApplyDelta)` |
-| InFlight | `Delta(Applied { watermark })` | `Applied` |
-| InFlight | `Delta(Transient)` and `attempt < cap` | `Queued { attempt + 1, not_before: now + backoff }` |
-| InFlight | `Delta(Transient)` and `attempt = cap`, or `Delta(Rejected)` | `Rejected` + `Notify` |
-| InFlight | `Restarted` | `Queued { attempt }` |
-| Applied | causal truncation ([§4](#4-retirement)) | retired |
-| Rejected | `User(Dismiss)` | retired |
+| InFlight | `Delta(Applied { readback: Some })` | retired `Absorbed`; the readback goes to base |
+| InFlight | `Delta(Applied { readback: None })` | `Applied { at: call }` |
+| InFlight | `Delta(NotApplied)` and `attempt < cap` | `Queued { attempt + 1, not_before: now + backoff }` |
+| InFlight | `Delta(NotApplied)` and `attempt = cap`, or `Delta(Rejected)` | `Rejected` + `Notify` |
+| InFlight | `Delta(Unknown)`, an answer that does not fit, or `Restarted`, and `attempt < cap` | `Queued { attempt + 1, not_before: settle_at }`; the target is `Unsettled` |
+| InFlight | the same at `attempt = cap` | `Rejected` + `Notify` |
+| Applied | a cycle with `Seq > at` completes ([§4](#4-retirement)) | retired `Truncated` |
+| Rejected | `User(Dismiss)` | retired `Dismissed` |
 
 `Queued`, `InFlight`, and `Applied` fold over base. `Rejected` folds nothing.
 The backoff schedule and cap are shell configuration; the cap is finite.
+
+An unknown outcome follows the causal rule of
+[L1-kernel §4](L1-kernel.md#observations-and-causality): the delta may still
+land until `settle_at`, so nothing is sent to that message before then. That
+keeps per-target order (§3) intact even when an abandoned request is applied
+late: re-sending the same delta after it settles is idempotent, and no later
+intent on the message can overtake it.
 
 ## 3. Ordering
 
@@ -130,20 +139,24 @@ function:
 
 ```rust
 enum Retirement {
-    Truncated,        // Applied intent: sync has provably passed it
-    Absorbed,         // Applied intent: the provider's readback was committed to base with the settlement
+    Truncated,        // Applied intent: a cycle issued after it has completed
+    Absorbed,         // Applied intent: its readback was committed to base with the outcome
     Adopted,          // Delivered authored message, converged: its Sent copy is observed, no draft copy remains
     Destroyed,        // Discarded authored message, converged: no draft copy remains
     Dismissed,        // Rejected intent: the user acknowledged it
 }
 ```
 
-**Truncation is causal.** On JMAP, settlement captures the `newState` that
-includes the change, and the intent retires once sync's state chain has
-passed it. On IMAP, which names no position, it retires once a sync cycle
-that *started after* settlement completes. Both are ordering checks; no
-comparison of message state decides retirement. A provider consistency blip
-can cause a one-cycle flicker, never durable wrong state.
+**Truncation is causal**, and it is the causal rule of
+[L1-kernel §4](L1-kernel.md#observations-and-causality) applied to one
+message. An intent applied with a readback is absorbed at once: the readback
+is an observation of the message after the delta, and it goes to base in the
+same commit. An intent applied without one retires when a cycle whose `Seq`
+is greater than the call's completes. That cycle was issued after the
+provider applied the delta, so by axiom P5 it reflects it. Both are ordering
+checks on one logical clock, the same on every provider; no comparison of
+message state decides retirement. A provider consistency blip can cause a
+one-cycle flicker, never durable wrong state.
 
 ## 5. Assertions
 
@@ -154,9 +167,9 @@ can cause a one-cycle flicker, never durable wrong state.
 | resolved-at-accept | MUST | Any set a verb depends on (e.g. "all current mailboxes" for trash) is resolved to explicit ids when the command is accepted. |
 | keep-one-mailbox | MUST | A `Mailboxes` delta that would leave the message in no mailbox is rejected at acceptance. |
 | finite-retry | MUST | A transient failure is retried at most `cap` times with backoff, then the intent is `Rejected`. |
-| restart-requeues | MUST | `Restarted` returns `InFlight` intents to `Queued`, and re-sending them leaves provider state unchanged. |
+| restart-requeues | MUST | `Restarted` and unknown outcomes return `InFlight` intents to `Queued` with `not_before` at the target's `settle_at`; re-sending them after that leaves provider state unchanged. |
 | per-target-order | MUST | Intents on one target dispatch in log order; intents on different targets never wait on each other. |
 | authored-target-waits | MUST | An intent on an authored message dispatches only after the entity has an observed Sent copy, against that copy's id. |
 | one-retire | MUST | Every removal from the log goes through one retire function with a `Retirement` reason. |
-| causal-truncation | MUST | An applied intent retires only by an ordering check (watermark passed, or a later-started cycle completed), never by comparing state. |
+| causal-truncation | MUST | An applied intent retires only by its own readback or by the completion of a cycle with a greater `Seq`, never by comparing state. |
 | snooze-by-tick | MUST | A snooze return is caused by a `Tick`; no snooze code reads a clock. |
