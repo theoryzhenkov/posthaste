@@ -1,7 +1,7 @@
 ---
 title: "Mail kernel (L1)"
 scope: L1
-summary: "The mail kernel: one pure crate that decides every mail lifecycle as typed state machines — step(state, event) -> (state, effects) — while the backend shell persists, executes, and feeds results back. Covers the boundary, the step contract, commit discipline, time and identity as inputs, the single derived view, and the invariants every mail workflow must satisfy."
+summary: "The mail kernel: one pure crate that decides every mail lifecycle as typed state machines — step(state, event) -> (state, effects, base diff) — while the backend shell persists, executes, and feeds results back. Covers the boundary, the step contract, commit discipline, time and identity as inputs, base as store-owned input and output, the single derived view, and the invariants every mail workflow must satisfy."
 modified: 2026-12-15
 reviewed: 2026-12-14
 state: draft
@@ -57,8 +57,14 @@ an event means.
 
 ```rust
 impl Kernel {
-    fn step(&self, event: Event) -> Result<(Kernel, Vec<Effect>), Rejected>;
+    fn step(&self, event: Event) -> Result<Step, Rejected>;
     fn view(&self) -> View;
+}
+
+struct Step {
+    kernel: Kernel,                           // the next state
+    effects: Vec<Effect>,
+    base: BaseDiff,                           // changes to base; usually empty
 }
 
 enum Event {
@@ -91,6 +97,35 @@ that it was.
 crash means: an intent that was in flight is safe to re-send (intents are
 idempotent deltas), while a send that was in flight becomes uncertain.
 
+### Base is input and output, never state
+
+Base, every message the provider holds as last observed, is not kernel
+state. It lives only in the store, and the kernel keeps no copy of it. Kernel
+state holds only what the kernel alone owns: authored entities, intents,
+snoozes, checkpoints, cycle markers, and the counter that mints `CallId`s.
+That is in-flight work, small enough for `step` to return a new value on
+every event.
+
+The kernel touches base in two directions:
+
+- **In, carried by the event.** A command that targets existing mail carries
+  the base facts it is decided against: for each target, its mailboxes and
+  keywords as base holds them (`BaseFacts`), and for adoption, the base draft
+  row. The shell reads them from the base tables, never from the folded
+  views, inside the commit transaction of [§3](#3-commit-discipline). There is
+  one writer per account, so the facts cannot be stale. The kernel folds its
+  own pending intents over them. A command whose facts do not cover every
+  target is rejected. Remote deltas and provider readbacks already carry
+  their rows, and no other event needs base.
+- **Out, as a `BaseDiff`.** Every change to base is part of a step's output:
+  upserts, authoritative removals, and removal by absence, which can only be
+  constructed from a `CompleteIdSet` ([L2-sync §3](L2-sync.md#3-remote-deltas)).
+  The commit path applies the diff through `BaseWrite`.
+
+Base can hold hundreds of thousands of messages. Holding it in kernel state
+would mean copying it on every step, or keeping a second persisted copy that
+can drift from the store's (owner decision, 2026-12-15).
+
 ## 3. Commit discipline
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K3]
@@ -99,8 +134,8 @@ The shell runs one loop per account:
 
 1. read the persisted kernel state;
 2. `step` it with the next event;
-3. in **one SQLite transaction**, persist the new state, the effects, and the
-   view diff;
+3. in **one SQLite transaction**, persist the new state, the effects, the
+   base diff, and the view diff;
 4. execute the committed effects;
 5. turn each result into an event and go to 2.
 
@@ -138,16 +173,24 @@ not constructible.
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K7]
 
-What the user sees is `view()`: base with authored mail and pending intents
-folded over it. It is the only place visibility is decided.
+What the user sees is base with authored mail and pending intents folded
+over it. `view()` returns the **overlay**: authored rows, the base copies they
+hide ([L2-authored-mail §4](L2-authored-mail.md#4-base-copies)), and the
+pending intent deltas. Every visibility decision is made there.
 
-The shell may materialize the view into SQL tables (the overlay planes read
-through the `*_effective` views) so queries and search run in SQLite. The
-materialization is a cache with one writer: it is written only by applying a
-`view()` diff, inside the commit transaction of §3, through a write
-capability (`OverlayWrite`) that only the commit path holds — the same
-witness pattern as `BaseWrite` for base. A full rebuild from persisted
-kernel state is always legal and is the recovery path.
+The shell materializes the overlay into SQL tables, and the `*_effective`
+views fold it over base so queries and search run in SQLite. The fold is a
+mechanical join that decides nothing on its own. The overlay tables are a
+cache with one writer: they are written only by applying a `view()` diff,
+inside the commit transaction of §3, through a write capability
+(`OverlayWrite`) that only the commit path holds, the same witness pattern as
+`BaseWrite` for base. A full rebuild from persisted kernel state is always
+legal and is the recovery path.
+
+Because the fold runs in SQL, it is checked against a reference: the model
+of [§7](#7-assertions) holds a small base in memory, folds `view()` over it in
+Rust, and property tests compare that with the `*_effective` views after
+every step.
 
 ## 7. Assertions
 
@@ -158,11 +201,13 @@ kernel state is always legal and is the recovery path.
 | kernel-pure | MUST | `posthaste-kernel` depends on no async runtime, I/O, database, clock, or RNG crate; CI rejects such a dependency. |
 | step-total | MUST | Every `(state, event)` pair either has a declared transition or returns `Rejected` with the state unchanged. |
 | no-side-flags | MUST | Lifecycle state is carried only by the machine enums; no lifecycle is derived from combinations of other fields. |
-| single-commit | MUST | A step's new state, its effects, and its view diff are persisted in one transaction. |
+| single-commit | MUST | A step's new state, its effects, its base diff, and its view diff are persisted in one transaction. |
+| base-not-state | MUST | Kernel state holds no base messages; base changes leave the kernel only as a `BaseDiff`, applied by the commit path through `BaseWrite`. |
+| facts-from-base | MUST | `BaseFacts` are read from the base tables, never the folded views, inside the commit transaction of the step they feed; a command missing facts for a target is rejected. |
 | effects-reissuable | MUST | Re-issuing any persisted effect after `Restarted` leaves provider state unchanged, or the effect's machine is in an explicit uncertain state and is not re-issued. |
 | time-as-input | MUST | The kernel reads no clock; every time-dependent transition is caused by a `Tick`. |
 | view-single-writer | MUST | Only the commit path can write the materialized view; no other code holds `OverlayWrite`. |
-| view-equals-fold | MUST | After every step, the materialized view equals `view()` of the persisted state (I4). |
+| view-equals-fold | MUST | After every step, the materialized overlay equals `view()` of the persisted state, and the `*_effective` views equal the reference model's fold of `view()` over base (I4). |
 | send-at-most-once | MUST | A send is dispatched to the provider at most once per user decision to send or retry (I1). |
 | send-never-lost | MUST | An accepted send ends `Filed` or rests in a user-visible state; it never disappears silently (I2). |
 | drafts-xor-sent | MUST | An authored message is visible in Drafts or in Sent, never both, and never neither unless discarded (I3). |

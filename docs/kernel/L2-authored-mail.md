@@ -2,7 +2,7 @@
 title: "Authored mail (L2)"
 scope: L2
 summary: "The lifecycle of mail the user writes: one LocalId for the message's whole life, one state machine from Draft through Held, Sending, Delivered, and Filed (or Uncertain, Failed, Discarded), the full transition table with effects, and the view rules that place each state in Drafts or Sent."
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-12-14
 state: draft
 depends:
@@ -140,8 +140,9 @@ does.
 
 A base draft copy whose `authored_local_id` names no entity — one written by
 another device, or left behind by an older build — is shown as ordinary base
-mail. Opening it for editing adopts it: the backend creates an entity
-with that `LocalId` in state `Draft { save: Saved { copy } }`.
+mail. Opening it for editing adopts it: the shell sends `AdoptDraft`
+carrying the base row, and the kernel creates an entity with that `LocalId`
+in state `Draft { save: Saved { copy } }`.
 
 ## 5. Open questions
 

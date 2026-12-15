@@ -2,7 +2,7 @@
 title: "Sync as observations (L2)"
 scope: L2
 summary: "What sync is to the kernel: a stateless provider port (fetch from a checkpoint, execute a command), typed remote deltas whose deletions are authoritative or backed by a complete id set, one applier that commits each chunk with its checkpoint, and exact-match adoption of authored copies."
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-12-14
 state: draft
 depends:
@@ -15,8 +15,10 @@ dependents:
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
 
-Sync tells the kernel what the provider holds. It writes base, the only plane
-that holds provider truth, and nothing else writes base. The kernel's job is
+Sync tells the kernel what the provider holds. Base is the only plane that
+holds provider truth, and it changes only through the `BaseDiff` the kernel
+returns for a remote delta or a provider readback
+([L1-kernel §2](L1-kernel.md#base-is-input-and-output-never-state)). The kernel's job is
 to guarantee that sync never loses or duplicates mail. It does that by making
 deletion something the types have to justify.
 
@@ -73,7 +75,10 @@ Removal by absence is allowed only against a `CompleteIdSet`. That type can be
 constructed only by the adapter function that pages a scope to exhaustion: a
 JMAP `Email/query` read until the returned ids reach `total`, or an IMAP
 `UID SEARCH ALL` over the whole mailbox. The final page of a snapshot carries
-it, and only then may base messages absent from it be removed. A capped,
+it, and only then may base messages absent from it be removed: the kernel
+answers that page with `BaseDiff::RemoveAbsent { scope, keep }`, whose `keep`
+is the `CompleteIdSet` itself. It is the only base removal not backed by an id
+the provider named. A capped,
 partial, or empty-but-OK response cannot produce one, so the class of bug
 where a truncated query deletes local mail cannot compile. The store's prune
 floor guard stays as defense in depth.
@@ -84,9 +89,11 @@ floor guard stays as defense in depth.
 
 ## 4. Applying
 
-One applier handles every delta, from every provider, streamed or not. Each
-delta is applied in one transaction that writes the base changes, the new
-checkpoint, and the resulting view diff together
+One applier handles every delta, from every provider, streamed or not: the
+kernel's `step` on `Remote`. It returns the base changes as a `BaseDiff` and
+the new checkpoint as kernel state. Each delta is committed in one
+transaction that writes the base diff, the new checkpoint, and the resulting
+view diff together
 ([L1-kernel §3](L1-kernel.md#3-commit-discipline)). Cancelling a sync between
 chunks is therefore always safe: every committed prefix is consistent, and
 the next fetch resumes from the last committed checkpoint.
@@ -120,7 +127,8 @@ either order.
 | removals-authoritative | MUST | `Changes.removed` contains only ids the provider reported as removed. |
 | absence-needs-complete-set | MUST | A base message is removed for absence only against a `CompleteIdSet`, constructible only after paging a scope to exhaustion. |
 | one-applier | MUST | One applier handles every delta from every provider. |
-| chunk-atomic | MUST | Each applied delta commits its base changes, checkpoint, and view diff in one transaction. |
+| chunk-atomic | MUST | Each applied delta commits its base diff, checkpoint, and view diff in one transaction. |
+| absence-is-remove-absent | MUST | Removal by absence is expressed only as `BaseDiff::RemoveAbsent`, whose `keep` set is a `CompleteIdSet`. |
 | reset-refetches | MUST | `Reset` leads to a fetch from an empty checkpoint for the scope, on every provider. |
 | exact-adoption | MUST | Provider copies are matched to authored entities only by exact `Message-ID` or `authored_local_id` lookup. |
 | cycle-markers | MUST | Cycle start and completion are recorded so IMAP truncation can order against them. |

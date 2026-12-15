@@ -2,7 +2,7 @@
 title: "Intents on existing mail (L2)"
 scope: L2
 summary: "How the kernel changes mail that already exists: intents are deltas (add/remove keyword, add/remove mailbox, destroy) validated against the folded view and written to providers as patches; a four-state lifecycle with a finite retry budget; per-message ordering so nothing wedges; and one retirement enum for every way work leaves the log."
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-12-14
 state: draft
 depends:
@@ -46,9 +46,13 @@ the command boundary, using the account's mailbox model:
 | return from snooze | `{-Snoozed, +Inbox}` | same |
 | mark read | `Keywords {+$seen}` | same |
 
-"All current" in trash is resolved against the folded view when the command
-is accepted, and becomes explicit ids in the delta. The delta never says
+"All current" in trash is resolved against the folded view of the target
+when the command is accepted, and becomes explicit ids in the delta. The delta never says
 "whatever is there at flush time".
+
+The folded view of a target is the command's `BaseFacts` for it with the
+kernel's pending intents folded over them; the kernel holds no base of its own
+([L1-kernel §2](L1-kernel.md#base-is-input-and-output-never-state)).
 
 **Validation at acceptance**, against the folded view: the target exists; a
 `Mailboxes` delta leaves the message in at least one mailbox (JMAP requires
