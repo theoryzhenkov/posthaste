@@ -5,7 +5,7 @@ use posthaste_client_models::{MailListQuery, MailListResult};
 use posthaste_domain_model::{
     AccountId, MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator,
     MailQueryOperator, MailQueryRule, MailQueryRuleNode, MailQueryValue, MessageCursor, MessageId,
-    SortDirection,
+    MessageSortField, SortDirection, Timestamp,
 };
 use posthaste_query_grammar::parse_query;
 
@@ -32,6 +32,15 @@ pub(crate) fn evaluate_mail_list(
     } else {
         SortDirection::Asc
     };
+    // A Date cursor carries an instant; one that is not restarts the client's
+    // paging instead of seeking against text that orders arbitrarily.
+    if let Some(cursor) = &cursor {
+        if matches!(sort.field, MessageSortField::Date)
+            && cursor.sort_value.parse::<Timestamp>().is_err()
+        {
+            return Err(ApiFailure::malformed("malformed mail-list cursor"));
+        }
+    }
     let rule = match &query.smart_mailbox_id {
         Some(smart_mailbox_id) => {
             if query.mailbox_id.is_some() {

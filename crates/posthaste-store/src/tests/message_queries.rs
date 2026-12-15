@@ -328,3 +328,62 @@ fn command_writes_are_reflected_in_indexed_reads_and_counts() -> Result<(), Stor
 
     Ok(())
 }
+
+/// A Date cursor minted before timestamps were canonical (whole-second, or an
+/// offset) is still an instant and seeks correctly; one that is not an instant
+/// is rejected instead of seeking against text.
+#[test]
+fn date_cursor_in_an_old_format_is_normalized_and_garbage_is_rejected() -> Result<(), StoreError> {
+    let root = temp_root();
+    let store = DatabaseStore::open(root.join("mail.sqlite"), root.join("data"))?;
+    let account = AccountId::test("primary");
+    setup_source(&store, &account, "Primary")?;
+    let at = |id: &str, stamp: &str| MessageRecord {
+        received_at: Timestamp::test(stamp),
+        ..sample_message(id, "inbox", None)
+    };
+    seed_messages(
+        &store,
+        &account,
+        vec![
+            at("m-new", "2026-01-03T00:00:00Z"),
+            at("m-mid", "2026-01-02T00:00:00Z"),
+            at("m-old", "2026-01-01T00:00:00Z"),
+        ],
+        "state",
+    )?;
+    let page = |cursor: &MessageCursor| {
+        store.list_message_page(
+            &account,
+            None,
+            10,
+            Some(cursor),
+            MessageSortField::Date,
+            SortDirection::Desc,
+        )
+    };
+    let first = store.list_message_page(
+        &account,
+        None,
+        1,
+        None,
+        MessageSortField::Date,
+        SortDirection::Desc,
+    )?;
+    let mut cursor = first.next_cursor.expect("more pages");
+    assert_eq!(cursor.sort_value, "2026-01-03T00:00:00.000Z");
+
+    for old in ["2026-01-03T00:00:00Z", "2026-01-03T02:00:00+02:00"] {
+        cursor.sort_value = old.to_string();
+        let ids: Vec<_> = page(&cursor)?
+            .items
+            .iter()
+            .map(|message| message.id.as_str().to_string())
+            .collect();
+        assert_eq!(ids, ["m-mid", "m-old"], "cursor {old}");
+    }
+
+    cursor.sort_value = "yesterday".to_string();
+    assert!(page(&cursor).is_err());
+    Ok(())
+}

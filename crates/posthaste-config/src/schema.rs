@@ -39,6 +39,7 @@ use smart_conversions::{convert_group_to_toml, convert_rule_group};
 /// value is the epoch, and one that is not RFC 3339 reads as the epoch with a
 /// warning rather than failing the whole config. The strict check lives on the
 /// API write path, which only ever hands the TOML writer a typed [`Timestamp`].
+/// The next save replaces an invalid `created_at` with the epoch, deliberately.
 ///
 /// @spec docs/L1-accounts#toml-schema
 fn lenient_timestamp(owner: &str, field: &'static str, raw: Option<&str>) -> Timestamp {

@@ -213,6 +213,17 @@ fn canonical_date_bound(raw: &str) -> String {
         .map_or_else(|_| raw.to_string(), |instant| instant.to_string())
 }
 
+/// Binds a Date-sort cursor's `sort_value` in the stored form. A cursor minted
+/// before timestamps were canonical (whole-second, or an offset) is a valid
+/// instant and compares correctly once normalized; anything that is not an
+/// instant is a malformed cursor, so the client restarts paging rather than
+/// seeking against text that orders arbitrarily.
+pub(super) fn date_cursor_sql_value(raw: &str) -> Result<SqlValue, StoreError> {
+    raw.parse::<Timestamp>()
+        .map(|instant| SqlValue::Text(instant.to_string()))
+        .map_err(|_| StoreError::Failure(format!("invalid date cursor value: {raw}")))
+}
+
 /// Compiles a date comparison condition (before/after/on-or-before/on-or-after).
 ///
 /// Accepts three value shapes, back-compatibly:
@@ -514,4 +525,29 @@ fn push_placeholders(values: &[String], params: &mut Vec<SqlValue>) -> String {
         params.push(SqlValue::Text(value.clone()));
     }
     vec!["?"; values.len()].join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::canonical_date_bound;
+
+    #[test]
+    fn an_offset_bound_is_normalized_to_canonical_utc() {
+        assert_eq!(
+            canonical_date_bound("2026-03-01T12:00:00+02:00"),
+            "2026-03-01T10:00:00.000Z"
+        );
+        assert_eq!(
+            canonical_date_bound("2026-03-01T10:00:00Z"),
+            "2026-03-01T10:00:00.000Z"
+        );
+    }
+
+    /// A date-only operand is not an RFC 3339 instant: it is kept verbatim so
+    /// it keeps comparing as a textual prefix of the stored value, as before
+    /// timestamps were typed.
+    #[test]
+    fn a_date_only_bound_is_kept_verbatim() {
+        assert_eq!(canonical_date_bound("2026-03-01"), "2026-03-01");
+    }
 }

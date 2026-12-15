@@ -34,6 +34,38 @@ fn message_record_falls_back_to_received_at_when_sent_at_is_missing() {
 }
 
 #[test]
+fn message_record_skips_a_sent_at_that_overflows_utc_for_a_valid_received_at() {
+    let email: jmap_client::email::Email = serde_json::from_value(json!({
+        "id": "message-1",
+        "threadId": "thread-1",
+        "receivedAt": "2026-04-22T19:04:20Z",
+        "sentAt": "9999-12-31T23:59:59-12:00"
+    }))
+    .expect("deserialize JMAP email");
+
+    assert_eq!(
+        to_message_record(&email).unwrap().received_at,
+        Timestamp::test("2026-04-22T19:04:20Z")
+    );
+}
+
+#[test]
+fn message_record_without_a_representable_date_uses_the_epoch() {
+    let email: jmap_client::email::Email = serde_json::from_value(json!({
+        "id": "message-1",
+        "threadId": "thread-1",
+        "receivedAt": "9999-12-31T23:59:59-12:00",
+        "sentAt": "9999-12-31T23:59:59-12:00"
+    }))
+    .expect("deserialize JMAP email");
+
+    assert_eq!(
+        to_message_record(&email).unwrap().received_at,
+        Timestamp::UNIX_EPOCH
+    );
+}
+
+#[test]
 fn message_record_reads_the_draft_id_header() {
     let email: jmap_client::email::Email = serde_json::from_value(json!({
         "id": "draft-1",

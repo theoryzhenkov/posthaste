@@ -3693,3 +3693,20 @@ async fn failed_sync_settles_into_an_error_status_not_syncing() {
 
     server.shutdown().await;
 }
+
+/// A Date-sort cursor whose sort value is not an instant restarts the client's
+/// paging (400) instead of seeking against text that orders arbitrarily.
+#[tokio::test(flavor = "multi_thread")]
+async fn mail_list_rejects_a_date_cursor_that_is_not_an_instant() {
+    let server = TestServer::spawn().await;
+
+    let response = server
+        .post_json(
+            "/query",
+            serde_json::json!({ "mailList": { "cursor": "9:yesterday:1:a:b" } }),
+        )
+        .await;
+    assert_eq!(response.status(), 400);
+
+    server.shutdown().await;
+}

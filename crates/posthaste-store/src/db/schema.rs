@@ -321,6 +321,11 @@ const CANONICAL_TIMESTAMP_GLOB: &str =
 const WHOLE_SECOND_TIMESTAMP_GLOB: &str =
     "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z";
 
+/// SQLite `GLOB` for a UTC value with a fractional part of any width (the
+/// digits themselves are checked separately, `GLOB` has no repetition).
+const FRACTIONAL_TIMESTAMP_GLOB: &str =
+    "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9]*Z";
+
 /// v9: every timestamp column holds the canonical fixed-width UTC form.
 /// Older builds wrote three shapes: whole-second `…:SSZ` (provider dates,
 /// send-later targets, the epoch default), `now()` stamps with one to nine
@@ -330,20 +335,25 @@ const WHOLE_SECOND_TIMESTAMP_GLOB: &str =
 /// `…:00Z` — so ordering, range filters, and the send-later due check were only
 /// right by accident.
 ///
-/// The common whole-second shape is a single set-based UPDATE (it is nearly
-/// every `message` row); the remainder is parsed with [`Timestamp`] row by
-/// row. A message-overlay tombstone carried `''` as a placeholder and becomes
-/// the epoch. A value that does not parse as RFC 3339 is left untouched
-/// (preservation over deletion) and logged; reading it later reports
-/// `Corruption`.
+/// The two UTC shapes are set-based UPDATEs (whole-second is nearly every
+/// `message` row); only offset values and unparsable ones reach the per-row
+/// [`Timestamp`] loop. An unparsable value is rewritten to the epoch in every
+/// column except `outbox_operation`, where it is preserved and logged: a stray
+/// bad provider date or cache stamp must not fail every list query with
+/// `Corruption` forever, but an outbox row is user intent and is never
+/// silently altered. Message-overlay tombstones carried `''` as a placeholder,
+/// which this also turns into the epoch.
+///
+/// The FTS update triggers are dropped first so rewriting `received_at` does
+/// not re-index every message (they fired on any column; they now fire only on
+/// the indexed ones). `init_schema` recreates them narrowed right after the
+/// migrations, from the one definition in `SCHEMA_SQL`.
 fn v9_canonicalize_timestamps(tx: &Connection) -> Result<(), StoreError> {
-    if table_exists(tx, "message_overlay")? {
-        tx.execute(
-            "UPDATE message_overlay SET received_at = ?1 WHERE tombstone = 1 AND received_at = ''",
-            [Timestamp::UNIX_EPOCH.to_string()],
-        )
-        .map_err(sql_to_store_error)?;
-    }
+    tx.execute_batch(
+        "DROP TRIGGER IF EXISTS message_fts_au;
+         DROP TRIGGER IF EXISTS message_body_fts_au;",
+    )
+    .map_err(sql_to_store_error)?;
     canonicalize_timestamp_columns(tx, TIMESTAMP_COLUMNS)
 }
 
@@ -362,14 +372,34 @@ pub(crate) fn canonicalize_timestamp_columns(
     tx: &Connection,
     columns: &[(&str, &str)],
 ) -> Result<(), StoreError> {
+    let epoch = Timestamp::UNIX_EPOCH.to_string();
     for &(table, column) in columns {
         if !table_exists(tx, table)? || !column_exists(tx, table, column)? {
             continue;
         }
+        // The date-time part must survive a SQLite round trip, which rejects
+        // impossible dates (`2026-13-45`, `02-30`) that `GLOB` alone accepts.
+        let valid_datetime = format!(
+            "strftime('%Y-%m-%dT%H:%M:%S', substr({column}, 1, 19)) = substr({column}, 1, 19)"
+        );
         tx.execute_batch(&format!(
             "UPDATE {table}
              SET {column} = substr({column}, 1, 19) || '.000Z'
-             WHERE {column} GLOB '{WHOLE_SECOND_TIMESTAMP_GLOB}'"
+             WHERE {column} GLOB '{WHOLE_SECOND_TIMESTAMP_GLOB}' AND {valid_datetime}"
+        ))
+        .map_err(sql_to_store_error)?;
+        // Fractional UTC: keep the first three digits (truncation, exactly as
+        // `Timestamp` does), zero-padding shorter fractions.
+        tx.execute_batch(&format!(
+            "UPDATE {table}
+             SET {column} = substr({column}, 1, 20)
+                            || substr(substr({column}, 21, length({column}) - 21) || '00', 1, 3)
+                            || 'Z'
+             WHERE {column} GLOB '{FRACTIONAL_TIMESTAMP_GLOB}'
+               AND {column} NOT GLOB '{CANONICAL_TIMESTAMP_GLOB}'
+               AND length({column}) BETWEEN 22 AND 30
+               AND substr({column}, 21, length({column}) - 21) NOT GLOB '*[^0-9]*'
+               AND {valid_datetime}"
         ))
         .map_err(sql_to_store_error)?;
         let stale: Vec<(i64, String)> = {
@@ -384,18 +414,30 @@ pub(crate) fn canonicalize_timestamp_columns(
                 .map_err(sql_to_store_error)?;
             rows.collect::<Result<_, _>>().map_err(sql_to_store_error)?
         };
+        if stale.is_empty() {
+            continue;
+        }
+        let preserve_unparsable = table == "outbox_operation";
+        let mut update = tx
+            .prepare_cached(&format!(
+                "UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"
+            ))
+            .map_err(sql_to_store_error)?;
         let mut unparsable = 0_usize;
         for (rowid, raw) in stale {
-            match raw.parse::<Timestamp>() {
-                Ok(canonical) => {
-                    tx.execute(
-                        &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"),
-                        params![canonical.to_string(), rowid],
-                    )
-                    .map_err(sql_to_store_error)?;
+            let replacement = match raw.parse::<Timestamp>() {
+                Ok(canonical) => canonical.to_string(),
+                Err(_) => {
+                    unparsable += 1;
+                    if preserve_unparsable {
+                        continue;
+                    }
+                    epoch.clone()
                 }
-                Err(_) => unparsable += 1,
-            }
+            };
+            update
+                .execute(params![replacement, rowid])
+                .map_err(sql_to_store_error)?;
         }
         if unparsable > 0 {
             ph_warn!(
@@ -403,7 +445,8 @@ pub(crate) fn canonicalize_timestamp_columns(
                 table = table,
                 column = column,
                 rows = unparsable,
-                "left unparsable timestamps untouched during migration"
+                preserved = preserve_unparsable,
+                "unparsable timestamps during migration"
             );
         }
     }

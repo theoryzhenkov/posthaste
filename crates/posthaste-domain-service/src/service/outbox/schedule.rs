@@ -64,25 +64,21 @@ pub(crate) fn anchored_now_secs(anchor_wall: SystemTime, elapsed: Duration) -> i
 mod tests {
     use super::*;
 
-    fn ts(value: &str) -> Timestamp {
-        value.parse().unwrap()
-    }
-
     #[test]
     fn sub_second_send_at_rounds_up_to_the_next_second() {
         // Sub-second precision rounds UP so the hold is never shorter than asked.
         assert_eq!(
-            normalize_send_at(ts("2026-07-07T10:30:00.250Z")).unwrap(),
-            ts("2026-07-07T10:30:01Z")
+            normalize_send_at(Timestamp::test("2026-07-07T10:30:00.250Z")).unwrap(),
+            Timestamp::test("2026-07-07T10:30:01Z")
         );
         // A whole second is unchanged.
         assert_eq!(
-            normalize_send_at(ts("2026-07-07T10:30:00Z")).unwrap(),
-            ts("2026-07-07T10:30:00Z")
+            normalize_send_at(Timestamp::test("2026-07-07T10:30:00Z")).unwrap(),
+            Timestamp::test("2026-07-07T10:30:00Z")
         );
         // An offset time is the same instant in UTC.
         assert_eq!(
-            normalize_send_at(ts("2026-07-07T12:30:00+02:00"))
+            normalize_send_at(Timestamp::test("2026-07-07T12:30:00+02:00"))
                 .unwrap()
                 .to_string(),
             "2026-07-07T10:30:00.000Z"
@@ -91,7 +87,7 @@ mod tests {
 
     #[test]
     fn out_of_range_send_at_is_rejected() {
-        assert!(normalize_send_at(ts("9999-12-31T23:59:59.500Z")).is_err());
+        assert!(normalize_send_at(Timestamp::test("9999-12-31T23:59:59.500Z")).is_err());
     }
 
     #[test]

@@ -151,13 +151,23 @@ pub enum InvalidKeyword {
 ///
 /// @spec docs/L1-api#message-commands
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "openapi", schema(value_type = String))]
 #[serde(try_from = "String", into = "String")]
 pub enum Keyword {
     System(SystemKeyword),
     Other(OtherKeyword),
 }
+
+/// The wire form is a plain string; utoipa 5 rejects `value_type` as an enum
+/// container attribute, so the schema is delegated by hand.
+#[cfg(feature = "openapi")]
+impl utoipa::PartialSchema for Keyword {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        <String as utoipa::PartialSchema>::schema()
+    }
+}
+
+#[cfg(feature = "openapi")]
+impl utoipa::ToSchema for Keyword {}
 
 /// A valid keyword that is not one of the [`SystemKeyword`]s. Includes unknown
 /// `$`-prefixed keywords servers send (`$junk`, `$mdnsent`, ...).

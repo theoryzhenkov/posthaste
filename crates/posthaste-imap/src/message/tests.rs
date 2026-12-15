@@ -187,3 +187,45 @@ fn no_draft_id_when_the_header_is_absent() {
 
     assert_eq!(mapped.message.draft_id, None);
 }
+
+fn received_at_for_headers(headers: &str) -> Timestamp {
+    let selected = ImapSelectedMailbox {
+        mailbox_id: MailboxId::test("imap:mailbox:494e424f58"),
+        mailbox_name: "INBOX".to_string(),
+        uid_validity: ImapUidValidity(9),
+        uid_next: None,
+        highest_modseq: None,
+    };
+    imap_header_message_record(
+        &selected,
+        ImapFetchedHeader {
+            mailbox_id: selected.mailbox_id.clone(),
+            uid: ImapUid(1),
+            modseq: None,
+            flags: Vec::new(),
+            rfc822_size: 1,
+            has_attachment: false,
+            headers: headers.as_bytes().to_vec(),
+            updated_at: Timestamp::test("2026-04-25T00:00:00Z"),
+        },
+    )
+    .expect("mapped header")
+    .message
+    .received_at
+}
+
+#[test]
+fn a_header_without_a_date_is_received_at_the_epoch() {
+    let received_at = received_at_for_headers(
+        "From: Alice <alice@example.test>\r\nSubject: Hello\r\nMessage-ID: <m1@example.test>\r\n\r\n",
+    );
+    assert_eq!(received_at, Timestamp::UNIX_EPOCH);
+}
+
+#[test]
+fn a_date_that_overflows_utc_years_is_received_at_the_epoch() {
+    let received_at = received_at_for_headers(
+        "From: Alice <alice@example.test>\r\nDate: Fri, 31 Dec 9999 23:59:59 -1200\r\nSubject: Hello\r\nMessage-ID: <m1@example.test>\r\n\r\n",
+    );
+    assert_eq!(received_at, Timestamp::UNIX_EPOCH);
+}

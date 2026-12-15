@@ -401,7 +401,8 @@ pub(super) const SCHEMA_SQL: &str = "
                         (SELECT body_text FROM message_body
                           WHERE account_id = old.account_id AND message_id = old.id));
             END;
-            CREATE TRIGGER IF NOT EXISTS message_fts_au AFTER UPDATE ON message BEGIN
+            CREATE TRIGGER IF NOT EXISTS message_fts_au
+            AFTER UPDATE OF subject, from_name, from_email, preview ON message BEGIN
                 INSERT INTO message_fts(message_fts, rowid, subject, from_name, from_email, preview, body)
                 VALUES ('delete', old.rowid, old.subject, old.from_name, old.from_email, old.preview,
                         (SELECT body_text FROM message_body
@@ -428,7 +429,7 @@ pub(super) const SCHEMA_SQL: &str = "
                 FROM message m
                 WHERE m.account_id = new.account_id AND m.id = new.message_id;
             END;
-            CREATE TRIGGER IF NOT EXISTS message_body_fts_au AFTER UPDATE ON message_body
+            CREATE TRIGGER IF NOT EXISTS message_body_fts_au AFTER UPDATE OF body_text ON message_body
             WHEN EXISTS (SELECT 1 FROM message m
                           WHERE m.account_id = new.account_id AND m.id = new.message_id)
             BEGIN

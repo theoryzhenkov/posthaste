@@ -96,9 +96,7 @@ pub(crate) fn to_message_record(
         bcc: recipients_from(email.bcc()),
         reply_to: recipients_from(email.reply_to()),
         preview: email.preview().map(String::from),
-        received_at: message_display_timestamp(email)
-            .and_then(|seconds| Timestamp::from_unix_timestamp(seconds).ok())
-            .unwrap_or(Timestamp::UNIX_EPOCH),
+        received_at: message_display_timestamp(email),
         has_attachment: email.has_attachment(),
         size: email.size() as i64,
         mailbox_ids: email
@@ -183,8 +181,19 @@ fn header_text_value(value: &jmap_client::email::HeaderValue) -> Option<String> 
 /// JMAP `receivedAt` is when the server received or imported the message. For
 /// imported mail that can collapse many old messages onto a single import time,
 /// so prefer the message's `sentAt` header date when the server provides it.
-fn message_display_timestamp(email: &jmap_client::email::Email) -> Option<i64> {
-    email.sent_at().or_else(|| email.received_at())
+/// The first value that is a representable instant wins: an out-of-range
+/// `sentAt` (a corrupt Date header) falls through to `receivedAt`, then to the
+/// epoch.
+fn message_display_timestamp(email: &jmap_client::email::Email) -> Timestamp {
+    email
+        .sent_at()
+        .and_then(|seconds| Timestamp::from_unix_timestamp(seconds).ok())
+        .or_else(|| {
+            email
+                .received_at()
+                .and_then(|seconds| Timestamp::from_unix_timestamp(seconds).ok())
+        })
+        .unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
 #[cfg(test)]

@@ -38,6 +38,9 @@ check:
     # `test-support`) must not leak into the shipped crates. Without --tests the
     # dev-dependency feature is off, so a production `::test(` fails to compile.
     cargo check -p posthaste-client-backend -p posthaste-client-desktop -p posthaste-lab --lib --bins
+    # The optional `openapi` schema derives are off in every other build, so
+    # they rot silently without this.
+    cargo check -p posthaste-domain-service --features openapi
 
 # Format code
 fmt:

@@ -1,3 +1,4 @@
+use super::field_compilers::date_cursor_sql_value;
 use super::*;
 
 /// Returns (unread, total) counts for messages matching a smart mailbox rule.
@@ -246,6 +247,8 @@ fn message_cursor_sort_sql_value(
             .parse::<i64>()
             .map_err(|_| StoreError::Failure(format!("invalid numeric cursor value: {raw}")))?;
         Ok(SqlValue::Integer(n))
+    } else if matches!(sort_field, MessageSortField::Date) {
+        date_cursor_sql_value(raw)
     } else {
         Ok(SqlValue::Text(raw.to_string()))
     }

@@ -181,10 +181,6 @@ impl From<Timestamp> for String {
 mod tests {
     use super::*;
 
-    fn ts(value: &str) -> Timestamp {
-        value.parse().expect("valid timestamp")
-    }
-
     #[test]
     fn formats_one_fixed_width_utc_form() {
         assert_eq!(
@@ -192,19 +188,19 @@ mod tests {
             "1970-01-01T00:00:00.000Z"
         );
         assert_eq!(
-            ts("2026-07-07T10:30:00Z").to_string(),
+            Timestamp::test("2026-07-07T10:30:00Z").to_string(),
             "2026-07-07T10:30:00.000Z"
         );
         assert_eq!(
-            ts("2026-07-07T10:30:00.5Z").to_string(),
+            Timestamp::test("2026-07-07T10:30:00.5Z").to_string(),
             "2026-07-07T10:30:00.500Z"
         );
     }
 
     #[test]
     fn round_trips_through_string_and_serde() {
-        let original = ts("2026-07-07T10:30:00.123Z");
-        assert_eq!(ts(&original.to_string()), original);
+        let original = Timestamp::test("2026-07-07T10:30:00.123Z");
+        assert_eq!(Timestamp::test(&original.to_string()), original);
         let json = serde_json::to_string(&original).unwrap();
         assert_eq!(json, "\"2026-07-07T10:30:00.123Z\"");
         assert_eq!(serde_json::from_str::<Timestamp>(&json).unwrap(), original);
@@ -212,18 +208,21 @@ mod tests {
 
     #[test]
     fn non_utc_offsets_normalize_to_utc() {
-        assert_eq!(ts("2026-07-07T12:30:00+02:00"), ts("2026-07-07T10:30:00Z"));
         assert_eq!(
-            ts("2026-07-07T12:30:00+02:00").to_string(),
+            Timestamp::test("2026-07-07T12:30:00+02:00"),
+            Timestamp::test("2026-07-07T10:30:00Z")
+        );
+        assert_eq!(
+            Timestamp::test("2026-07-07T12:30:00+02:00").to_string(),
             "2026-07-07T10:30:00.000Z"
         );
         assert_eq!(
-            ts("2026-07-06T23:30:00-08:00").to_string(),
+            Timestamp::test("2026-07-06T23:30:00-08:00").to_string(),
             "2026-07-07T07:30:00.000Z"
         );
         // A day/year boundary crossed by the offset.
         assert_eq!(
-            ts("2026-01-01T00:30:00+01:00").to_string(),
+            Timestamp::test("2026-01-01T00:30:00+01:00").to_string(),
             "2025-12-31T23:30:00.000Z"
         );
     }
@@ -231,10 +230,13 @@ mod tests {
     #[test]
     fn sub_millisecond_digits_are_dropped() {
         assert_eq!(
-            ts("2026-07-07T10:30:00.123987654Z").to_string(),
+            Timestamp::test("2026-07-07T10:30:00.123987654Z").to_string(),
             "2026-07-07T10:30:00.123Z"
         );
-        assert_eq!(ts("2026-07-07T10:30:00.0004Z"), ts("2026-07-07T10:30:00Z"));
+        assert_eq!(
+            Timestamp::test("2026-07-07T10:30:00.0004Z"),
+            Timestamp::test("2026-07-07T10:30:00Z")
+        );
     }
 
     #[test]
@@ -282,7 +284,10 @@ mod tests {
             "2026-07-07T10:00:02Z",
             "9999-12-31T23:59:59.999Z",
         ];
-        let mut parsed: Vec<Timestamp> = instants.iter().map(|value| ts(value)).collect();
+        let mut parsed: Vec<Timestamp> = instants
+            .iter()
+            .map(|value| Timestamp::test(value))
+            .collect();
         parsed.sort();
         let mut by_text: Vec<String> = parsed.iter().map(Timestamp::to_string).collect();
         by_text.sort();
@@ -295,22 +300,30 @@ mod tests {
 
     #[test]
     fn arithmetic_and_rounding() {
-        let base = ts("2026-07-07T10:30:00.250Z");
-        assert_eq!(base.ceil_to_second().unwrap(), ts("2026-07-07T10:30:01Z"));
+        let base = Timestamp::test("2026-07-07T10:30:00.250Z");
         assert_eq!(
-            ts("2026-07-07T10:30:00Z").ceil_to_second().unwrap(),
-            ts("2026-07-07T10:30:00Z")
+            base.ceil_to_second().unwrap(),
+            Timestamp::test("2026-07-07T10:30:01Z")
+        );
+        assert_eq!(
+            Timestamp::test("2026-07-07T10:30:00Z")
+                .ceil_to_second()
+                .unwrap(),
+            Timestamp::test("2026-07-07T10:30:00Z")
         );
         assert_eq!(
             base.checked_add(Duration::seconds(10)).unwrap(),
-            ts("2026-07-07T10:30:10.250Z")
+            Timestamp::test("2026-07-07T10:30:10.250Z")
         );
         assert_eq!(
             base.checked_sub(Duration::days(1)).unwrap(),
-            ts("2026-07-06T10:30:00.250Z")
+            Timestamp::test("2026-07-06T10:30:00.250Z")
         );
-        assert_eq!(base - ts("2026-07-07T10:29:00.250Z"), Duration::minutes(1));
-        assert!(ts("9999-12-31T23:59:59.999Z")
+        assert_eq!(
+            base - Timestamp::test("2026-07-07T10:29:00.250Z"),
+            Duration::minutes(1)
+        );
+        assert!(Timestamp::test("9999-12-31T23:59:59.999Z")
             .checked_add(Duration::SECOND)
             .is_none());
     }

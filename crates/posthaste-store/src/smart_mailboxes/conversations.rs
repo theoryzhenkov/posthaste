@@ -1,3 +1,4 @@
+use super::field_compilers::date_cursor_sql_value;
 use super::*;
 
 /// Queries conversations matching a smart mailbox rule with seek pagination.
@@ -61,6 +62,8 @@ fn cursor_sort_sql_value(
             .parse::<i64>()
             .map_err(|_| StoreError::Failure(format!("invalid numeric cursor value: {raw}")))?;
         Ok(SqlValue::Integer(n))
+    } else if matches!(sort_field, ConversationSortField::Date) {
+        date_cursor_sql_value(raw)
     } else {
         Ok(SqlValue::Text(raw.to_string()))
     }
