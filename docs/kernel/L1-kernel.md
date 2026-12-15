@@ -57,8 +57,9 @@ an event means.
 
 ```rust
 impl Kernel {
-    fn step(&self, event: Event) -> Result<Step, Rejected>;
+    fn step(&self, at: Clocks, config: &Config, event: Event) -> Result<Step, Rejected>;
     fn view(&self) -> View;
+    fn next_deadline(&self) -> Option<Deadline>;  // when the shell should next send a Tick
 }
 
 struct Step {
@@ -70,8 +71,8 @@ struct Step {
 enum Event {
     User(Command),                            // a typed user/script command
     Provider(CallId, ProviderOutcome),        // the result of an Effect::Execute
-    Remote(RemoteDelta),                      // what sync observed
-    Tick(Clocks),                             // the only source of time
+    Remote(RemoteDelta),                      // what sync observed, and cycle markers
+    Tick,                                     // lets deadlines pass
     Restarted,                                // the shell came back up
 }
 
@@ -90,8 +91,18 @@ states, and no state derived from combinations of other fields.
 An event with no transition from the current state is **rejected**: `step`
 returns `Rejected` and the state is unchanged. A rejected user command becomes
 an error reply. A provider outcome whose `CallId` matches no in-flight call is
-a late answer to a superseded attempt; it is ignored, and the shell records
-that it was.
+a late answer to a superseded attempt: `step` returns `Rejected::Superseded`,
+and the shell records it. `Tick` and `Restarted` are addressed to every
+machine; a machine with no transition for them is unchanged, and they are
+never rejected.
+
+The kernel mints `CallId`s from a counter in its state, so minting is
+deterministic and an id is never reused. Each in-flight call is recorded with
+the kind of command it carries, and `ProviderOutcome` has one variant per kind
+([L2-sync §1](L2-sync.md#1-the-provider-port)), so an outcome is only ever
+matched against a call of its own kind. `Config` holds the shell's numbers
+(undo window, attempt caps, backoff schedules); it is an input to `step`, not
+part of the persisted state.
 
 `Restarted` is an ordinary event. The kernel decides, per machine, what a
 crash means: an intent that was in flight is safe to re-send (intents are
@@ -103,6 +114,10 @@ Base, every message the provider holds as last observed, is not kernel
 state. It lives only in the store, and the kernel keeps no copy of it. Kernel
 state holds only what the kernel alone owns: authored entities, intents,
 snoozes, checkpoints, cycle markers, and the counter that mints `CallId`s.
+An authored entity records which provider copies of it sync has observed
+([L2-authored-mail §4](L2-authored-mail.md#4-copies)); that record is updated
+by the same step that emits the base diff, from the same rows, so it cannot
+drift from base.
 That is in-flight work, small enough for `step` to return a new value on
 every event.
 
@@ -152,11 +167,20 @@ lifecycle state, identity tables, or view rows directly.
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K4]
 
-Time enters only as `Tick(Clocks)`, carrying a monotonic reading (undo-send
-holds) and a wall reading (send-later). The kernel never reads a clock.
-"The undo window has passed" is the transition `Held → Sending` on a `Tick`,
+The shell stamps every event with `Clocks`, a monotonic reading (undo-send
+holds, backoff) and a wall reading (send-later), taken when it steps the
+event. The kernel never reads a clock. A transition that sets a deadline
+computes it from the stamp of the event that caused it.
+
+Deadlines pass only on `Tick`. "The undo window has passed" is the
+transition `Held → Dispatching` on a `Tick` whose stamp is past the due time,
 recorded in state like any other transition, not a comparison made at read
-time. Tests drive time by sending ticks.
+time. The shell asks `next_deadline()` after each commit and ticks then, so
+it never polls. Tests drive time by choosing stamps and sending ticks.
+
+A monotonic clock restarts with the process, so a monotonic deadline from
+before a crash means nothing after it. `Restarted` re-arms every monotonic
+deadline from its own stamp; wall deadlines are kept.
 
 ## 5. Identity
 
@@ -202,14 +226,15 @@ every step.
 | step-total | MUST | Every `(state, event)` pair either has a declared transition or returns `Rejected` with the state unchanged. |
 | no-side-flags | MUST | Lifecycle state is carried only by the machine enums; no lifecycle is derived from combinations of other fields. |
 | single-commit | MUST | A step's new state, its effects, its base diff, and its view diff are persisted in one transaction. |
-| base-not-state | MUST | Kernel state holds no base messages; base changes leave the kernel only as a `BaseDiff`, applied by the commit path through `BaseWrite`. |
+| base-not-state | MUST | Kernel state holds no base messages, only the observed copies of its own authored entities; base changes leave the kernel only as a `BaseDiff`, applied by the commit path through `BaseWrite`. |
 | facts-from-base | MUST | `BaseFacts` are read from the base tables, never the folded views, inside the commit transaction of the step they feed; a command missing facts for a target is rejected. |
 | effects-reissuable | MUST | Re-issuing any persisted effect after `Restarted` leaves provider state unchanged, or the effect's machine is in an explicit uncertain state and is not re-issued. |
-| time-as-input | MUST | The kernel reads no clock; every time-dependent transition is caused by a `Tick`. |
+| time-as-input | MUST | The kernel reads no clock; it uses only event stamps, and every deadline passes on a `Tick`. |
+| deterministic | MUST | `step` is a function of the state, the stamp, the config, and the event; `CallId`s are minted from state. |
 | view-single-writer | MUST | Only the commit path can write the materialized view; no other code holds `OverlayWrite`. |
 | view-equals-fold | MUST | After every step, the materialized overlay equals `view()` of the persisted state, and the `*_effective` views equal the reference model's fold of `view()` over base (I4). |
 | send-at-most-once | MUST | A send is dispatched to the provider at most once per user decision to send or retry (I1). |
-| send-never-lost | MUST | An accepted send ends `Filed` or rests in a user-visible state; it never disappears silently (I2). |
+| send-never-lost | MUST | An accepted send ends `Delivered` and retires, or rests in a user-visible state; it never disappears silently (I2). |
 | drafts-xor-sent | MUST | An authored message is visible in Drafts or in Sent, never both, and never neither unless discarded (I3). |
 | no-loss-by-absence | MUST | No base message is removed except by an authoritative removal or a complete id set (I5, [L2-sync](L2-sync.md)). |
 | progress | MUST | With a healthy provider and advancing ticks, every machine reaches a terminal or user-visible resting state within a bounded number of steps (I6). |

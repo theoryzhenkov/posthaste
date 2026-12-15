@@ -63,11 +63,13 @@ Each is a delta, meaning what the user changed relative to what they saw. Each
 is speculative: a permanently rejected intent dies visibly and base wins.
 
 **Authored messages** are drafts and sends. Each is one entity with one
-`LocalId` for its whole life and one state machine (Draft → Held → Sending →
-Delivered → Filed, plus Uncertain, Failed, Discarded). An authored message is
-never speculative: its content survives every failure until the user discards
-it. Sending is a transition of the entity, not a separate operation that
-consumes a draft.
+`LocalId` for its whole life. Its words are local truth; one send machine
+(Composing → Held → Dispatching → Delivered, plus Retrying, Uncertain, Failed,
+Discarded) guards the only irreversible act; and its provider copies, draft
+and Sent, are converged by a reconciler that compares desired copies with
+observed ones. An authored message is never speculative: its content survives
+every failure until the user discards it. Sending is a transition of the
+entity, not a separate operation that consumes a draft.
 
 Three rules govern local work:
 
@@ -87,8 +89,9 @@ blocks work on another message.
 
 An intent settles when the provider answers. Settlement records the outcome
 and, where the provider names one, the sync position that includes the
-change. An authored message settles into `Delivered`, then `Filed` once sync
-sees its Sent copy, which is matched exactly by `Message-ID`.
+change. An authored message settles into `Delivered`, and retires once its
+copies converge: sync has observed its Sent copy, matched exactly by
+`Message-ID`, and no draft copy remains.
 
 Truncation is causal, not semantic. On JMAP, settlement captures the
 `newState` that includes the change, and the intent leaves once sync's state

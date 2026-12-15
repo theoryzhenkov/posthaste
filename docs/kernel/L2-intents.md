@@ -94,9 +94,9 @@ enum IntentState {
 |---|---|---|
 | — | `User(command)` | `Queued { attempt: 0 }` |
 | Queued | dispatch slot free and `not_before` passed | `InFlight` + `Execute(ApplyDelta)` |
-| InFlight | `Provider(Applied { watermark })` | `Applied` |
-| InFlight | `Provider(Transient)` and `attempt < cap` | `Queued { attempt + 1, not_before: backoff }` |
-| InFlight | `Provider(Transient)` and `attempt = cap`, or `Provider(Rejected)` | `Rejected` + `Notify` |
+| InFlight | `Delta(Applied { watermark })` | `Applied` |
+| InFlight | `Delta(Transient)` and `attempt < cap` | `Queued { attempt + 1, not_before: now + backoff }` |
+| InFlight | `Delta(Transient)` and `attempt = cap`, or `Delta(Rejected)` | `Rejected` + `Notify` |
 | InFlight | `Restarted` | `Queued { attempt }` |
 | Applied | causal truncation ([§4](#4-retirement)) | retired |
 | Rejected | `User(Dismiss)` | retired |
@@ -115,8 +115,10 @@ messages are independent. A message whose intent is retrying or stuck never
 delays any other message.
 
 An intent whose target is `Authored(LocalId)` — for example "flag" on a
-message still being sent — stays `Queued` until its entity is `Filed`. It then
-dispatches against the entity's `sent` provider id. No alias table is
+message still being sent — stays `Queued` until its entity has an observed
+Sent copy. It then dispatches against that copy's provider id, and when the
+entity retires it is retargeted to `Remote(sent)`
+([L2-authored-mail §6](L2-authored-mail.md#6-retirement)). No alias table is
 involved.
 
 ## 4. Retirement
@@ -130,8 +132,8 @@ function:
 enum Retirement {
     Truncated,        // Applied intent: sync has provably passed it
     Absorbed,         // Applied intent: the provider's readback was committed to base with the settlement
-    Adopted,          // Filed authored message: base now holds its Sent copy
-    Destroyed,        // Discarded authored message: its provider copy is gone (or never existed)
+    Adopted,          // Delivered authored message, converged: its Sent copy is observed, no draft copy remains
+    Destroyed,        // Discarded authored message, converged: no draft copy remains
     Dismissed,        // Rejected intent: the user acknowledged it
 }
 ```
@@ -154,7 +156,7 @@ can cause a one-cycle flicker, never durable wrong state.
 | finite-retry | MUST | A transient failure is retried at most `cap` times with backoff, then the intent is `Rejected`. |
 | restart-requeues | MUST | `Restarted` returns `InFlight` intents to `Queued`, and re-sending them leaves provider state unchanged. |
 | per-target-order | MUST | Intents on one target dispatch in log order; intents on different targets never wait on each other. |
-| authored-target-waits | MUST | An intent on an authored message dispatches only after the entity is `Filed`, against its `sent` id. |
+| authored-target-waits | MUST | An intent on an authored message dispatches only after the entity has an observed Sent copy, against that copy's id. |
 | one-retire | MUST | Every removal from the log goes through one retire function with a `Retirement` reason. |
 | causal-truncation | MUST | An applied intent retires only by an ordering check (watermark passed, or a later-started cycle completed), never by comparing state. |
 | snooze-by-tick | MUST | A snooze return is caused by a `Tick`; no snooze code reads a clock. |

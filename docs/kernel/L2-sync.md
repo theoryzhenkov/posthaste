@@ -30,15 +30,36 @@ trait ProviderPort {
     async fn execute(&self, command: ProviderCommand) -> ProviderOutcome;
 }
 
-enum ProviderOutcome {
-    Applied      { watermark: Option<Checkpoint>, readback: Option<Vec<RemoteMessage>> },
-    Accepted     { filing: SendFiling },          // sends only
-    NotDispatched{ reason: Transient },           // provably not received; safe to retry
-    Transient    { reason: Transient },           // intents only; deltas are safe to retry
-    Uncertain    { cause: Uncertainty },          // may have been applied
-    Rejected     { reason: RejectReason },        // permanent
+enum ProviderOutcome {                          // one variant per command kind
+    Send(SendOutcome),
+    Copy(CopyOutcome),
+    Delta(DeltaOutcome),
+}
+
+enum SendOutcome {
+    Accepted      { filing: SendFiling },
+    NotDispatched { reason: Transient },          // provably not received; safe to retry
+    Uncertain     { cause: Uncertainty },         // may have been sent
+    Rejected      { reason: RejectReason },       // permanent
+}
+
+enum CopyOutcome {                                // SaveDraft, DestroyCopy, FileSent
+    Done       { readback: CopyReadback },        // what the command did
+    NotApplied { reason: Transient },             // provably not applied
+    Unknown    { cause: Uncertainty },            // may have been applied
+    Rejected   { reason: RejectReason },
+}
+
+enum DeltaOutcome {                               // intents
+    Applied   { watermark: Option<Checkpoint>, readback: Option<Vec<RemoteMessage>> },
+    Transient { reason: Transient },              // deltas are safe to retry
+    Rejected  { reason: RejectReason },
 }
 ```
+
+Each outcome type has only the answers its command can produce, so every
+variant has a transition in its machine
+([L2-authored-mail](L2-authored-mail.md), [L2-intents](L2-intents.md)).
 
 Adapters (JMAP, IMAP) hold connections and protocol state for the duration of
 a call. They hold no mail state, never read the store, and their output is a
@@ -98,22 +119,21 @@ view diff together
 chunks is therefore always safe: every committed prefix is consistent, and
 the next fetch resumes from the last committed checkpoint.
 
-While applying, the kernel matches upserted rows to authored entities by
-exact lookup ([L2-authored-mail §1](L2-authored-mail.md#1-identity)):
-
-- a row whose `Message-ID` equals an entity's derived `Message-ID` produces
-  `SentCopySeen` for that entity;
-- a row whose `authored_local_id` names an entity binds it as that entity's
-  draft copy.
-
-There is no prefix matching and no second adoption pass.
+While applying, the kernel classifies each row against the live authored
+entities by exact lookup on `authored_local_id` and `Message-ID`, and records
+draft and Sent copies as observations of their entity
+([L2-authored-mail §4](L2-authored-mail.md#4-copies)). There is no prefix
+matching and no second adoption pass.
 
 ## 5. Cycles
 
 A **sync cycle** fetches every scope of an account once, from its stored
-checkpoints. The kernel records when a cycle starts and when it completes;
-IMAP causal truncation uses those markers
-([L2-intents §4](L2-intents.md#4-retirement)). Whether the shell flushes
+checkpoints. The shell reports `Remote(CycleStarted)` before the first fetch
+and `Remote(CycleCompleted)` after the last; the kernel numbers cycles and
+records both. IMAP causal truncation
+([L2-intents §4](L2-intents.md#4-retirement)) and copy ops awaiting a fresh
+observation ([L2-authored-mail §4](L2-authored-mail.md#4-copies)) order
+against those markers. Whether the shell flushes
 pending intents before fetching is a latency choice, not a correctness
 requirement: deltas commute with remote changes, and the fold reconciles
 either order.
