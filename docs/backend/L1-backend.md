@@ -2,7 +2,7 @@
 title: "Backend (L1)"
 scope: L1
 summary: "The backend's internal structure: the domain service over the SQLite store, provider gateways, per-account runtimes, the outbox, events and the store generation, query evaluation, and command execution."
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-07-18
 state: draft
 depends:
@@ -73,9 +73,10 @@ nothing and is wipeable at any moment; a full rebuild from kernel state is
 always legal and is the recovery path. Every kernel step commits its state,
 its effects, and its view diff in one transaction, so a concurrent sync or a
 sibling command cannot leave a stale entry (SQLite serializes writers). All reads go through effective views
-that serve base + overlay already folded. The schema carries a version;
-migrations run forward on open, and an older binary refuses a newer database
-cleanly. The full state model — projections, freshness, query semantics — is
+that serve base + overlay already folded. The schema carries a version and
+there are no migrations: a database from an older schema is deleted and
+recreated on open (base re-syncs), and an older binary refuses a newer
+database cleanly. The full state model — projections, freshness, query semantics — is
 specified in the mail-state docs; this document's contract is the ownership
 rules above.
 
@@ -178,8 +179,8 @@ never as a late HTTP response.
 ## 10. Config, secrets, lifecycle
 
 Configuration is file-based in the app data directory; secrets live in the
-OS keychain behind a secret-store port. Startup order: open and migrate the
-store, start the domain service, start account runtimes, bind the API port,
+OS keychain behind a secret-store port. Startup order: open the store (resetting
+it if its schema is older), start the domain service, start account runtimes, bind the API port,
 write the connection-info file. Shutdown reverses it: stop intake, stop
 runtimes, flush, remove the connection info. A watchdog observes sync loops
 and stream health and restarts stalled account runtimes; the API staying up

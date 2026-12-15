@@ -3,7 +3,7 @@ title: "Optimism: the replay model (L2)"
 scope: L2
 summary: "The replay model: visible mail state is a pure function of provider truth and local intent — optimism, offline, and recovery are one operation. Covers the three planes, the two kinds of local work (intents and authored mail), settlement and causal truncation, the single-writer derived view, durability classes, and prior art. The machines themselves are specified in docs/kernel/."
 state: draft
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-12-14
 depends:
   - path: docs/kernel/L1-kernel
@@ -116,7 +116,9 @@ alone, by exact lookup. There are no alias tables and no placeholder ids.
 `local` is precious: it holds unacknowledged intent and authored content.
 Base can be re-synced. The derived view is disposable. Quarantine-and-rebuild
 follows these classes: it salvages `local`, re-syncs base, and regenerates
-the view.
+the view. A schema version change is the exception: there are no migrations,
+so a database from an older schema is deleted whole, `local` included, and
+base re-syncs (owner decision, 2026-12-15).
 
 ## What this deletes
 

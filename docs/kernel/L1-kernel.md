@@ -2,7 +2,7 @@
 title: "Mail kernel (L1)"
 scope: L1
 summary: "The mail kernel: one pure crate that decides every mail lifecycle as typed state machines — step(state, event) -> (state, effects) — while the backend shell persists, executes, and feeds results back. Covers the boundary, the step contract, commit discipline, time and identity as inputs, the single derived view, and the invariants every mail workflow must satisfy."
-modified: 2026-12-14
+modified: 2026-12-15
 reviewed: 2026-12-14
 state: draft
 depends:
@@ -125,7 +125,7 @@ time. Tests drive time by sending ticks.
 
 ## 5. Identity
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K12]
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K5]
 
 A message reference is `Remote(ProviderId)` or `Authored(LocalId)`. A
 `LocalId` is minted by the backend when the user starts writing and never
