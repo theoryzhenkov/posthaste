@@ -6,8 +6,6 @@
 //!
 //! @spec docs/L1-outbox#operation-model
 
-use std::fmt::{Display, Formatter};
-
 use crate::Timestamp;
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +14,7 @@ use serde_json::Value;
 use super::commands::{ReplaceMailboxesCommand, SendMessageRequest, SetKeywordsCommand};
 use super::AccountId;
 
-string_id!(
+posthaste_vocab::string_id!(
     /// Runtime-minted, globally-stable identifier for an outbox operation.
     ///
     /// Used as the idempotency key for the runtime/provider boundary. The

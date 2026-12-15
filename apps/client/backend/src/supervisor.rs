@@ -674,7 +674,7 @@ impl SupervisorShared {
     async fn mark_sync_success(&self, account_id: &AccountId, generation: u64) {
         self.update_runtime_overview(account_id, Some(generation), None, |current| {
             current.status = AccountStatus::Ready;
-            current.last_sync_at = Some(Timestamp::now());
+            current.last_sync_at = Some(posthaste_domain_model::timestamp_now());
             current.last_sync_error = None;
             current.last_sync_error_code = None;
             current.sync_progress = None;
@@ -1472,7 +1472,7 @@ async fn process_sync_trigger(
     let account_id = account.id.clone();
     let started = Instant::now();
     let sync_id = Id::generate().to_string();
-    let started_at = Timestamp::now();
+    let started_at = posthaste_domain_model::timestamp_now();
     // Mint this cycle's token: every progress write for this cycle carries
     // it, so an arm-budget timeout (or a fresh cycle) invalidates exactly
     // this cycle's in-flight progress writes.

@@ -1,0 +1,34 @@
+[package]
+name = "posthaste-vocab"
+version = "0.1.0"
+edition = "2021"
+
+# The closed vocabulary: id newtypes, keywords, mailbox roles, timestamps.
+#
+# PURITY: this crate is a dependency of `posthaste-kernel`, which must stay free
+# of clocks, randomness, I/O, and async runtimes (docs/kernel/L1-kernel §7
+# `kernel-pure`). Nothing here reads a clock or mints randomness; `time` is used
+# for parsing and formatting only. Keep it that way: `Timestamp::now()` and
+# generated ids live in `posthaste-domain-model`.
+#
+# DEPENDENCY ALLOWLIST: serde, thiserror, time, optional utoipa.
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+utoipa = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[features]
+# Derive `utoipa::ToSchema` on wire-facing vocabulary types.
+openapi = ["dep:utoipa"]
+# Exposes the panicking `X::test(..)` id and `Keyword::test` constructors and
+# `Timestamp::test` to downstream test code. Enable ONLY from
+# `[dev-dependencies]` (never `[dependencies]`); `just backend check` guards this.
+test-support = []
+
+[lints]
+workspace = true

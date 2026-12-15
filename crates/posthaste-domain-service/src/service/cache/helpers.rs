@@ -1,7 +1,9 @@
 use super::*;
 
 pub(super) fn message_age_days(received_at: Timestamp) -> f64 {
-    let seconds = (Timestamp::now() - received_at).whole_seconds().max(0) as f64;
+    let seconds = (posthaste_domain_model::timestamp_now() - received_at)
+        .whole_seconds()
+        .max(0) as f64;
     seconds / 86_400.0
 }
 

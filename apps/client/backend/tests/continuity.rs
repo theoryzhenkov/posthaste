@@ -8,7 +8,6 @@
 //! - the store — an older-schema `mail.sqlite` is reset and re-syncs;
 //! - the config repository — existing TOML loads unchanged.
 
-use posthaste_domain_model::Timestamp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -237,7 +236,7 @@ async fn wait_for_messages(state: &AppState) -> usize {
 }
 
 fn mock_account(id: &str) -> AccountSettings {
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),

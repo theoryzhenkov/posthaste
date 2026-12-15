@@ -260,7 +260,7 @@ mod tests {
     }
 
     fn account(account_id: &AccountId) -> AccountSettings {
-        let now = Timestamp::now();
+        let now = posthaste_domain_model::timestamp_now();
         AccountSettings {
             id: account_id.clone(),
             name: "Primary".to_string(),

@@ -13,7 +13,7 @@
 //! mailboxes, not a parallel rule language.
 
 use super::*;
-use crate::vocab::MailboxRole;
+use crate::MailboxRole;
 
 /// The default trigger topics when a [`Rule`] leaves [`on`](Rule::on) empty: the
 /// message-update family. `message.updated` is the fact emitted whenever a

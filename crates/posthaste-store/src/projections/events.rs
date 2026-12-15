@@ -18,7 +18,7 @@ impl<'tx, 'conn, 'account> EventRecorder<'tx, 'conn, 'account> {
         Ok(Self {
             tx,
             account_id,
-            occurred_at: Timestamp::now(),
+            occurred_at: posthaste_domain_model::timestamp_now(),
             events: Vec::with_capacity(capacity),
         })
     }
@@ -60,7 +60,7 @@ pub(crate) fn insert_event_tx(
     message_id: Option<&MessageId>,
     payload: Value,
 ) -> Result<DomainEvent, StoreError> {
-    let occurred_at = Timestamp::now();
+    let occurred_at = posthaste_domain_model::timestamp_now();
     insert_event_at_tx(
         tx,
         account_id,

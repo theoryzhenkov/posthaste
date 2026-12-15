@@ -116,7 +116,7 @@ async fn run_idle_task(
                             suspect_reject,
                             "IMAP IDLE returned"
                         );
-                        let received_at = Timestamp::now();
+                        let received_at = posthaste_domain_model::timestamp_now();
                         if send_event(
                             &events_tx,
                             PushStreamEvent::Notification(imap_idle_notification(

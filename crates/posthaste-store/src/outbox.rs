@@ -361,7 +361,7 @@ impl OperationOutboxStore for DatabaseStore {
                     operation_state_str(state),
                     attempts as i64,
                     last_error,
-                    Timestamp::now().to_string(),
+                    posthaste_domain_model::timestamp_now().to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -387,7 +387,11 @@ impl OperationOutboxStore for DatabaseStore {
                     "UPDATE outbox_operation
                      SET payload = ?2, attempts = 0, last_error = NULL, updated_at = ?3
                      WHERE id = ?1 AND state = 'pending'",
-                    params![id.as_str(), payload, Timestamp::now().to_string()],
+                    params![
+                        id.as_str(),
+                        payload,
+                        posthaste_domain_model::timestamp_now().to_string()
+                    ],
                 )
                 .map_err(sql_to_store_error)?;
             Ok(replaced > 0)
@@ -409,7 +413,7 @@ impl OperationOutboxStore for DatabaseStore {
                     account_id.as_str(),
                     from_entity_id,
                     to_entity_id,
-                    Timestamp::now().to_string(),
+                    posthaste_domain_model::timestamp_now().to_string(),
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -436,7 +440,7 @@ impl OperationOutboxStore for DatabaseStore {
                     id.as_str(),
                     settled_at_mono,
                     watermark,
-                    Timestamp::now().to_string()
+                    posthaste_domain_model::timestamp_now().to_string()
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -498,7 +502,10 @@ impl OperationOutboxStore for DatabaseStore {
                     "UPDATE outbox_operation
                      SET state = 'inflight', updated_at = ?2
                      WHERE id = ?1 AND state IN ('pending', 'inflight')",
-                    params![id.as_str(), Timestamp::now().to_string()],
+                    params![
+                        id.as_str(),
+                        posthaste_domain_model::timestamp_now().to_string()
+                    ],
                 )
                 .map_err(sql_to_store_error)?;
             Ok(claimed > 0)

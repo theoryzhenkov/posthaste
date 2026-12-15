@@ -91,7 +91,7 @@ impl TestServer {
 /// Configure and start a mock-provider account, waiting until its startup
 /// sync settles so mailboxes and messages are queryable.
 async fn spawn_mock_account(server: &TestServer, id: &str) {
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let account = AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),
@@ -2023,7 +2023,7 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
         .save(&secret_ref, &token_set.to_string())
         .expect("seed the stale token set");
 
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let account = AccountSettings {
         id: AccountId::test("oauth-stale"),
         name: "OAuth Stale".to_string(),
@@ -3623,7 +3623,7 @@ async fn sync_now_reports_steps_then_returns_to_ready() {
 #[tokio::test(flavor = "multi_thread")]
 async fn failed_sync_settles_into_an_error_status_not_syncing() {
     let server = TestServer::spawn().await;
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let account = AccountSettings {
         id: AccountId::test("m-sync-fail"),
         name: "Broken".to_string(),

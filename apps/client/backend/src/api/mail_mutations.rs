@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use posthaste_client_models::{DestroyMessageIntent, ReplaceMailboxesIntent, SetKeywordsIntent};
-use posthaste_domain_model::{AccountId, Id, Keyword, MessageId, Timestamp};
+use posthaste_domain_model::{AccountId, Id, Keyword, MessageId};
 
 use super::command::finish_mail_command;
 use super::{offload_read, ApiFailure};
@@ -152,7 +152,7 @@ async fn record_step(
     let owned_account = account_id.clone();
     let owned_message = message_id.clone();
     let step_id = Id::generate().to_string();
-    let created_at = Timestamp::now();
+    let created_at = posthaste_domain_model::timestamp_now();
     let result = offload_read(move || {
         Ok(store.append_rev_log_step(
             &owned_account,

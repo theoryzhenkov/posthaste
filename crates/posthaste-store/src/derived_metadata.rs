@@ -281,7 +281,7 @@ impl DatabaseStore {
     }
 
     fn record_derived_metadata_revision(&self) -> Result<(), StoreError> {
-        let updated_at = Timestamp::now();
+        let updated_at = posthaste_domain_model::timestamp_now();
         self.write_transaction(|tx| {
             tx.execute(
                 "INSERT INTO store_maintenance_marker (key, value, updated_at)

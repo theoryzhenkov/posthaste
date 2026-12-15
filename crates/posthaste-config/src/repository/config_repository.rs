@@ -1,7 +1,7 @@
 use std::fs;
 
 use posthaste_domain_model::{
-    AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId, Timestamp,
+    AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId,
 };
 use posthaste_domain_service::{ConfigDiff, ConfigRepository, ConfigSnapshot};
 
@@ -259,7 +259,7 @@ impl ConfigRepository for TomlConfigRepository {
     /// @spec docs/L1-accounts#smart-mailbox-defaults
     fn reset_default_smart_mailboxes(&self) -> Result<Vec<SmartMailbox>, ConfigError> {
         let defaults = default_smart_mailboxes();
-        let now = Timestamp::now();
+        let now = posthaste_domain_model::timestamp_now();
         for mailbox in &defaults {
             let mut with_timestamp = mailbox.clone();
             with_timestamp.updated_at = now;

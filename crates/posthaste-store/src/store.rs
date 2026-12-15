@@ -649,7 +649,7 @@ impl DatabaseStore {
             sha256,
             size: raw_mime.len() as i64,
             mime_type: "message/rfc822".to_string(),
-            fetched_at: Timestamp::now(),
+            fetched_at: posthaste_domain_model::timestamp_now(),
         })
     }
 

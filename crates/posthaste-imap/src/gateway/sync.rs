@@ -73,7 +73,7 @@ pub(crate) async fn prepare_planned_sync(
         capabilities = %discovery.capabilities.joined(),
         "IMAP sync discovery complete"
     );
-    let updated_at = Timestamp::now();
+    let updated_at = posthaste_domain_model::timestamp_now();
     let store = gateway.store.as_deref();
     let account_full_message_snapshot = store.is_none();
     let planned_mailboxes = plan_mailboxes(

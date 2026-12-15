@@ -50,7 +50,7 @@ impl MailService {
         // (`hold_until_mono`) against the same monotonic anchor that stamped
         // them. Sampled once per pass; a send coming due mid-pass waits for
         // the next pass/tick, which only ever delays, never fires early.
-        let wall_now = Timestamp::now();
+        let wall_now = posthaste_domain_model::timestamp_now();
         let mono_now = super::schedule::monotonic_now_secs();
         // D173 step 1: held sends' eager ensure-draft runs before the
         // readiness-gated drain (a held row is not flushable, but its draft

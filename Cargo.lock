@@ -3992,6 +3992,7 @@ name = "posthaste-domain-model"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "posthaste-vocab",
  "regex",
  "serde",
  "serde_json",
@@ -4151,6 +4152,17 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "posthaste-vocab"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "time",
+ "utoipa",
 ]
 
 [[package]]

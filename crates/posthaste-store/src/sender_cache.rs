@@ -43,7 +43,7 @@ impl SenderAddressCacheStore for DatabaseStore {
         account_id: &AccountId,
         sender: &Recipient,
     ) -> Result<(), StoreError> {
-        let seen_at = Timestamp::now();
+        let seen_at = posthaste_domain_model::timestamp_now();
         self.write_transaction(|tx| {
             upsert_address_tx(
                 tx,

@@ -50,12 +50,6 @@ impl Timestamp {
         value.parse().expect("test timestamp is valid RFC 3339")
     }
 
-    /// The current wall-clock instant.
-    pub fn now() -> Self {
-        Self::normalize(OffsetDateTime::now_utc())
-            .expect("the wall clock is within years 0000-9999")
-    }
-
     /// Converts to UTC and drops sub-millisecond digits. Rejects years the
     /// canonical form cannot render.
     pub fn from_offset_date_time(value: OffsetDateTime) -> Result<Self, InvalidTimestamp> {

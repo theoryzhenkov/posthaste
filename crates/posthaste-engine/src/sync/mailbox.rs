@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use jmap_client::client::Client;
 use jmap_client::mailbox;
-use posthaste_domain_model::{GatewayError, MailboxId, SyncCursor, SyncObject, Timestamp};
+use posthaste_domain_model::{GatewayError, MailboxId, SyncCursor, SyncObject};
 use posthaste_observability::{events, ph_debug, ph_info, ph_warn};
 
 use crate::conversions::to_mailbox_record;
@@ -106,7 +106,7 @@ async fn fetch_mailbox_delta(
         cursor: SyncCursor {
             object_type: SyncObject::Mailbox,
             state: current_state,
-            updated_at: Timestamp::now(),
+            updated_at: posthaste_domain_model::timestamp_now(),
         },
     })
 }
@@ -176,7 +176,7 @@ async fn fetch_mailbox_full(client: &Client) -> Result<MailboxSync, GatewayError
         cursor: SyncCursor {
             object_type: SyncObject::Mailbox,
             state,
-            updated_at: Timestamp::now(),
+            updated_at: posthaste_domain_model::timestamp_now(),
         },
     })
 }

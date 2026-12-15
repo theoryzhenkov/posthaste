@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use posthaste_client_models::{ApiErrorKind, UnsubscribeIntent};
-use posthaste_domain_model::{DomainEvent, Timestamp, EVENT_TOPIC_MESSAGE_UPDATED};
+use posthaste_domain_model::{DomainEvent, EVENT_TOPIC_MESSAGE_UPDATED};
 
 use super::ApiFailure;
 use crate::AppState;
@@ -62,7 +62,7 @@ pub(crate) fn unsubscribe(app: &AppState, intent: UnsubscribeIntent) -> Result<u
             seq: 0,
             account_id,
             topic: EVENT_TOPIC_MESSAGE_UPDATED.to_string(),
-            occurred_at: Timestamp::now(),
+            occurred_at: posthaste_domain_model::timestamp_now(),
             mailbox_id: None,
             message_id: Some(message_id),
             payload,

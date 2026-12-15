@@ -46,7 +46,7 @@ async fn main() {
         .secret_store
         .save(&secret_ref, &stalwart.password)
         .expect("store the account password");
-    let now = posthaste_domain_model::Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let settings = AccountSettings {
         id: AccountId::test("dev"),
         name: "dev".to_string(),
@@ -73,7 +73,7 @@ async fn main() {
     if let Ok(delay) = std::env::var("POSTHASTE_DEV_MOCK_SYNC_DELAY_MS") {
         if let Ok(millis) = delay.parse::<usize>() {
             posthaste_engine::MockJmapGateway::set_sync_delay_for_tests(millis);
-            let now = posthaste_domain_model::Timestamp::now();
+            let now = posthaste_domain_model::timestamp_now();
             let mock = AccountSettings {
                 id: AccountId::test("mockdev"),
                 name: "mockdev".to_string(),

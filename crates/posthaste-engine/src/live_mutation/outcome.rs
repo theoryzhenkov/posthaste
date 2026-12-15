@@ -1,6 +1,4 @@
-use posthaste_domain_model::{
-    GatewayError, MailboxId, MutationOutcome, SyncCursor, SyncObject, Timestamp,
-};
+use posthaste_domain_model::{GatewayError, MailboxId, MutationOutcome, SyncCursor, SyncObject};
 
 use crate::live::map_gateway_error;
 
@@ -82,7 +80,7 @@ fn sync_object_mutation_outcome(
         cursor: Some(SyncCursor {
             object_type,
             state,
-            updated_at: Timestamp::now(),
+            updated_at: posthaste_domain_model::timestamp_now(),
         }),
         message: None,
     })

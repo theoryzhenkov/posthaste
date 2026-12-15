@@ -154,7 +154,7 @@ pub(super) fn queue_stale_cache_rescore_candidates(
     if limit == 0 {
         return Ok(0);
     }
-    let now = Timestamp::now().to_string();
+    let now = posthaste_domain_model::timestamp_now().to_string();
     store.write_transaction(|tx| {
         let queued = tx
             .execute(

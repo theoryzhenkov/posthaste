@@ -11,19 +11,20 @@
 //! @spec docs/L0-api
 
 mod cache;
+mod clock;
 mod config;
 mod generated_id;
 mod imap;
 mod model;
 mod provider;
 mod validation;
-mod vocab;
 
 pub use cache::*;
+pub use clock::*;
 pub use config::*;
 pub use generated_id::*;
 pub use imap::*;
 pub use model::*;
+pub use posthaste_vocab::*;
 pub use provider::*;
 pub use validation::*;
-pub use vocab::*;

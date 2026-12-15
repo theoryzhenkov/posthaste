@@ -10,7 +10,7 @@ impl MailboxRoleOverrideStore for DatabaseStore {
         role: Option<MailboxRole>,
         clear_role_from: Option<&MailboxId>,
     ) -> Result<(), StoreError> {
-        let updated_at = Timestamp::now();
+        let updated_at = posthaste_domain_model::timestamp_now();
         self.write_transaction(|tx| {
             if let Some(clear_role_from) = clear_role_from.filter(|id| *id != mailbox_id) {
                 upsert_mailbox_role_override_tx(tx, account_id, clear_role_from, None, updated_at)?;

@@ -206,7 +206,7 @@ async fn create_jmap_account(server: &LiveServer, stalwart: &StalwartFixture) ->
         .save(&secret_ref, &stalwart.password)
         .expect("store the account password");
 
-    let now = posthaste_domain_model::Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let settings = AccountSettings {
         id: AccountId::test("jmap-live"),
         name: "jmap-live".to_string(),

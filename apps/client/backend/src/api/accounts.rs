@@ -17,7 +17,7 @@ use posthaste_client_models::{
 };
 use posthaste_domain_model::{
     AccountAppearance, AccountId, AccountSettings, AccountTransportSettings, DomainEvent, Id,
-    SecretKind, SecretRef, SecretStatus, ServiceError, Timestamp, EVENT_TOPIC_ACCOUNT_CREATED,
+    SecretKind, SecretRef, SecretStatus, ServiceError, EVENT_TOPIC_ACCOUNT_CREATED,
     EVENT_TOPIC_ACCOUNT_DELETED, EVENT_TOPIC_ACCOUNT_UPDATED,
 };
 
@@ -129,7 +129,7 @@ pub(crate) async fn create_account(
     if name.is_empty() {
         return Err(ApiFailure::malformed("account name must not be empty"));
     }
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let settings = AccountSettings {
         id: AccountId::from(Id::generate()),
         name,
@@ -178,7 +178,7 @@ pub(crate) async fn update_account(
     if let Some(appearance) = intent.appearance {
         settings.appearance = Some(appearance);
     }
-    settings.updated_at = Timestamp::now();
+    settings.updated_at = posthaste_domain_model::timestamp_now();
     save_source(app, &settings).await?;
     // Restart (or park) the runtime under the new settings.
     app.supervisor.start_account(&settings).await;
@@ -211,7 +211,7 @@ pub(crate) async fn update_account_transport(
     if let Some(smtp) = intent.smtp {
         settings.transport.smtp = Some(smtp);
     }
-    settings.updated_at = Timestamp::now();
+    settings.updated_at = posthaste_domain_model::timestamp_now();
     save_source(app, &settings).await?;
     // Reconnect under the new endpoints.
     app.supervisor.start_account(&settings).await;
@@ -242,7 +242,7 @@ pub(crate) async fn set_account_secret(
     // IPC + filesystem I/O; run the whole load-modify-store off the async
     // worker so a slow keyring daemon cannot stall it.
     let app_cloned = app.clone();
-    let updated_at = Timestamp::now();
+    let updated_at = posthaste_domain_model::timestamp_now();
     let settings = offload_read(move || {
         let mut settings = load_account(&app_cloned, &intent.account_id)?;
         match intent.change {
@@ -364,7 +364,7 @@ pub(crate) async fn set_account_logo(
         initials,
         color_hue,
     });
-    settings.updated_at = Timestamp::now();
+    settings.updated_at = posthaste_domain_model::timestamp_now();
     let service = app.service.clone();
     let save_settings = settings.clone();
     offload_read(move || {
@@ -413,7 +413,7 @@ pub(crate) async fn complete_oauth(
         })
         .await?;
     }
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let settings = AccountSettings {
         id: account_id,
         name: seed.identity_email.clone(),
@@ -659,7 +659,7 @@ fn publish_account_event(app: &AppState, account_id: &AccountId, topic: &str) ->
         seq: 0,
         account_id: account_id.clone(),
         topic: topic.to_string(),
-        occurred_at: Timestamp::now(),
+        occurred_at: posthaste_domain_model::timestamp_now(),
         mailbox_id: None,
         message_id: None,
         payload: serde_json::Value::Null,

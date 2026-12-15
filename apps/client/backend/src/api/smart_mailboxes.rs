@@ -7,9 +7,8 @@ use posthaste_client_models::{
 };
 use posthaste_domain_model::{
     validate_query, DomainEvent, Id, MailQueryRule, MailboxRole, SmartMailbox, SmartMailboxId,
-    SmartMailboxKind, Timestamp, EVENT_TOPIC_SMART_MAILBOX_CREATED,
-    EVENT_TOPIC_SMART_MAILBOX_DELETED, EVENT_TOPIC_SMART_MAILBOX_RESET,
-    EVENT_TOPIC_SMART_MAILBOX_UPDATED,
+    SmartMailboxKind, EVENT_TOPIC_SMART_MAILBOX_CREATED, EVENT_TOPIC_SMART_MAILBOX_DELETED,
+    EVENT_TOPIC_SMART_MAILBOX_RESET, EVENT_TOPIC_SMART_MAILBOX_UPDATED,
 };
 
 use super::{app_event_account_id, offload_read, ApiFailure};
@@ -54,7 +53,7 @@ pub(crate) async fn create_smart_mailbox(
         ));
     }
     validate_rule(&intent.rule)?;
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     let smart_mailbox = SmartMailbox {
         id: SmartMailboxId::from(Id::generate()),
         name,
@@ -102,7 +101,7 @@ pub(crate) async fn update_smart_mailbox(
     // The config read-modify-write is a synchronous filesystem round-trip;
     // offload it off the async worker (matching the read-path discipline).
     let service = app.service.clone();
-    let updated_at = Timestamp::now();
+    let updated_at = posthaste_domain_model::timestamp_now();
     let saved_id = offload_read(move || {
         let mut smart_mailbox = service.get_smart_mailbox(&intent.smart_mailbox_id)?;
         if let Some(name) = intent.name {
@@ -195,7 +194,7 @@ fn publish_smart_mailbox_event(
         seq: 0,
         account_id: app_event_account_id(),
         topic: topic.to_string(),
-        occurred_at: Timestamp::now(),
+        occurred_at: posthaste_domain_model::timestamp_now(),
         mailbox_id: None,
         message_id: None,
         payload: match smart_mailbox_id {

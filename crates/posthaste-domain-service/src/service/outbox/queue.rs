@@ -282,7 +282,7 @@ impl MailService {
             // the outbox holds the latest desired state per (entity, kind).
             self.coalesce_pending_assertions(account_id, &entity, kind, &mut payload)?;
         }
-        let now = Timestamp::now();
+        let now = posthaste_domain_model::timestamp_now();
         let operation = Operation {
             id: operation_id.unwrap_or_else(|| {
                 OperationId::new(Id::generate()).expect("a generated id is never empty")
@@ -563,7 +563,7 @@ impl MailService {
     /// poll window. Uses the same monotonic-anchored clock the flush gate
     /// compares against, so probe and gate can never disagree on due-ness.
     pub fn has_due_scheduled_sends(&self, account_id: &AccountId) -> Result<bool, ServiceError> {
-        let wall_now = Timestamp::now();
+        let wall_now = posthaste_domain_model::timestamp_now();
         let mono_now = super::schedule::monotonic_now_secs();
         Ok(self
             .outbox

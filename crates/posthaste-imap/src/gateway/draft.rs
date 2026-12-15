@@ -131,7 +131,7 @@ async fn register_saved_draft_location(
         return Ok(uid_fallback_id);
     };
     let capabilities = &gateway.discovery.capabilities;
-    let updated_at = Timestamp::now();
+    let updated_at = posthaste_domain_model::timestamp_now();
     let headers = fetch_selected_mailbox_headers(
         client,
         selected,

@@ -19,7 +19,7 @@ impl AutomationBackfillStore for DatabaseStore {
         rule_fingerprint: &str,
     ) -> Result<AutomationBackfillJob, StoreError> {
         self.write_transaction(|tx| {
-            let timestamp = Timestamp::now();
+            let timestamp = posthaste_domain_model::timestamp_now();
             tx.execute(
                 "INSERT OR IGNORE INTO automation_backfill_job (
                     account_id, rule_fingerprint, status, attempts, last_error, queued_at, updated_at
@@ -46,7 +46,7 @@ impl AutomationBackfillStore for DatabaseStore {
                 params![
                     account_id.as_str(),
                     rule_fingerprint,
-                    Timestamp::now().to_string()
+                    posthaste_domain_model::timestamp_now().to_string()
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -72,7 +72,7 @@ impl AutomationBackfillStore for DatabaseStore {
                     account_id.as_str(),
                     rule_fingerprint,
                     error,
-                    Timestamp::now().to_string()
+                    posthaste_domain_model::timestamp_now().to_string()
                 ],
             )
             .map_err(sql_to_store_error)?;
@@ -95,7 +95,7 @@ impl AutomationBackfillStore for DatabaseStore {
         rule_fingerprint: &str,
     ) -> Result<AutomationBackfillJob, StoreError> {
         self.write_transaction(|tx| {
-            let timestamp = Timestamp::now();
+            let timestamp = posthaste_domain_model::timestamp_now();
             tx.execute(
                 "INSERT INTO automation_backfill_job (
                     account_id, rule_fingerprint, status, attempts, last_error, queued_at, updated_at

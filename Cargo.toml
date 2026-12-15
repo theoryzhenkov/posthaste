@@ -23,6 +23,7 @@ default-members = [
   "crates/posthaste-replica-core",
   "crates/posthaste-store",
   "crates/posthaste-testkit",
+  "crates/posthaste-vocab",
   "apps/client/models",
   "apps/client/backend",
 ]

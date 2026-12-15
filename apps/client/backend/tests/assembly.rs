@@ -2,7 +2,6 @@
 //! directory, runs a mock account's runtime to a healthy status, serves and
 //! publishes its connection info, and tears down cleanly.
 
-use posthaste_domain_model::Timestamp;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -52,7 +51,7 @@ impl SecretStore for MemorySecretStore {
 }
 
 fn mock_account(id: &str) -> AccountSettings {
-    let now = Timestamp::now();
+    let now = posthaste_domain_model::timestamp_now();
     AccountSettings {
         id: AccountId::test(id),
         name: format!("Mock {id}"),

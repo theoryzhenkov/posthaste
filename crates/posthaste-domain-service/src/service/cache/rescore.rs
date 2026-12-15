@@ -124,7 +124,7 @@ impl MailService {
             return Ok(0);
         }
         let stale_seconds = i64::try_from(stale_after.as_secs()).unwrap_or(i64::MAX);
-        let stale_before = Timestamp::now()
+        let stale_before = posthaste_domain_model::timestamp_now()
             .checked_sub(time::Duration::seconds(stale_seconds))
             .unwrap_or(Timestamp::UNIX_EPOCH);
         let queued = self.cache_store.queue_stale_cache_rescore_candidates(
