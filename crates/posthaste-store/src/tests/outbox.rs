@@ -799,10 +799,8 @@ fn legacy_applied_row_reads_with_null_markers() -> Result<(), StoreError> {
 }
 
 #[test]
-fn settled_marker_columns_are_idempotent_across_reopen() -> Result<(), StoreError> {
-    // The additive `ensure_column` evolution must be idempotent: reopening an
-    // existing database re-runs init_schema over the already-added columns,
-    // and persisted markers survive the reopen.
+fn settled_markers_survive_reopen() -> Result<(), StoreError> {
+    // Reopening a current-version database keeps the persisted markers.
     let root = temp_root();
     let path = root.join("mail.sqlite");
     {

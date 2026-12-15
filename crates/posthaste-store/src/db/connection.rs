@@ -109,13 +109,17 @@ pub(crate) fn sql_to_store_error(err: rusqlite::Error) -> StoreError {
     }
 }
 
-/// Returns true when a rusqlite error is an `id_column` empty-id or
-/// `keyword_column` invalid-keyword or `timestamp_column` invalid-timestamp rejection.
+/// Returns true when a rusqlite error is an `id_column` empty-id,
+/// `keyword_column` invalid-keyword, `timestamp_column` invalid-timestamp or
+/// `role_column` invalid-role rejection.
 fn is_corrupt_column_error(err: &rusqlite::Error) -> bool {
     matches!(
         err,
         rusqlite::Error::FromSqlConversionFailure(_, _, source)
-            if source.is::<EmptyId>() || source.is::<InvalidKeyword>() || source.is::<InvalidTimestamp>()
+            if source.is::<EmptyId>()
+                || source.is::<InvalidKeyword>()
+                || source.is::<InvalidTimestamp>()
+                || source.is::<InvalidRole>()
     )
 }
 

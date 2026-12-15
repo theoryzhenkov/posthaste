@@ -5,7 +5,7 @@
 //!
 //! - filesystem roots — the same config/state directories resolve;
 //! - keyring naming — stored provider credentials keep resolving;
-//! - the store — an older-schema `mail.sqlite` migrates forward in place;
+//! - the store — an older-schema `mail.sqlite` is reset and re-syncs;
 //! - the config repository — existing TOML loads unchanged.
 
 use posthaste_domain_model::Timestamp;
@@ -262,63 +262,17 @@ fn user_version(db_path: &Path) -> i64 {
         .expect("user_version")
 }
 
-/// Rewind a current-shape database to the earliest (v0) schema an installed
-/// copy can hold: the mailbox counter columns and their maintenance triggers
-/// restored, `user_version` zeroed. Mirrors the fixture in posthaste-store's
-/// schema_migrations tests.
-fn downgrade_to_v0(db_path: &Path) {
-    rusqlite::Connection::open(db_path)
-        .expect("raw sqlite open")
-        .execute_batch(
-            "ALTER TABLE mailbox ADD COLUMN unread_emails INTEGER NOT NULL DEFAULT 0;
-             ALTER TABLE mailbox ADD COLUMN total_emails INTEGER NOT NULL DEFAULT 0;
-             CREATE TRIGGER mailbox_counters_message_mailbox_ai
-             AFTER INSERT ON message_mailbox BEGIN
-                 UPDATE mailbox SET total_emails = total_emails + 1
-                  WHERE account_id = new.account_id AND id = new.mailbox_id;
-             END;
-             CREATE TRIGGER mailbox_counters_message_mailbox_ad
-             AFTER DELETE ON message_mailbox BEGIN
-                 UPDATE mailbox SET total_emails = total_emails - 1
-                  WHERE account_id = old.account_id AND id = old.mailbox_id;
-             END;
-             CREATE TRIGGER mailbox_counters_message_read_au
-             AFTER UPDATE OF is_read ON message BEGIN
-                 UPDATE mailbox SET unread_emails = unread_emails WHERE 0;
-             END;
-             PRAGMA user_version = 0;",
-        )
-        .expect("synthetic v0 downgrade");
-}
-
-/// Seed a non-tombstone `message_overlay` draft pin — the shape a pre-slice-3
-/// database stranded — with no owning op and no base row, so the v5 migration
-/// parks it as a recovered content op.
-fn seed_stranded_draft_pin(db_path: &Path, account_id: &str, id: &str, subject: &str) {
-    rusqlite::Connection::open(db_path)
-        .expect("raw sqlite open")
-        .execute(
-            "INSERT INTO message_overlay (
-                 account_id, id, thread_id, subject, from_name, from_email,
-                 to_json, received_at, references_json, draft_id, tombstone
-             ) VALUES (?1, ?2, ?2, ?3, 'Me', 'me@example.com',
-                       '[{\"email\":\"ada@example.com\"}]',
-                       '2026-05-01T09:00:00Z', '[]', ?2, 0)",
-            rusqlite::params![account_id, id, subject],
-        )
-        .expect("seed stranded draft pin");
-}
-
-/// An older-schema database opens through `AppState::assemble`: the schema
-/// migrates forward in place — no quarantine, no data loss — and accounts,
-/// settings, and messages read back afterwards.
+/// An older-schema database opens through `AppState::assemble`: there is no
+/// migration, so the file is reset (no quarantine) and the mock account's mail
+/// re-syncs into it, while accounts and settings (config, not the store) are
+/// untouched.
 ///
 /// The reverse direction (a database stamped by a NEWER build) is refused by
-/// the store's downgrade guard without touching the file — covered by
-/// posthaste-store's schema_migrations test
-/// `downgrade_guard_refuses_a_newer_database_without_quarantining_it`.
+/// the store's downgrade guard without touching the file -- covered by
+/// posthaste-store's schema_version test
+/// `downgrade_guard_refuses_a_newer_database_without_resetting_it`.
 #[tokio::test]
-async fn older_schema_database_migrates_in_place_through_assemble() {
+async fn older_schema_database_is_reset_through_assemble() {
     let dir = tempfile::tempdir().unwrap();
     let paths = AppPaths::with_roots(dir.path().join("config"), dir.path().join("state"));
 
@@ -330,60 +284,36 @@ async fn older_schema_database_migrates_in_place_through_assemble() {
         .expect("account saved");
     drop(config);
     let state = assemble(&paths).await;
-    let seeded = wait_for_messages(&state).await;
+    wait_for_messages(&state).await;
     state.shutdown().await;
 
     let current_version = user_version(&paths.db_path());
     assert!(current_version > 0, "a fresh store stamps its version");
 
-    // Stamp the database at the older schema shape and reopen through the
-    // backend's assemble path.
-    downgrade_to_v0(&paths.db_path());
-    assert_eq!(user_version(&paths.db_path()), 0);
-
-    // Seed one stranded pre-slice-3 draft pin (no owning op, no base row): the
-    // v5 migration must recover it end-to-end as a parked content op, visible
-    // through the same pendingOperations wire shape a live parked draft uses —
-    // no wire change, no quarantine.
-    seed_stranded_draft_pin(
-        &paths.db_path(),
-        "primary",
-        "draft-stranded",
-        "Recovered draft",
-    );
+    // Stamp the database at the last retired schema version and reopen through
+    // the backend's assemble path.
+    rusqlite::Connection::open(paths.db_path())
+        .expect("raw sqlite open")
+        .pragma_update(None, "user_version", 9)
+        .expect("stamp old version");
 
     let state = assemble(&paths).await;
     assert!(
         state.repair.is_none(),
-        "migration must run in place, never quarantine-and-rebuild"
+        "a schema reset is not a quarantine-and-rebuild"
     );
     let sources = state.service.list_sources().expect("accounts readable");
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].id.as_str(), "primary");
     state.service.get_app_settings().expect("settings readable");
-    assert_eq!(
-        message_count(&state),
-        seeded,
-        "every pre-migration message survives"
-    );
-    // The stranded phantom came back as a parked (Failed) DraftCreate content
-    // op, surfaced through the unchanged pendingOperations path.
-    let pending = state
-        .service
-        .list_pending_operations(&AccountId::test("primary"))
-        .expect("pending operations readable");
-    assert!(
-        pending
-            .iter()
-            .any(|op| op.id.as_str() == "recovered-primary-draft-stranded"),
-        "the stranded draft is recovered as a parked content op: {pending:?}"
-    );
+    // The reset store is repopulated by the account's sync.
+    wait_for_messages(&state).await;
     state.shutdown().await;
 
     assert_eq!(
         user_version(&paths.db_path()),
         current_version,
-        "migrations restamp the current schema version"
+        "the reset database is stamped with the current schema version"
     );
 }
 

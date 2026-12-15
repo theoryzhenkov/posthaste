@@ -1,30 +1,5 @@
 use super::*;
 
-pub(super) fn ensure_column(
-    connection: &Connection,
-    table_name: &str,
-    column_name: &str,
-    // Borrowed rather than `&'static`: a caller adding the same column to both
-    // message planes builds the statement with `format!`.
-    alter_sql: &str,
-) -> Result<(), StoreError> {
-    let mut statement = connection
-        .prepare(&format!("PRAGMA table_info({table_name})"))
-        .map_err(sql_to_store_error)?;
-    let columns = statement
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(sql_to_store_error)?;
-    for column in columns {
-        if column.map_err(sql_to_store_error)? == column_name {
-            return Ok(());
-        }
-    }
-    connection
-        .execute(alter_sql, [])
-        .map_err(sql_to_store_error)?;
-    Ok(())
-}
-
 /// Reads a text column as a closed id. An empty value is not a valid id, so the
 /// row is corrupt: the failure rides rusqlite's conversion error and
 /// [`sql_to_store_error`] classifies it as `StoreError::Corruption`.
@@ -60,7 +35,7 @@ pub(crate) fn keyword_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Ke
 }
 
 /// Reads a text column as a [`Timestamp`]. The store writes only the canonical
-/// form and migration v9 rewrote what older builds stored, so a value that does
+/// form so a value that does
 /// not parse is a corrupt row, classified like [`id_column`].
 pub(crate) fn timestamp_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Timestamp> {
     let raw: String = row.get(index)?;
@@ -94,15 +69,33 @@ fn parse_timestamp(index: usize, raw: &str) -> rusqlite::Result<Timestamp> {
     })
 }
 
-/// Reads a nullable role column. Lenient by design: a role string outside the
-/// vocabulary came from a provider (or an older build) and reads as `None`
-/// rather than failing the row -- the column is not a trust boundary for
-/// provider-supplied roles, and a mailbox without a role is always valid.
+/// A stored mailbox role outside the [`MailboxRole`] vocabulary.
+#[derive(Debug)]
+pub(crate) struct InvalidRole(pub(crate) String);
+
+impl std::fmt::Display for InvalidRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unknown mailbox role {:?}", self.0)
+    }
+}
+
+impl std::error::Error for InvalidRole {}
+
+/// Reads a nullable role column. The store writes only typed [`MailboxRole`]
+/// values, so a role string outside the vocabulary is a corrupt row, classified
+/// like [`id_column`].
 pub(crate) fn role_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<MailboxRole>> {
-    Ok(row
-        .get::<_, Option<String>>(index)?
-        .as_deref()
-        .and_then(MailboxRole::parse))
+    row.get::<_, Option<String>>(index)?
+        .map(|raw| {
+            MailboxRole::parse(&raw).ok_or_else(|| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    index,
+                    rusqlite::types::Type::Text,
+                    Box::new(InvalidRole(raw)),
+                )
+            })
+        })
+        .transpose()
 }
 
 /// The rusqlite error an empty id in column `index` is reported as.
@@ -139,22 +132,29 @@ mod tests {
     }
 
     #[test]
-    fn a_role_column_reads_known_roles_and_everything_else_as_none() {
+    fn a_role_column_reads_known_roles_and_null_as_none() {
         let connection = Connection::open_in_memory().expect("open");
 
-        let (known, unknown, absent) = connection
-            .query_row("SELECT 'inbox', 'important', NULL", [], |row| {
-                Ok((
-                    role_column(row, 0)?,
-                    role_column(row, 1)?,
-                    role_column(row, 2)?,
-                ))
+        let (known, absent) = connection
+            .query_row("SELECT 'inbox', NULL", [], |row| {
+                Ok((role_column(row, 0)?, role_column(row, 1)?))
             })
             .expect("decode");
 
         assert_eq!(known, Some(MailboxRole::Inbox));
-        assert_eq!(unknown, None);
         assert_eq!(absent, None);
+    }
+
+    #[test]
+    fn an_unknown_role_column_is_reported_as_store_corruption() {
+        let connection = Connection::open_in_memory().expect("open");
+
+        let error = connection
+            .query_row("SELECT 'important'", [], |row| role_column(row, 0))
+            .map_err(sql_to_store_error)
+            .unwrap_err();
+
+        assert!(matches!(error, StoreError::Corruption(_)), "{error:?}");
     }
 
     #[test]

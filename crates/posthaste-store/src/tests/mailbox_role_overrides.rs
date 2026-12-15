@@ -177,7 +177,7 @@ fn mailbox_role_override_rejects_duplicate_role_without_clear() -> Result<(), St
 }
 
 #[test]
-fn stored_unknown_mailbox_role_reads_as_none() -> Result<(), StoreError> {
+fn stored_unknown_mailbox_role_reads_as_corruption() -> Result<(), StoreError> {
     let root = temp_root();
     let db_path = root.join("mail.sqlite");
     let account = AccountId::test("primary");
@@ -218,7 +218,7 @@ fn stored_unknown_mailbox_role_reads_as_none() -> Result<(), StoreError> {
         )?;
     }
     {
-        // A role the old lenient sync stored verbatim from a provider.
+        // A role outside the vocabulary: the store only ever writes typed roles.
         Connection::open(&db_path)
             .expect("raw open")
             .execute(
@@ -229,13 +229,11 @@ fn stored_unknown_mailbox_role_reads_as_none() -> Result<(), StoreError> {
     }
 
     let store = DatabaseStore::open(&db_path, root.join("data"))?;
-    let roles = store
-        .list_mailboxes(&account)?
-        .into_iter()
-        .map(|mailbox| (mailbox.id.to_string(), mailbox.role))
-        .collect::<std::collections::BTreeMap<_, _>>();
+    let result = store.list_mailboxes(&account);
 
-    assert_eq!(roles["starred"], None);
-    assert_eq!(roles["inbox"], Some(MailboxRole::Inbox));
+    assert!(
+        matches!(result, Err(StoreError::Corruption(_))),
+        "{result:?}"
+    );
     Ok(())
 }

@@ -119,7 +119,7 @@ pub enum BuildError {
 }
 
 impl AppState {
-    /// Assemble the service core: open + migrate the store, build the
+    /// Assemble the service core: open the store, build the
     /// service over it, create the event bus and the account supervisor, and
     /// start a runtime for every configured account. The store's deferred
     /// maintenance (body-cache repair, address-book and FTS backfill) runs
@@ -160,7 +160,7 @@ impl AppState {
         }
         let config: Arc<dyn ConfigRepository> = Arc::new(config_repo);
 
-        // Open (or create) the store; the schema migrates forward inside
+        // Open (or create) the store; an out-of-date schema is reset inside
         // `open`, and a corrupt database is quarantined and rebuilt (it is a
         // rebuildable projection — accounts live in config, secrets in the
         // keychain).

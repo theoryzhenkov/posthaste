@@ -170,7 +170,6 @@ mod fts_search;
 mod imap_resume;
 mod imap_snapshots;
 mod imap_state_locations;
-mod keyword_migration;
 mod mailbox_role_overrides;
 mod mailbox_snapshots;
 mod message_queries;
@@ -186,14 +185,13 @@ mod recipient_columns;
 mod reconcile;
 mod repair;
 mod rev_log;
-mod role_migration;
-mod schema_migrations;
+mod schema_version;
 mod smart_mailboxes;
 mod snooze;
 mod source_visibility;
 mod store_close;
+mod tag_keyword_query;
 mod tags_and_locations;
-mod timestamp_migration;
 mod unsubscribe_column;
 
 #[test]

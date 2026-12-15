@@ -1,6 +1,6 @@
 //! Coverage for the deferred body-cache repair (RFC-L2-lifecycle N15 / D67(b)
 //! / M27 sub-unit (b)): the three correlated `NOT EXISTS` scans that used to
-//! run unconditionally inside `init_schema` on every `DatabaseStore::open`
+//! run unconditionally inside schema init on every `DatabaseStore::open`
 //! now only run when [`DatabaseStore::repair_body_cache_objects`] is called
 //! explicitly.
 
@@ -41,7 +41,7 @@ fn open_no_longer_repairs_missing_body_cache_objects_on_its_own() {
     );
 
     // Re-opening the store (the old code path ran the repair unconditionally
-    // inside `init_schema` on every open) must NOT repair it anymore — the
+    // inside schema init on every open) must NOT repair it anymore — the
     // scan has moved off that path.
     drop(store);
     let store =

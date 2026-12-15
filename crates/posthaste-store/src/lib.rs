@@ -77,10 +77,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::db::{
-    bool_to_i64, canonicalize_timestamp_columns, configure_connection, id_column,
-    io_to_store_error, json_to_store_error, keyword_column, optional_id_column,
-    optional_timestamp_column, parse_sync_object, prepare_schema, role_column, sql_to_store_error,
-    stored_timestamp, timestamp_column, OUTBOX_TIMESTAMP_COLUMNS,
+    bool_to_i64, configure_connection, create_schema, id_column, inspect_schema, io_to_store_error,
+    json_to_store_error, keyword_column, optional_id_column, optional_timestamp_column,
+    parse_sync_object, role_column, sql_to_store_error, stored_timestamp, timestamp_column,
+    SchemaState, SCHEMA_VERSION,
 };
 use crate::mutations::{
     apply_message_body_tx, apply_sync_batch_tx, event_log_bounds as event_log_bounds_query,

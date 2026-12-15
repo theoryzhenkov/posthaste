@@ -46,44 +46,6 @@ fn stale_rescore_priority_stays_below_local_signal_work() -> Result<(), StoreErr
     Ok(())
 }
 
-#[test]
-fn opening_store_migrates_existing_rescore_queue_priority() -> Result<(), StoreError> {
-    let root = temp_root();
-    std::fs::create_dir_all(&root).map_err(io_to_store_error)?;
-    let db_path = root.join("mail.sqlite");
-    let data_root = root.join("data");
-    {
-        let connection = Connection::open(&db_path).map_err(sql_to_store_error)?;
-        connection
-            .execute_batch(
-                "CREATE TABLE cache_rescore_queue (
-                    account_id TEXT NOT NULL,
-                    message_id TEXT NOT NULL,
-                    reason TEXT NOT NULL,
-                    queued_at TEXT NOT NULL,
-                    PRIMARY KEY (account_id, message_id)
-                );",
-            )
-            .map_err(sql_to_store_error)?;
-    }
-
-    let store = DatabaseStore::open(&db_path, data_root)?;
-    let connection = store.read_connection()?;
-    let mut statement = connection
-        .prepare("PRAGMA table_info(cache_rescore_queue)")
-        .map_err(sql_to_store_error)?;
-    let columns = statement
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(sql_to_store_error)?;
-    let mut has_rescore_priority = false;
-    for column in columns {
-        has_rescore_priority |= column.map_err(sql_to_store_error)? == "rescore_priority";
-    }
-
-    assert!(has_rescore_priority);
-    Ok(())
-}
-
 // spec: docs/L1-sync#cache-stale-rescore
 #[test]
 fn stale_cache_objects_are_queued_for_rescore_in_bounded_oldest_first_batches(

@@ -195,8 +195,31 @@ pub(super) const SCHEMA_SQL: &str = "
                 attempts INTEGER NOT NULL DEFAULT 0,
                 last_error TEXT,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                -- Scheduled sends (undo-send / send-later): the earliest flush
+                -- time for a held send op, normalized UTC whole-second RFC 3339
+                -- (NULL = flush now).
+                send_at TEXT,
+                -- D152: undo-send hold deadline on the daemon's
+                -- monotonic-anchored clock (send-later keeps `send_at`; the two
+                -- are judged on their own clocks).
+                hold_until_mono INTEGER,
+                -- D155: the payload envelope version.
+                payload_version INTEGER NOT NULL DEFAULT 1,
+                -- Causal-truncation markers for settled ('applied') ops: when
+                -- the op settled on the monotonic-anchored clock, and the
+                -- provider sync position (stored-cursor encoding) that includes
+                -- its change. NULL `settled_watermark` means no usable position
+                -- -- the cycle rule alone truncates.
+                settled_at_mono INTEGER,
+                settled_watermark TEXT
             );
+            -- Partial indexes for the scheduler tick's \"any send due?\" probe and
+            -- the flush filter; only scheduled rows (a tiny minority) appear.
+            CREATE INDEX IF NOT EXISTS idx_outbox_send_at
+                ON outbox_operation (account_id, send_at) WHERE send_at IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_outbox_hold_until_mono
+                ON outbox_operation (account_id, hold_until_mono) WHERE hold_until_mono IS NOT NULL;
 
             CREATE TABLE IF NOT EXISTS automation_backfill_job (
                 account_id TEXT NOT NULL,
@@ -286,6 +309,8 @@ pub(super) const SCHEMA_SQL: &str = "
                     REFERENCES message(account_id, id)
                     ON DELETE CASCADE
             );
+            CREATE INDEX IF NOT EXISTS idx_cache_rescore_priority
+                ON cache_rescore_queue (account_id, rescore_priority DESC, queued_at, message_id);
 
             -- Phase 2 undo/redo: the per-account server-authoritative reversible-op
             -- log + cursor. Append-only on forward actions; the cursor is mutable.
@@ -460,9 +485,7 @@ pub(super) const SCHEMA_SQL: &str = "
             -- (mailbox_counters_message_mailbox_ai/_ad, _message_read_au) are
             -- RETIRED — list_mailboxes derives counts live over the
             -- `*_effective` views, so there is no materialized counter to
-            -- maintain (or to drift, DP-H12). init_schema DROPs the old
-            -- triggers on legacy databases; mailbox.unread_emails/total_emails
-            -- are dead columns pending the schema-versioning migration (M84).
+            -- maintain (or to drift, DP-H12).
 
             -- Snooze: a Posthaste-local return-time for a message in the Snoozed
             -- mailbox. Not provider-synced (providers have no snooze field).
@@ -559,11 +582,8 @@ pub(super) const SCHEMA_SQL: &str = "
             ";
 
 /// The `*_effective` merged-read views (D168), created SEPARATELY from
-/// [`SCHEMA_SQL`] and strictly AFTER the `ensure_column` evolution calls in
-/// `init_schema`: `CREATE VIEW` validates its SELECT at creation time, so a
-/// view referencing late-added `message` columns (`draft_id`,
-/// `list_unsubscribe`, …) would fail the open on a legacy database whose
-/// columns are only added by `ensure_column` AFTER the main batch runs.
+/// [`SCHEMA_SQL`], strictly after it: `CREATE VIEW` validates its SELECT at
+/// creation time, so the tables it reads must already exist.
 pub(super) const EFFECTIVE_VIEWS_SQL: &str = "
             -- The merged read (D168): base rows not overridden by the overlay,
             -- plus non-tombstone overlay rows. Column lists match the base

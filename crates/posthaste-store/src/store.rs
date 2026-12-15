@@ -384,19 +384,13 @@ impl DatabaseStore {
                 )
                 .map_err(sql_to_store_error)?;
             }
-            // The salvaged rows keep whatever timestamp shape the quarantined
-            // build wrote; bring them to the canonical form before they sort.
-            canonicalize_timestamp_columns(tx, OUTBOX_TIMESTAMP_COLUMNS)?;
             Ok(())
         })?;
         Ok(salvaged.operations.len())
     }
 
     fn try_open(db_path: &Path, data_root: &Path) -> Result<Self, StoreError> {
-        let connection = Connection::open(db_path).map_err(sql_to_store_error)?;
-        configure_connection(&connection)?;
-        let mut connection = connection;
-        prepare_schema(&mut connection)?;
+        let connection = open_current_schema(db_path)?;
 
         ph_info!(
             events::DATABASE_OPENED,
@@ -515,7 +509,7 @@ impl DatabaseStore {
     /// `NOT EXISTS` scans against `message`, catching up any rows a prior
     /// interrupted write left inconsistent.
     ///
-    /// This used to run unconditionally inside `init_schema`, on every open,
+    /// This used to run unconditionally inside schema init, on every open,
     /// blocking `DatabaseStore::open`'s return — and therefore every first
     /// read/write — behind an unbounded full-table scan (N15 /
     /// RFC-L2-lifecycle D67(b) / M27 sub-unit (b)). It no longer runs on that
@@ -775,6 +769,47 @@ fn table_exists(connection: &Connection, name: &str) -> Result<bool, StoreError>
             |row| row.get(0),
         )
         .map_err(sql_to_store_error)
+}
+
+/// Opens `db_path` at the current schema version.
+///
+/// An empty or new file gets the schema created. A file at [`SCHEMA_VERSION`]
+/// opens as is; a newer one is refused ([`StoreError::Conflict`]). Any other
+/// non-empty file predates the current schema and is DELETED (with its
+/// `-wal`/`-shm` siblings) and recreated: there is no migration, backup, or
+/// salvage, because the database is a rebuildable projection.
+fn open_current_schema(db_path: &Path) -> Result<Connection, StoreError> {
+    let mut connection = open_configured(db_path)?;
+    match inspect_schema(&connection)? {
+        SchemaState::Current => {}
+        SchemaState::Empty => create_schema(&mut connection)?,
+        SchemaState::Stale(old_version) => {
+            drop(connection);
+            ph_warn!(
+                events::DATABASE_SCHEMA_RESET,
+                db_path = %db_path.display(),
+                old_version = old_version,
+                new_version = SCHEMA_VERSION,
+                "database schema is out of date; deleting and recreating it"
+            );
+            for suffix in ["", "-wal", "-shm"] {
+                match fs::remove_file(sibling_path(db_path, suffix)) {
+                    Ok(()) => {}
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(err) => return Err(io_to_store_error(err)),
+                }
+            }
+            connection = open_configured(db_path)?;
+            create_schema(&mut connection)?;
+        }
+    }
+    Ok(connection)
+}
+
+fn open_configured(db_path: &Path) -> Result<Connection, StoreError> {
+    let connection = Connection::open(db_path).map_err(sql_to_store_error)?;
+    configure_connection(&connection)?;
+    Ok(connection)
 }
 
 /// Moves the database and its WAL/SHM siblings aside to `<name>.corrupt-<unix>`.
