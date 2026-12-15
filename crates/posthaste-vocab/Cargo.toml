@@ -5,9 +5,9 @@ edition = "2021"
 
 # The closed vocabulary: id newtypes, keywords, mailbox roles, timestamps.
 #
-# PURITY: this crate is a dependency of `posthaste-kernel`, which must stay free
-# of clocks, randomness, I/O, and async runtimes (docs/kernel/L1-kernel §7
-# `kernel-pure`). Nothing here reads a clock or mints randomness; `time` is used
+# PURITY: this crate is a dependency of the core's pure crates, which must stay free
+# of clocks, randomness, I/O, and async runtimes (docs/kernel/L1-kernel §7 guardrails,
+# assertion `pure-units`). Nothing here reads a clock or mints randomness; `time` is used
 # for parsing and formatting only. Keep it that way: `Timestamp::now()` and
 # generated ids live in `posthaste-domain-model`.
 #

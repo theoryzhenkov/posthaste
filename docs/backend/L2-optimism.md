@@ -1,10 +1,10 @@
 ---
 title: "Optimism: the replay model (L2)"
 scope: L2
-summary: "The replay model: visible mail state is a pure function of provider truth and local intent — optimism, offline, and recovery are one operation. Covers the three planes, the two kinds of local work (intents and authored mail), settlement and causal truncation, the single-writer derived view, durability classes, and prior art. The machines themselves are specified in docs/kernel/."
+summary: "The replay model: visible mail state is a pure function of provider truth and local change — optimism, offline, and recovery are one operation. Covers the planes, the two kinds of local work (patches and authored mail), retirement against a versioned base, the derived view, durability classes, and prior art. The units themselves are specified in docs/kernel/."
 state: draft
 modified: 2026-12-15
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 depends:
   - path: docs/kernel/L1-kernel
   - path: docs/backend/L1-backend
@@ -25,112 +25,99 @@ Visible mail state is a function, not a place:
 visible = view(base, local)
 ```
 
-`base` is provider truth, written only by sync. `local` is the durable
-record of everything the user has done or written that the provider has not
-yet absorbed: pending intents and authored messages, held as kernel state
+`base` is provider truth, written only by the applier. `local` is the durable
+record of everything the user has done or written that the provider does not
+yet show: one net patch per changed message, and authored messages
 ([L1-kernel](../kernel/L1-kernel.md)). Optimism, offline, and recovery are
 the same operation: recompute the function when an input changes.
 
-## Three planes
+## Planes
 
-**Base**: provider truth. Sync writes it, nothing else does, and it can be
-re-synced at any time.
+**Base**: provider truth, merged from versioned facts by a join, so an older
+fact never overwrites a newer one ([L2-algebra](../kernel/L2-algebra.md)). It
+can be re-synced at any time.
 
-**Local**: the kernel's persisted state, made of intents on existing mail
-([L2-intents](../kernel/L2-intents.md)) and authored messages
-([L2-authored-mail](../kernel/L2-authored-mail.md)). The flusher reads it for
-the provider commands to execute. The view reads it for what to fold over
-base. There is no second structure.
+**Local**: the patch plane ([L2-planner](../kernel/L2-planner.md)) and the
+authored plane ([L2-authored-mail](../kernel/L2-authored-mail.md)). The driver
+asks the units for the next provider command when it is ready to run one;
+the view reads the same rows. There is no second structure and no queue of
+decided commands.
 
-**The derived view**: `view(base, local)`, materialized into the tables the
-query layer serves. It owns nothing and can always be rebuilt from its
-inputs.
+**The derived view**: SQL views over base and local. It owns nothing and
+stores nothing, so there is no view writer to forget and nothing to rebuild.
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K7]
-
-The derived view has **one writer**. It is written only by applying a diff of
-`view()`, inside the same transaction that changed its inputs, through a write
-capability (`OverlayWrite`) that only the kernel's commit path holds. No
-service code refreshes, tombstones, or removes view rows by hand, and no call
-site has to remember to re-derive after a write.
 
 ## Two kinds of local work
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K6]
 
-**Intents** change mail that exists: keywords, mailbox membership, destroy.
-Each is a delta, meaning what the user changed relative to what they saw. Each
-is speculative: a permanently rejected intent dies visibly and base wins.
+**Patches** change mail that exists: mailbox membership, keywords, destroy.
+Each message has at most one patch, the composition of every change the user
+made to it, relative to what they saw. A patch is speculative: a permanently
+rejected one leaves visibly and base wins.
 
-**Authored messages** are drafts and sends. Each is one entity with one
-`LocalId` for its whole life and one state machine (Draft → Held → Sending →
-Delivered → Filed, plus Uncertain, Failed, Discarded). An authored message is
-never speculative: its content survives every failure until the user discards
-it. Sending is a transition of the entity, not a separate operation that
-consumes a draft.
+**Authored messages** are local drafts and sends. Each is one entity with one
+`LocalId` for its whole life. Its words are local truth, and one send machine
+(Composing → Held → Sending → Delivered, plus Uncertain and Failed) guards
+the only irreversible act. An authored message is never speculative: its
+content survives every failure until the user discards it.
 
 Three rules govern local work:
 
-**Order.** Per message, work reaches the provider in the order the user did
-it. Different messages are independent.
+**Order.** Per message, the patch is the net of the user's changes in order.
+Different messages are independent.
 
 **Determinism.** Every id, timestamp, and value a step needs is captured in
-state or carried by the event. The view generates nothing and reads no clock,
+state or carried by the call. The view generates nothing and reads no clock,
 so computing it twice gives the same rows.
 
-**No wedging.** A permanent failure leaves the dispatch lane immediately:
-parked for an authored message, rejected for an intent. Transient failures
-retry with backoff up to a finite cap and then fail the same way. Nothing ever
-blocks work on another message.
+**No wedging.** A permanent failure leaves at once: a patch is dropped with a
+notice, a send moves to `Failed`. Transient failures retry with backoff up to
+a finite cap and then fail the same way. One command runs at a time per
+account, but each command moves its rows forward or toward the cap, so
+nothing blocks work on another message for long.
 
-## Settlement and truncation
+## Retirement
 
-An intent settles when the provider answers. Settlement records the outcome
-and, where the provider names one, the sync position that includes the
-change. An authored message settles into `Delivered`, then `Filed` once sync
-sees its Sent copy, which is matched exactly by `Message-ID`.
+A patch retires when base shows it: its residual against base is empty.
+That is a comparison with base, which used to be unsafe, because a lagging
+read could make base look as if the change had landed or been undone. It is
+safe now because base merges by the server's version: a stale read cannot
+move base backwards, and a known outcome is written through into base at its
+version in the same transaction that settles it. So the view moves from the
+patch to base without a flicker.
 
-Truncation is causal, not semantic. On JMAP, settlement captures the
-`newState` that includes the change, and the intent leaves once sync's state
-chain passes it. On IMAP, which names no position, it leaves once a sync
-cycle that started after settlement completes. Both are ordering checks; no
-comparison of state decides anything. Every way work leaves `local` is one
-value of the `Retirement` enum, applied by one function
-([L2-intents §4](../kernel/L2-intents.md#4-retirement)).
-
-If a provider consistency blip ever breaks the causal assumption, the failure
-is a one-cycle flicker corrected by the next view, never durable wrong state.
+An authored message retires when base shows its Sent copy, matched exactly by
+`Message-ID`. Every way work leaves `local` is one value of a `Retirement`
+enum, applied by one function per unit.
 
 ## Identity
 
 [::state planned plan=docs/eph/DEVIATION-L2-kernel#K5]
 
 Identity never rotates. An authored message is addressed by its `LocalId`
-from compose to retirement. The provider copies it acquires (draft
-copies, the Sent copy) carry the `LocalId` in the draft header or a derived
-`Message-ID`, so the mapping from copy to entity is recoverable from base
-alone, by exact lookup. There are no alias tables and no placeholder ids.
+from compose to retirement. Its Sent copy carries a `Message-ID` derived from
+the `LocalId`, so the copy is found in base by exact lookup. There are no
+alias tables and no placeholder ids. Provider ids are stable across moves by
+promise of the port ([L2-port](../kernel/L2-port.md)).
 
 ## Durability classes
 
-`local` is precious: it holds unacknowledged intent and authored content.
-Base can be re-synced. The derived view is disposable. Quarantine-and-rebuild
-follows these classes: it salvages `local`, re-syncs base, and regenerates
-the view. A schema version change is the exception: there are no migrations,
-so a database from an older schema is deleted whole, `local` included, and
-base re-syncs (owner decision, 2026-12-15).
+`local` is precious: it holds unacknowledged changes and authored content.
+Base can be re-synced. The view is not stored. Quarantine-and-rebuild
+follows these classes: it salvages `local` and re-syncs base. A schema
+version change is the exception: there are no migrations, so a database from
+an older schema is deleted whole, `local` included, and base re-syncs (owner
+decision, 2026-12-15).
 
 ## What this deletes
 
 Pins and their naming conventions. The coverage check. The post-sync sweep.
-Discard unwind bookkeeping: discarding is a transition, and the next view
-forgets its effect. The orphan class loses its representation, because the
-derived view owns nothing and so nothing in it can outlive an owner.
-
-The kernel additionally deletes the draft and send alias tables, provisional
-`send-<id>` rows, compose-key rotation, `LIKE`-prefix adoption, the derived
-"held" phase, full-set mailbox writes, and every hand-written view
-refresh.
+The outbox and its operation log. Overlay tables and every hand-written view
+refresh. The draft and send alias tables, provisional `send-<id>` rows,
+compose-key rotation, `LIKE`-prefix adoption, the derived "held" phase, and
+full-set mailbox writes.
 
 ## Landed: schema v5
 
@@ -139,7 +126,7 @@ at upgrade dropped overlay rows with a live owning op, turned pinned rows
 carrying unique content into parked content ops, and deleted the rest as
 derived debris. It added causal truncation, content ops, and quarantine
 salvage, each slice green through the send-path gate and the live Stalwart
-suite. The kernel migration replaces its op table and identity bridge;
+suite. The kernel replaces its op table and identity bridge;
 [DEVIATION-L2-kernel](../eph/DEVIATION-L2-kernel.md) tracks the gap.
 
 ## Prior art
@@ -147,8 +134,9 @@ suite. The kernel migration replaces its op table and identity bridge;
 Three production systems converged on this shape independently. Superhuman's
 modifier queues: pure pending mutations recombined with the server cache per
 thread; removal re-derives the view. Replicache: speculative mutations rebased
-over each pulled snapshot, acknowledged by `lastMutationID` — causal, never
-semantic. Linear: a persisted transaction queue rebased over sync-action
+over each pulled snapshot, acknowledged by `lastMutationID`. Mail providers
+offer no such acknowledgement, so Posthaste orders by the server's own
+versions instead. Linear: a persisted transaction queue rebased over sync-action
 deltas, completed by a `lastSyncId` watermark; clients mint permanent ids so
 nothing needs renumbering. The JMAP client guide teaches the same
 speculate-then-reconcile pattern with creation ids.
@@ -162,11 +150,10 @@ divergence, one wedged op blocking the queue.
 
 | ID | Sev. | Assertion |
 |---|---|---|
-| base-sync-only | MUST | Only sync writes base; writes require the `BaseWrite` capability. |
-| view-derived | MUST | The derived view can be wiped and rebuilt from base and `local` with no loss. |
-| view-one-writer | MUST | The derived view is written only from a `view()` diff in the commit transaction. |
-| intents-speculative | MUST | A permanently rejected intent folds nothing; base wins. |
+| base-applier-only | MUST | Only the applier writes base, through `join`. |
+| view-stateless | MUST | The view is SQL over base and `local`; it stores nothing. |
+| patches-speculative | MUST | A permanently rejected patch leaves with a notice; base wins. |
 | authored-never-dropped | MUST | Authored content survives every failure until the user discards it. |
-| no-wedging | MUST | No failure, transient or permanent, blocks work on another message. |
+| no-wedging | MUST | No failure, transient or permanent, blocks work on another message beyond one command. |
 | identity-never-rotates | MUST | An authored message is addressed by one `LocalId` from compose to retirement. |
-| truncation-causal | MUST | Work leaves `local` only by an ordering check or an explicit user action, never by comparing state. |
+| retire-against-versioned-base | MUST | Local work leaves only when base, merged by version, shows it, or by an explicit user action or a rejection. |

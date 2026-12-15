@@ -7,7 +7,7 @@
 //! (`Timestamp::now`) or an RNG (generated ids) lives in
 //! `posthaste-domain-model`.
 //!
-//! @spec docs/kernel/L1-kernel#1-boundary
+//! @spec docs/kernel/L1-kernel#3-the-units
 
 mod ids;
 mod timestamp;

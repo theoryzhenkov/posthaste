@@ -2,7 +2,7 @@
 title: "Architecture (L1)"
 scope: L1
 summary: "The overview of the architecture of Posthaste. TL;DR: Posthaste is a single integrated desktop app — a TS React frontend and a Rust backend wrapped in a Tauri application. The backend owns the SQLite store and evaluates every query; the frontend renders live query results."
-modified: 2026-07-17
+modified: 2026-12-15
 reviewed: 2026-07-17
 state: active
 depends:
@@ -69,17 +69,18 @@ headless use.
 
 ### Provider sync
 
-JMAP and IMAP/SMTP engines replicate each account's mail into the local store
-and push outbound changes. The store is the device's replica; the provider
+One driver per account pulls the provider's changes into the local store and
+carries local changes out, one command at a time, through a JMAP or
+IMAP/SMTP adapter. The store is the device's only replica; the provider
 remains the ultimate authority.
 
 ### The store
 
 One SQLite database holds base mail state (provider truth, written only by
-sync), the overlay of not-yet-confirmed local changes, and the outbox of
-pending operations. Reads go through effective views that serve base +
-overlay already folded, so every consumer sees one coherent, optimistic
-state.
+the applier), the local changes the provider does not yet show (patches and
+authored messages), and the driver's journal. Reads go through effective
+views that fold local changes over base, so every consumer sees one
+coherent, optimistic state.
 
 ### Queries
 
@@ -89,9 +90,10 @@ bumps the store generation and emits it on the event stream.
 
 ### Commands
 
-Typed intents. Mail mutations enter the outbox, fold into the overlay in the
-same transaction — that fold is the optimism the user sees — and settle
-against the provider asynchronously; their verdicts are queryable. The
+Typed commands. A mail change composes into its message's patch in one
+transaction, and the effective views fold it over base at once — that fold is
+the optimism the user sees. Each account's driver carries it to the provider
+later, one batched command at a time; verdicts are queryable. The
 backend serves HTTP + SSE on localhost, and the same endpoints serve the
 frontend, the CLI, the MCP server, and user scripts: one integration surface.
 
@@ -101,16 +103,18 @@ The state model is a single derivation pipeline; every stage has exactly one
 writer:
 
 ```
-provider ──sync──▶ base ────┐
-                            ├──▶ effective ──queries──▶ screen
-commands ─▶ outbox ─▶ overlay
-                            └──── every write ─▶ event stream ─▶ refetch
+provider ──applier──▶ base ──────┐
+                                 ├──▶ effective ──queries──▶ screen
+commands ─▶ patch / authored ────┘
+                │
+                └─ driver ─▶ provider     every write ─▶ event stream ─▶ refetch
 ```
 
-Base is provider truth, written only by sync. The overlay is the folded
-effect of pending intents and the only home of optimism; when the provider
-confirms an intent, sync writes the truth into base and the overlay entry
-retires. Effective state is what every read sees — the frontend is unaware
+Base is provider truth, written only by the applier and merged by the
+server's version. Local work (patches and authored messages) is the only
+home of optimism; when the provider applies a change, the answer is written
+through into base and the patch retires. The pipeline is specified in
+[L1-kernel](../kernel/L1-kernel.md). Effective state is what every read sees — the frontend is unaware
 optimism exists. Commands are the only way anything moves up, and every
 caller — UI, CLI, agent — submits the same intents and observes the same
 state.

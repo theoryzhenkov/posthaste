@@ -2,10 +2,11 @@
 title: "Crate topology (L2)"
 scope: L2
 summary: "Crate topology — the one place the workspace's crate set, ownership, dependency direction, and role binaries are named. Describes the integrated-app workspace: the core library crates under crates/, the app crates under apps/client, and the one documented layering exception (replica-core via domain-service)."
-modified: 2026-07-18
+modified: 2026-12-15
 reviewed: 2026-07-18
 state: active
 depends:
+  - path: docs/kernel/L1-kernel
 dependents:
 ---
 
@@ -28,6 +29,17 @@ hyphenated, never underscored. A name that overclaims is treated as a bug.
 
 Seventeen crates: fourteen libraries/tools under `crates/`, three app crates
 under `apps/client/` (the frontend is TypeScript, not a crate).
+
+[::state planned plan=docs/eph/DEVIATION-L2-kernel#K1]
+
+The mail core replaces `posthaste-engine`, `posthaste-replica-core`, and the
+outbox and overlay parts of `posthaste-domain-service` with the crates named
+in [L1-kernel §3](../kernel/L1-kernel.md#3-the-units): `posthaste-algebra`,
+`posthaste-planner`, `posthaste-send`, `posthaste-port`, `posthaste-driver`,
+`posthaste-jmap`, and `posthaste-gmail`, over `posthaste-vocab`. Their
+dependency edges are the CI allowlist of
+[L1-kernel §7](../kernel/L1-kernel.md#7-guardrails). The tables below describe
+the workspace as it is and change when that code lands.
 
 ### 1.1 Core tier (pure vocabulary and services)
 

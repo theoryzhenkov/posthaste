@@ -186,7 +186,7 @@ string_id!(
     /// A provider's identifier for one stored copy of a message (JMAP email
     /// id, IMAP-derived id).
     ///
-    /// @spec docs/kernel/L1-kernel#5-identity
+    /// @spec docs/kernel/L1-kernel#6-identity
     ProviderId
 );
 

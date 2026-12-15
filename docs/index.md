@@ -16,13 +16,13 @@ structure → L3 implementation reference):
   event stream, and binary resources; the same contract for the frontend and
   every external consumer (user scripts, and the CLI/MCP tools as they are
   rebuilt on it).
-- [Mail kernel](kernel/L1-kernel.md): the pure crate that decides every
-  mail lifecycle as typed state machines — authored mail (drafts and sends),
-  delta intents on existing mail, and sync observations — with the
-  invariants every mail workflow must satisfy. Drafted 2026-12-14; the code
-  lags, tracked in [DEVIATION-L2-kernel](eph/DEVIATION-L2-kernel.md).
+- [Mail kernel](kernel/L1-kernel.md): the mail core as a fixed-function
+  pipeline — one data shape and delta algebra, versioned provider facts, pure
+  units that plan one batched command at a time, and one driver per account —
+  with the guardrails and invariants that keep it fixed. Drafted 2026-12-15;
+  the code lags, tracked in [DEVIATION-L2-kernel](eph/DEVIATION-L2-kernel.md).
 - [Backend](backend/L1-backend.md): internal structure — the domain service
-  over the SQLite store, provider gateways, account runtimes, the outbox,
+  over the SQLite store, provider adapters, account drivers, local work,
   events and the store generation, query evaluation, command execution.
 - [Client](client/L1-client.md): the frontend contract — the facade, live
   queries, commands as verbs, ephemeral state, and hackability.
