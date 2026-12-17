@@ -35,8 +35,9 @@ under `apps/client/` (the frontend is TypeScript, not a crate).
 The mail core replaces `posthaste-engine`, `posthaste-replica-core`, and the
 outbox and overlay parts of `posthaste-domain-service` with the crates named
 in [L1-kernel §3](../kernel/L1-kernel.md#3-the-units): `posthaste-algebra`,
-`posthaste-planner`, `posthaste-send`, `posthaste-port`, `posthaste-driver`,
-`posthaste-jmap`, and `posthaste-gmail`, over `posthaste-vocab`. Their
+`posthaste-planner`, `posthaste-send`, `posthaste-port`, `posthaste-kernel`,
+`posthaste-driver`, `posthaste-jmap`, and `posthaste-gmail`, over
+`posthaste-vocab`. Their
 dependency edges are the CI allowlist of
 [L1-kernel §7](../kernel/L1-kernel.md#7-guardrails). The tables below describe
 the workspace as it is and change when that code lands.

@@ -120,7 +120,10 @@ fn applied_without_a_version_in_the_versioned_tier_is_unknown() {
     assert!(out.pull_wanted);
     assert_eq!(
         out.writes,
-        vec![upsert_of(&input, "m1", |r| r.attempts = 1)]
+        vec![upsert_of(&input, "m1", |r| {
+            r.attempts = 1;
+            r.unconfirmed = true;
+        })]
     );
 }
 
@@ -286,7 +289,10 @@ fn unknown_below_cap_counts_and_wants_a_pull() {
 
     assert_eq!(
         out.writes,
-        vec![upsert_of(&input, "m1", |r| r.attempts = 1)]
+        vec![upsert_of(&input, "m1", |r| {
+            r.attempts = 1;
+            r.unconfirmed = true;
+        })]
     );
     assert!(out.pull_wanted);
     assert!(out.base.is_empty() && out.notices.is_empty());
@@ -316,7 +322,10 @@ fn finite_retry_unknown_at_cap_deletes_with_a_notice() {
 #[test]
 fn a_missing_item_or_a_wrong_kind_of_outcome_is_unknown() {
     let input = one_row(0);
-    let unknown = vec![upsert_of(&input, "m1", |r| r.attempts = 1)];
+    let unknown = vec![upsert_of(&input, "m1", |r| {
+        r.attempts = 1;
+        r.unconfirmed = true;
+    })];
 
     for outcome in [
         items(&[("other", applied(Some(1)))]),
@@ -390,4 +399,48 @@ fn other_commands_settle_nothing_here() {
     );
 
     assert_eq!(out, Settled::default());
+}
+
+#[test]
+fn unknown_does_not_retire_an_in_flight_undo_and_marks_unconfirmed() {
+    // Base has no `a`; command sent `add a`, user undid (`remove a`) in flight.
+    // Residual against base is empty, but Unknown must keep the row unconfirmed.
+    let undo_row = change_row("m1", remove(&["a"], &[]), 2);
+    let input = input(&[("m1", state(&[], &[]))], vec![undo_row]);
+
+    let out = run(
+        &input,
+        &change_command(&["m1"]),
+        &items(&[("m1", ItemOutcome::Unknown)]),
+        Tier::Versioned,
+    );
+
+    assert!(out.pull_wanted);
+    assert_eq!(
+        out.writes,
+        vec![upsert_of(&input, "m1", |r| {
+            r.attempts = 1;
+            r.unconfirmed = true;
+        })]
+    );
+}
+
+#[test]
+fn applied_clears_unconfirmed_when_row_stays_for_a_further_change() {
+    let mut row = change_row("m1", add(&["a", "b"], &[]), 2);
+    row.unconfirmed = true;
+    let input = input(&[("m1", state(&[], &[]))], vec![row]);
+
+    let out = run(
+        &input,
+        &change_command(&["m1"]),
+        &items(&[("m1", applied(Some(9)))]),
+        Tier::Versioned,
+    );
+
+    assert_eq!(out.base, vec![through("m1", 9)]);
+    assert_eq!(
+        out.writes,
+        vec![upsert_of(&input, "m1", |r| r.unconfirmed = false)]
+    );
 }

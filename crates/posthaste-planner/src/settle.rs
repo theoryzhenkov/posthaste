@@ -96,19 +96,30 @@ impl Ctx<'_> {
             }
         }
         // A refusal, an unknown outcome, or an `Applied` without the version
-        // its tier requires (an adapter bug, so unknown).
-        let row = row.filter(|row| !Self::retire_if_shown(self.input, out, id, row));
+        // its tier requires (an adapter bug, so unknown). Only a refusal proves
+        // the server did not change (promise A3), so only a refusal may retire
+        // an already-satisfied row against base.
         match item {
-            ItemOutcome::NotApplied(_) => self.not_applied(out, row),
-            ItemOutcome::Rejected(reason) => Self::rejected(out, row, reason),
+            ItemOutcome::NotApplied(_) => {
+                let row = row.filter(|row| !Self::retire_if_shown(self.input, out, id, row));
+                self.not_applied(out, row);
+            }
+            ItemOutcome::Rejected(reason) => {
+                let row = row.filter(|row| !Self::retire_if_shown(self.input, out, id, row));
+                Self::rejected(out, row, reason);
+            }
             ItemOutcome::Applied { .. } | ItemOutcome::Unknown => self.unknown(out, row),
         }
     }
 
     /// A row base already satisfies (the user undid its change while the
-    /// command was in flight) leaves as `Satisfied` whatever the outcome, so
-    /// a refusal never counts against, or warns about, a change nobody wants.
+    /// command was in flight) leaves as `Satisfied` on refusal, provided base
+    /// is not lagging an earlier unknown outcome, so a refusal never counts
+    /// against, or warns about, a change nobody wants.
     fn retire_if_shown(input: &Input, out: &mut Settled, id: &ProviderId, row: &PatchRow) -> bool {
+        if row.unconfirmed {
+            return false;
+        }
         let shown = input
             .messages
             .get(id)
@@ -148,9 +159,16 @@ impl Ctx<'_> {
                 version,
             },
         });
-        if let Some(row) = row.filter(|row| self.shown_after(id, row)) {
-            out.writes
-                .push(PatchWrite::retire(row.target.clone(), Retirement::Applied));
+        if let Some(row) = row {
+            if self.shown_after(id, row) {
+                out.writes
+                    .push(PatchWrite::retire(row.target.clone(), Retirement::Applied));
+            } else if row.unconfirmed {
+                out.writes.push(PatchWrite::Upsert(PatchRow {
+                    unconfirmed: false,
+                    ..row.clone()
+                }));
+            }
         }
     }
 
@@ -185,6 +203,7 @@ impl Ctx<'_> {
         match self.config.next_attempt(row.attempts) {
             Some(attempts) => out.writes.push(PatchWrite::Upsert(PatchRow {
                 attempts,
+                unconfirmed: true,
                 ..row.clone()
             })),
             None => Self::exhausted(out, row),

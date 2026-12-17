@@ -185,9 +185,30 @@ impl World {
                 self.log
             );
             let row = self.rows.get(&MessageRef::Remote(id.clone()));
-            let wanted = match (row.map(|r| &r.patch), self.base.get(&id)) {
-                (Some(Patch::Destroy), Some(_)) => true,
-                (Some(Patch::Change(d)), Some(s)) => !residual(s, d).is_empty(),
+            let wanted = match (row, self.base.get(&id)) {
+                (
+                    Some(PatchRow {
+                        patch: Patch::Destroy,
+                        ..
+                    }),
+                    Some(_),
+                ) => true,
+                (
+                    Some(PatchRow {
+                        patch: Patch::Change(d),
+                        unconfirmed: true,
+                        ..
+                    }),
+                    Some(_),
+                ) => !d.is_empty(),
+                (
+                    Some(PatchRow {
+                        patch: Patch::Change(d),
+                        unconfirmed: false,
+                        ..
+                    }),
+                    Some(s),
+                ) => !residual(s, d).is_empty(),
                 (Some(_), None) => false,
                 (None, _) => false,
             };
@@ -227,6 +248,7 @@ impl World {
         let row = self.rows.get(&MessageRef::Remote(id.clone()))?;
         Some(match &row.patch {
             Patch::Destroy => None,
+            Patch::Change(d) if row.unconfirmed => Some(d.clone()),
             Patch::Change(d) => Some(residual(&self.base[id], d)),
         })
     }

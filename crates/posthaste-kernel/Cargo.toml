@@ -1,0 +1,25 @@
+[package]
+name = "posthaste-kernel"
+version = "0.1.0"
+edition = "2021"
+
+# The kernel: composes the units into the five transactions the driver runs
+# (user, ingest, claim, settle, restart), each a pure function from the rows it
+# needs to the rows to write (docs/kernel/L2-driver).
+#
+# PURITY: no I/O, clock, randomness, or async runtime (docs/kernel/L1-kernel §7
+# guardrails, assertion `pure-units`). Time arrives as an argument.
+#
+# DEPENDENCY ALLOWLIST: posthaste-vocab, posthaste-algebra, posthaste-port,
+# posthaste-planner, posthaste-send, serde. Enforced by `tools/check-pure.sh`.
+
+[dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+serde = { workspace = true }
+
+[lints]
+workspace = true

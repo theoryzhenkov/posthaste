@@ -16,6 +16,19 @@ posthaste-planner -> posthaste-port
 posthaste-planner -> posthaste-vocab
 posthaste-send -> posthaste-port
 posthaste-send -> posthaste-vocab
+posthaste-kernel -> posthaste-algebra
+posthaste-kernel -> posthaste-planner
+posthaste-kernel -> posthaste-port
+posthaste-kernel -> posthaste-send
+posthaste-kernel -> posthaste-vocab
+
+# Model checker (dev tooling only; nothing depends on it).
+posthaste-kernel-check -> posthaste-algebra
+posthaste-kernel-check -> posthaste-kernel
+posthaste-kernel-check -> posthaste-planner
+posthaste-kernel-check -> posthaste-port
+posthaste-kernel-check -> posthaste-send
+posthaste-kernel-check -> posthaste-vocab
 
 # Legacy.
 posthaste-bench -> posthaste-domain-model

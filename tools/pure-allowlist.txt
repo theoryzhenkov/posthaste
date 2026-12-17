@@ -12,6 +12,7 @@ posthaste-algebra
 posthaste-port
 posthaste-planner
 posthaste-send
+posthaste-kernel
 
 # Serialization (serde + its derive macro stack).
 serde

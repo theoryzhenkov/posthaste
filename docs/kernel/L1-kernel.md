@@ -94,11 +94,12 @@ with the Rust `apply` ([§9](#9-assertions)).
 | Unit | Crate | Pure | Input → output |
 |---|---|---|---|
 | Algebra | `posthaste-algebra` | yes | `MessageState`, `Delta`, `Version`, `Fact`, `Entry`; `apply`, `compose`, `residual`, `diff`, `join` ([L2-algebra](L2-algebra.md)) |
-| Applier | `posthaste-algebra` (merge), `posthaste-store` (commit) | merge is pure | facts + checkpoint → base plane |
+| Applier | `posthaste-kernel` (merge), `posthaste-store` (commit) | merge is pure | facts + checkpoint → base plane |
 | Planner | `posthaste-planner` | yes | user deltas → patch plane; planes → next batched `Change` or `Destroy`; outcome → patch and write-through |
 | Mailbox unit | `posthaste-planner` | yes | mailbox commands → pending rows → next mailbox command |
 | Send unit | `posthaste-send` | yes | compose, edit, send, discard → authored plane; planes → next `Send`; outcome → send state |
-| Driver | `posthaste-driver` | no | the loop: wake, pull, claim, execute, settle ([L2-driver](L2-driver.md)) |
+| Kernel | `posthaste-kernel` | yes | composes the units into the five transactions: user, ingest, claim, settle, restart. Each takes the rows it needs and returns the rows to write ([L2-driver §2](L2-driver.md#2-the-loop)) |
+| Driver | `posthaste-driver` | no | the loop: wake, pull, claim, execute, settle; loads each transaction's rows from the store, calls the kernel, writes the result ([L2-driver](L2-driver.md)) |
 | Port | `posthaste-port` | types only | the commands, outcomes, facts, and promises every adapter implements ([L2-port](L2-port.md)) |
 | Adapters | `posthaste-jmap`, `posthaste-gmail` | no | protocol ⇄ port; stateless apart from the connection |
 | Store | `posthaste-store` | no | the schema, one writer module per table, the view SQL |
@@ -227,7 +228,7 @@ server-side search, and server preconditions (JMAP `ifInState`, IMAP
 | outcome-classified | MUST | Every outcome is known, refused, or unknown, and each unit handles all three. |
 | unknown-send-uncertain | MUST | An unknown outcome of a send moves it to `Uncertain`; it is not re-sent without a user `RetrySend`. |
 | offline-not-outcome | MUST | Failing to reach the provider before a command is sent produces no outcome and changes no state. |
-| pure-units | MUST | The algebra, planner, send, and port crates have no I/O, clock, randomness, or async runtime, enforced by the dependency allowlist and clippy bans. |
+| pure-units | MUST | The algebra, planner, send, port, and kernel crates have no I/O, clock, randomness, or async runtime, enforced by the dependency allowlist and clippy bans. |
 | single-writer | MUST | Each table is written only by its writer module, enforced in CI. |
 | crate-graph | MUST | The workspace's dependency edges match the allowlist, enforced in CI. |
 | size-budgets | SHOULD | Each core crate stays within its recorded line and complexity budget. |

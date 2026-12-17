@@ -20,6 +20,10 @@ build-release:
 test *args:
     cargo test --workspace {{args}}
 
+# Deep and liveness scenarios of the Stateright pipeline model (nightly CI)
+kernel-check *args:
+    cargo test -p posthaste-kernel-check --test check -- --ignored --test-threads=1 --nocapture {{args}}
+
 # Runs against the devshell's Stalwart: the nix devshell puts the pinned
 # `stalwart` + `stalwart-cli` on PATH (CI uses the same shell), and the
 # StalwartFixture spawns the server on loopback ports.

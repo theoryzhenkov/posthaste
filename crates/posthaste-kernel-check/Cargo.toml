@@ -1,0 +1,21 @@
+[package]
+name = "posthaste-kernel-check"
+version = "0.1.0"
+edition = "2021"
+
+# The Stateright model of the mail pipeline (docs/kernel/L1-kernel §9
+# `model-checked`): the real kernel transactions against an in-memory store and
+# a provider model. Dev tooling only: nothing depends on this crate, and it is
+# not on the purity list (tools/check-pure.sh).
+
+[dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+stateright = "0.31"
+
+[lints]
+workspace = true

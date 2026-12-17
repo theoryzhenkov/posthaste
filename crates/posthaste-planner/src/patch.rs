@@ -16,6 +16,10 @@ pub struct PatchRow {
     pub not_before: Option<Instant>,
     /// When the user last changed it; the oldest is planned first.
     pub order: u64,
+    /// An earlier command for this row had an `Unknown` outcome: base may lag
+    /// the server, so the row plans its whole `patch` and does not retire as
+    /// `Satisfied` until an `Applied` outcome settles it.
+    pub unconfirmed: bool,
 }
 
 /// Every way a row leaves the patch plane.
@@ -189,7 +193,8 @@ fn check_mailboxes(input: &Input, delta: &Delta) -> Result<(), Rejection> {
 }
 
 fn compose_row(input: &Input, target: &MessageRef, incoming: &Patch, order: u64) -> PatchWrite {
-    let patch = input.rows.get(target).map_or_else(
+    let existing = input.rows.get(target);
+    let patch = existing.map_or_else(
         || incoming.clone(),
         |row| compose_patch(&row.patch, incoming),
     );
@@ -199,6 +204,7 @@ fn compose_row(input: &Input, target: &MessageRef, incoming: &Patch, order: u64)
         attempts: 0,
         not_before: None,
         order,
+        unconfirmed: existing.is_some_and(|row| row.unconfirmed),
     })
 }
 
@@ -232,6 +238,7 @@ pub fn rekey(
                 attempts: 0,
                 not_before: None,
                 order: second.order,
+                unconfirmed: authored.unconfirmed || other.unconfirmed,
             }
         }
     };

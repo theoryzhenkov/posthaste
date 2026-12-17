@@ -21,9 +21,12 @@ dependents:
 
 The driver is the only part of the core that runs over time. It is a short,
 fixed, sequential program per account in the crate `posthaste-driver`: it
-decides nothing about mail itself, it only calls the pure units and the
-adapter in a fixed order and commits what they return. Its one table is the
-journal.
+decides nothing about mail itself. Every transaction below (user, ingest,
+claim, settle, restart) is a pure function in `posthaste-kernel` that
+composes the units: the driver loads the rows it needs, calls it, and writes
+what it returns. The model checker runs the same functions against an
+in-memory store and a provider model, so the logic it checks is the logic
+that ships. The driver's own table is the journal.
 
 ## 1. What runs concurrently
 

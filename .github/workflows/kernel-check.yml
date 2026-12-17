@@ -1,0 +1,26 @@
+name: Kernel model check (nightly)
+
+on:
+  schedule:
+    # Daily at 03:17 UTC
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/devshell
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-rust
+          cache-on-failure: true
+      - name: Run deep and liveness Stateright scenarios
+        env:
+          POSTHASTE_CHECK_THREADS: "4"
+        run: just backend kernel-check

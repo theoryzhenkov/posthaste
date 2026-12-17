@@ -60,6 +60,7 @@ pub fn row(target: MessageRef, patch: Patch, order: u64) -> PatchRow {
         attempts: 0,
         not_before: None,
         order,
+        unconfirmed: false,
     }
 }
 

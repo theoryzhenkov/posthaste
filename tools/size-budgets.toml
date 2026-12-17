@@ -25,3 +25,6 @@ max-lines = 880  # recorded 706 (tests live in tests/, not counted)
 
 [crates.posthaste-send]
 max-lines = 420  # recorded 336 (tests live in tests/, not counted)
+
+[crates.posthaste-kernel]
+max-lines = 790  # recorded 624 (tests live in tests/, not counted)

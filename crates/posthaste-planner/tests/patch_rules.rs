@@ -489,3 +489,45 @@ fn restart_clears_not_before() {
         })]
     );
 }
+
+#[test]
+fn unconfirmed_row_is_preserved_across_user_change_and_plans_full_patch() {
+    // Base has `a` (not `b`); user archived (`+b, -a`), got Unknown (unconfirmed),
+    // then unarchived (`+a, -b`). Residual against base is empty, yet the row must
+    // stay unconfirmed and emit the full patch `+a, -b` instead of retiring.
+    let mut after_unknown = change_row(
+        "m1",
+        posthaste_algebra::Delta::new(state(&["b"], &[]), state(&["a"], &[])).unwrap(),
+        1,
+    );
+    after_unknown.attempts = 1;
+    after_unknown.unconfirmed = true;
+
+    let undo = posthaste_algebra::Delta::new(state(&["a"], &[]), state(&["b"], &[])).unwrap();
+    let in_user = input(&[("m1", state(&["a"], &[]))], vec![after_unknown]);
+    let writes = apply_user(
+        &in_user,
+        &UserChange::Change {
+            targets: vec![rem("m1")],
+            delta: undo.clone(),
+        },
+        2,
+    )
+    .unwrap();
+    let [PatchWrite::Upsert(composed)] = &writes[..] else {
+        panic!("expected upsert: {writes:?}");
+    };
+    assert!(composed.unconfirmed);
+    assert_eq!(composed.attempts, 0);
+
+    let in_poll = input(&[("m1", state(&["a"], &[]))], vec![composed.clone()]);
+    let plan = poll(&in_poll, &config(), secs(0));
+    assert!(plan.retire.is_empty());
+    assert_eq!(
+        plan.command,
+        Some(Command::Change {
+            messages: vec![pid("m1")],
+            delta: undo,
+        })
+    );
+}

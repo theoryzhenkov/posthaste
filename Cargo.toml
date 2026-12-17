@@ -17,6 +17,8 @@ default-members = [
   "crates/posthaste-domain-service",
   "crates/posthaste-engine",
   "crates/posthaste-imap",
+  "crates/posthaste-kernel",
+  "crates/posthaste-kernel-check",
   "crates/posthaste-lab",
   "crates/posthaste-observability",
   "crates/posthaste-planner",
@@ -129,6 +131,27 @@ incremental = false
 # explicit so the intent survives if the dev profile changes. The full debug
 # profile makes parallel `cargo test` links memory-heavy on constrained VMs.
 debug = "line-tables-only"
+
+# The Stateright model of the pipeline (`posthaste-kernel-check`, run by `cargo
+# test`) explores millions of states; unoptimized it takes minutes. Only the
+# code it runs is optimized, so everything else keeps fast debug builds. The
+# test profile inherits from dev, so these apply to `cargo test`.
+[profile.dev.package.posthaste-kernel-check]
+opt-level = 3
+[profile.dev.package.posthaste-kernel]
+opt-level = 3
+[profile.dev.package.posthaste-algebra]
+opt-level = 3
+[profile.dev.package.posthaste-port]
+opt-level = 3
+[profile.dev.package.posthaste-planner]
+opt-level = 3
+[profile.dev.package.posthaste-send]
+opt-level = 3
+[profile.dev.package.posthaste-vocab]
+opt-level = 3
+[profile.dev.package.stateright]
+opt-level = 3
 
 [patch.crates-io]
 # Forked from duesee/imap-codec to include the vendored Gmail-extension patches

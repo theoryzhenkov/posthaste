@@ -34,6 +34,7 @@ struct PatchRow {
     attempts: u32,
     not_before: Option<Instant>,
     order: u64,                // when the user last changed it; oldest is planned first
+    unconfirmed: bool,         // an earlier command had an unknown outcome; base may lag it
 }
 ```
 
@@ -59,8 +60,9 @@ A user change commits in its own transaction:
    deletion. A target with a `Destroy` patch refuses further changes. An
    invalid change is rejected as a whole.
 2. **Compose.** For each target, `patch := compose(patch, change)`, the
-   attempt count resets to 0, and `not_before` clears: a new user decision
-   starts fresh.
+   attempt count resets to 0, `not_before` clears, and `unconfirmed` is
+   preserved: a new user decision starts fresh, while remembering if an
+   earlier unknown outcome may still be ahead of base.
 
 A user change never retires a row, even when base already shows it.
 Retirement happens only in the claim and settle transactions, the two places
@@ -100,10 +102,13 @@ struct Plan {
 }
 ```
 
-1. **Retire.** Rows whose residual is `∅` (another client made the same
-   change, or a pull showed ours) retire as `Satisfied`. Rows whose target is
-   gone from base retire as `Obsolete`; the message no longer exists, so
-   there is nothing to tell the user.
+1. **Retire.** Rows whose target is gone from base retire as `Obsolete`; the
+   message no longer exists, so there is nothing to tell the user. Otherwise,
+   a row's effective residual is `residual(base, patch)` when `!unconfirmed`,
+   or the whole `patch` when `unconfirmed` (because an earlier unknown command
+   may have changed the server ahead of base, and a stale pull in the versioned
+   tier cannot rule that out). Rows whose effective residual is `∅` retire as
+   `Satisfied`.
 2. **Choose.** Among `Remote` rows whose `not_before` has passed, take the
    oldest by `order`. Its residual `r` (or `Destroy`) selects the group:
    every ready row with the same residual, up to the batch limit (the
@@ -125,11 +130,11 @@ The outcome arrives in the settle transaction, one item per message.
 
 | Item outcome | Effect on the row | Write-through |
 |---|---|---|
-| `Applied { version }` | retire as `Applied` if `residual(base', patch)` is now `∅`; otherwise keep it (the user changed it again while the command ran) | `WriteThrough { id, delta: sent delta, version }`, or a `Gone` fact for a destroy |
-| any other outcome, when base already shows the row | retire as `Satisfied`; no attempt counted, no notice | — |
+| `Applied { version }` | retire as `Applied` if `residual(base', patch)` is now `∅`; otherwise keep it and clear `unconfirmed` (the user changed it again while the command ran) | `WriteThrough { id, delta: sent delta, version }`, or a `Gone` fact for a destroy |
+| `NotApplied` or `Rejected`, when `!unconfirmed` and base already shows the row | retire as `Satisfied`; no attempt counted, no notice | — |
 | `NotApplied`, `attempts < cap` | `attempts + 1`, `not_before = now + backoff(attempts + 1)` | — |
 | `NotApplied` at `cap`, or `Rejected` | delete the row, record a notice | — |
-| `Unknown`, `attempts < cap` | `attempts + 1`; the driver wants a pull before the next claim | — |
+| `Unknown`, `attempts < cap` | `attempts + 1`, `unconfirmed = true`; the driver wants a pull before the next claim | — |
 | `Unknown` at `cap` | delete the row, record a notice | — |
 
 The write-through version is the outcome's `version` in the versioned tier,
@@ -139,13 +144,16 @@ the versioned tier breaks promise A4; the item is settled as `Unknown`.
 `backoff(n)` is the delay after the `n`-th failure; the first failure waits
 the base delay.
 
-An unknown change is planned again from the residual after the pull. If it
-landed, the residual is `∅` and the row retires. If it did not, the same
-idempotent change is sent again. If it lands late, after the user changed
-the message again, the server ends in the older command's state, exactly as
-if another client had changed it. That is the one ordering the core cannot
-rule out without server preconditions, and it needs two failures in a row
-on the same message.
+An unknown change marks the row `unconfirmed`, so the next claim sends the
+whole `patch` rather than trusting `residual(base, patch)`: whether the earlier
+command landed or not, and even if a user undo made the residual against base
+empty or a pull in the versioned tier served a stale read, sending the
+idempotent `patch` brings the server to the user's state and its `Applied`
+outcome clears `unconfirmed`. If the earlier command was still in transit and
+lands late, after the user changed the message again, the server ends in the
+older command's state, exactly as if another client had changed it. That is the
+one ordering the core cannot rule out without server preconditions, and it
+needs two failures in a row on the same message.
 
 ```rust
 enum Retirement { Applied, Satisfied, Obsolete, Rejected, Exhausted, Rekeyed }

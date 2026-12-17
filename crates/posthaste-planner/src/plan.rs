@@ -37,7 +37,7 @@ pub fn poll(input: &Input, config: &Config, now: Instant) -> Plan {
             retire.push((row.target.clone(), Retirement::Obsolete));
             continue;
         };
-        match residual_of(Some(base), &row.patch) {
+        match residual_of((!row.unconfirmed).then_some(base), &row.patch) {
             None => retire.push((row.target.clone(), Retirement::Satisfied)),
             Some(residual) => live.push(Live { row, residual }),
         }

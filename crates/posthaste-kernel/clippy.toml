@@ -1,0 +1,20 @@
+# Kernel purity: the crate is a pure unit (docs/kernel/L1-kernel §7 `pure-units`).
+# It reads no clock, draws no randomness, and does no I/O. Time and ambient state
+# enter as values. The transitive dependency check lives in `tools/check-pure.sh`.
+
+cognitive-complexity-threshold = 15
+
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "the kernel is clock-free" },
+  { path = "std::time::SystemTime::now", reason = "the kernel is clock-free" },
+  { path = "time::OffsetDateTime::now_utc", reason = "the kernel is clock-free" },
+  { path = "time::Instant::now", reason = "the kernel is clock-free" },
+  { path = "std::thread::sleep", reason = "the kernel never blocks or waits" },
+  { path = "std::env::var", reason = "the kernel reads no ambient state" },
+  { path = "std::env::var_os", reason = "the kernel reads no ambient state" },
+]
+
+disallowed-types = [
+  { path = "std::time::Instant", reason = "the kernel is clock-free" },
+  { path = "std::time::SystemTime", reason = "the kernel is clock-free" },
+]
