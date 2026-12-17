@@ -17,5 +17,8 @@ posthaste-send = { path = "../posthaste-send" }
 posthaste-vocab = { path = "../posthaste-vocab" }
 stateright = "0.31"
 
+[dev-dependencies]
+posthaste-kernel-store = { path = "../posthaste-kernel-store" }
+
 [lints]
 workspace = true

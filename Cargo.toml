@@ -19,6 +19,7 @@ default-members = [
   "crates/posthaste-imap",
   "crates/posthaste-kernel",
   "crates/posthaste-kernel-check",
+  "crates/posthaste-kernel-store",
   "crates/posthaste-lab",
   "crates/posthaste-observability",
   "crates/posthaste-planner",

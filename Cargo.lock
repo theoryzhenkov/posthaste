@@ -4143,11 +4143,29 @@ version = "0.1.0"
 dependencies = [
  "posthaste-algebra",
  "posthaste-kernel",
+ "posthaste-kernel-store",
  "posthaste-planner",
  "posthaste-port",
  "posthaste-send",
  "posthaste-vocab",
  "stateright",
+]
+
+[[package]]
+name = "posthaste-kernel-store"
+version = "0.1.0"
+dependencies = [
+ "posthaste-algebra",
+ "posthaste-kernel",
+ "posthaste-planner",
+ "posthaste-port",
+ "posthaste-send",
+ "posthaste-vocab",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

@@ -3,5 +3,26 @@
 # statement that writes a mapped table appears in any other .rs or .sql file
 # under crates/ or apps/client/backend/.
 #
-# Empty for now: the core tables arrive with the store step
-# (docs/kernel/L1-kernel §7).
+# docs/kernel/L1-kernel §7, assertion `single-writer`.
+
+# Base plane (applier only).
+base_messages          crates/posthaste-kernel-store/src/writers/base_messages.rs
+base_message_mailboxes crates/posthaste-kernel-store/src/writers/base_messages.rs
+base_message_keywords  crates/posthaste-kernel-store/src/writers/base_messages.rs
+base_message_metas     crates/posthaste-kernel-store/src/writers/base_metas.rs
+base_mailboxes         crates/posthaste-kernel-store/src/writers/base_mailboxes.rs
+base_checkpoints       crates/posthaste-kernel-store/src/writers/base_checkpoints.rs
+
+# Patch plane (planner only).
+patch_rows             crates/posthaste-kernel-store/src/writers/patches.rs
+patch_mailboxes        crates/posthaste-kernel-store/src/writers/patches.rs
+patch_keywords         crates/posthaste-kernel-store/src/writers/patches.rs
+
+# Authored plane (send and mailbox units).
+authored_messages      crates/posthaste-kernel-store/src/writers/authored.rs
+mailbox_requests       crates/posthaste-kernel-store/src/writers/mailbox_requests.rs
+
+# Journal plane (driver).
+journal                crates/posthaste-kernel-store/src/writers/journal.rs
+notices                crates/posthaste-kernel-store/src/writers/notices.rs
+account_counters       crates/posthaste-kernel-store/src/writers/counters.rs

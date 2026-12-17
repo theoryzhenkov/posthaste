@@ -1,0 +1,2 @@
+# Size and complexity ceiling for the kernel store (docs/kernel/L1-kernel §7).
+cognitive-complexity-threshold = 15

@@ -1,0 +1,27 @@
+[package]
+name = "posthaste-kernel-store"
+version = "0.1.0"
+edition = "2021"
+
+# The SQLite store for the mail kernel (docs/kernel/L1-kernel §2, §7;
+# docs/backend/L1-backend §4): schema, one writer module per table (enforced
+# by `tools/check-table-writers.sh`), per-transaction loaders, and SQL views
+# computing `apply(base, patch)` with zero stored view state.
+
+[dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -94,7 +94,7 @@ with the Rust `apply` ([§9](#9-assertions)).
 | Unit | Crate | Pure | Input → output |
 |---|---|---|---|
 | Algebra | `posthaste-algebra` | yes | `MessageState`, `Delta`, `Version`, `Fact`, `Entry`; `apply`, `compose`, `residual`, `diff`, `join` ([L2-algebra](L2-algebra.md)) |
-| Applier | `posthaste-kernel` (merge), `posthaste-store` (commit) | merge is pure | facts + checkpoint → base plane |
+| Applier | `posthaste-kernel` (merge), `posthaste-kernel-store` (commit) | merge is pure | facts + checkpoint → base plane |
 | Planner | `posthaste-planner` | yes | user deltas → patch plane; planes → next batched `Change` or `Destroy`; outcome → patch and write-through |
 | Mailbox unit | `posthaste-planner` | yes | mailbox commands → pending rows → next mailbox command |
 | Send unit | `posthaste-send` | yes | compose, edit, send, discard → authored plane; planes → next `Send`; outcome → send state |
@@ -102,7 +102,7 @@ with the Rust `apply` ([§9](#9-assertions)).
 | Driver | `posthaste-driver` | no | the loop: wake, pull, claim, execute, settle; loads each transaction's rows from the store, calls the kernel, writes the result ([L2-driver](L2-driver.md)) |
 | Port | `posthaste-port` | types only | the commands, outcomes, facts, and promises every adapter implements ([L2-port](L2-port.md)) |
 | Adapters | `posthaste-jmap`, `posthaste-gmail` | no | protocol ⇄ port; stateless apart from the connection |
-| Store | `posthaste-store` | no | the schema, one writer module per table, the view SQL |
+| Store | `posthaste-kernel-store` | no | the schema, one writer module per table, the view SQL (replaces legacy `posthaste-store` at cutover) |
 
 The pure units have no I/O, no clock, no randomness, and no async runtime.
 Time reaches them as a `Clocks { mono: Instant, wall: Timestamp }` argument.
