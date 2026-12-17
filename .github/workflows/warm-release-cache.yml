@@ -8,20 +8,14 @@ name: Warm release cache
 # tree from scratch (previously ~0% sccache hit rate).
 #
 # Cadence: nightly (keeps GHA caches from being evicted between releases) plus
-# whenever dependency manifests change (when a cold rebuild would otherwise be
-# unavoidable). Build commands, toolchain, OS matrix, cache keys, and system
-# dependencies mirror `release.yml`; keep them in sync.
+# manual dispatch. Dropped the per-push `main` trigger so manifest changes do
+# not compete with `ci.yml` for GitHub's hosted macOS runner pool. Build
+# commands, toolchain, OS matrix, cache keys, and system dependencies mirror
+# `release.yml`; keep them in sync.
 
 on:
   schedule:
     - cron: "0 6 * * *"
-  push:
-    branches: [main]
-    paths:
-      - "Cargo.lock"
-      - "**/Cargo.toml"
-      - ".cargo/config.toml"
-      - ".github/workflows/warm-release-cache.yml"
   workflow_dispatch:
 
 permissions:

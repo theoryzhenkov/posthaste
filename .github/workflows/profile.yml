@@ -14,6 +14,11 @@ on:
       - ".github/workflows/profile.yml"
   push:
     branches: [main]
+    paths:
+      - "crates/posthaste-store/**"
+      - "crates/posthaste-domain-model/**"
+      - "crates/posthaste-bench/**"
+      - ".github/workflows/profile.yml"
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
   workflow_dispatch:

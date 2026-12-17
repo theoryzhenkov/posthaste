@@ -5,6 +5,10 @@ on:
   push:
     branches: [main, integrated-model, 'kernel/**']
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
@@ -30,8 +34,10 @@ jobs:
 
   # The same clippy + test gate on macOS. Linux-only CI let three macOS
   # breakages (a cfg-gated clippy lint, a /var vs /private/var path test, an
-  # uncompiled bench) sit unnoticed for months.
+  # uncompiled bench) sit unnoticed for months. Runs on PRs and main only so
+  # intermediate feature-branch pushes do not compete for GitHub's macOS pool.
   rust-macos:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
