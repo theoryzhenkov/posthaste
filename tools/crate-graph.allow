@@ -33,6 +33,12 @@ posthaste-jmap -> posthaste-vocab
 posthaste-gmail -> posthaste-algebra
 posthaste-gmail -> posthaste-port
 posthaste-gmail -> posthaste-vocab
+posthaste-driver -> posthaste-kernel
+posthaste-driver -> posthaste-kernel-store
+posthaste-driver -> posthaste-planner
+posthaste-driver -> posthaste-port
+posthaste-driver -> posthaste-send
+posthaste-driver -> posthaste-vocab
 
 # Model checker (dev tooling only; nothing depends on it).
 posthaste-kernel-check -> posthaste-algebra

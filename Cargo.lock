@@ -4082,6 +4082,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "posthaste-driver"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "posthaste-algebra",
+ "posthaste-jmap",
+ "posthaste-kernel",
+ "posthaste-kernel-store",
+ "posthaste-planner",
+ "posthaste-port",
+ "posthaste-send",
+ "posthaste-vocab",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "posthaste-engine"
 version = "0.1.0"
 dependencies = [

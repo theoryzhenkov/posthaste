@@ -111,10 +111,15 @@ pub enum PullError {
 /// from the connection.
 ///
 /// @spec docs/kernel/L2-port#1-the-port
-#[allow(async_fn_in_trait)]
 pub trait Port {
-    async fn pull(&mut self, from: Option<Checkpoint>) -> Result<Chunk, PullError>;
-    async fn execute(&mut self, command: Command) -> Result<Outcome, Unsent>;
+    fn pull(
+        &mut self,
+        from: Option<Checkpoint>,
+    ) -> impl core::future::Future<Output = Result<Chunk, PullError>> + Send;
+    fn execute(
+        &mut self,
+        command: Command,
+    ) -> impl core::future::Future<Output = Result<Outcome, Unsent>> + Send;
     /// Fixed per account at connect time.
     fn promises(&self) -> Promises;
 }

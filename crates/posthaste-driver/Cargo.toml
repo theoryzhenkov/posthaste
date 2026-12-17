@@ -1,0 +1,27 @@
+[package]
+name = "posthaste-driver"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-kernel-store = { path = "../posthaste-kernel-store" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+thiserror = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-jmap = { path = "../posthaste-jmap" }
+posthaste-vocab = { path = "../posthaste-vocab", features = ["test-support"] }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

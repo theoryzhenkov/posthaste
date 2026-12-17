@@ -15,6 +15,7 @@ default-members = [
   "crates/posthaste-config",
   "crates/posthaste-domain-model",
   "crates/posthaste-domain-service",
+  "crates/posthaste-driver",
   "crates/posthaste-engine",
   "crates/posthaste-gmail",
   "crates/posthaste-imap",
