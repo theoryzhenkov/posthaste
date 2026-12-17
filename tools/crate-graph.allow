@@ -27,6 +27,12 @@ posthaste-kernel-store -> posthaste-planner
 posthaste-kernel-store -> posthaste-port
 posthaste-kernel-store -> posthaste-send
 posthaste-kernel-store -> posthaste-vocab
+posthaste-jmap -> posthaste-algebra
+posthaste-jmap -> posthaste-port
+posthaste-jmap -> posthaste-vocab
+posthaste-gmail -> posthaste-algebra
+posthaste-gmail -> posthaste-port
+posthaste-gmail -> posthaste-vocab
 
 # Model checker (dev tooling only; nothing depends on it).
 posthaste-kernel-check -> posthaste-algebra

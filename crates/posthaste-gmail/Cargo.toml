@@ -1,0 +1,28 @@
+[package]
+name = "posthaste-gmail"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = { workspace = true }
+imap-codec = { version = "2.0.0-alpha.7", features = ["ext_condstore_qresync", "starttls"] }
+lettre = { workspace = true }
+mail-parser = { workspace = true }
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+pulldown-cmark = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net"] }
+tokio-rustls = { workspace = true }
+webpki-roots = "1.0.8"
+
+[dev-dependencies]
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-vocab = { path = "../posthaste-vocab", features = ["test-support"] }
+
+[lints]
+workspace = true

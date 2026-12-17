@@ -31,3 +31,9 @@ max-lines = 790  # recorded 624 (tests live in tests/, not counted)
 
 [crates.posthaste-kernel-store]
 max-lines = 2500  # recorded 1991 (tests live in tests/, not counted)
+
+[crates.posthaste-jmap]
+max-lines = 2510  # recorded 2004 (tests live in tests/, not counted)
+
+[crates.posthaste-gmail]
+max-lines = 2910  # recorded 2324 (tests live in tests/, not counted)

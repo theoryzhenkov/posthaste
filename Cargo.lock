@@ -4105,6 +4105,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "posthaste-gmail"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "imap-codec",
+ "lettre",
+ "mail-parser",
+ "posthaste-algebra",
+ "posthaste-kernel",
+ "posthaste-port",
+ "posthaste-vocab",
+ "pulldown-cmark",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots 1.0.8",
+]
+
+[[package]]
 name = "posthaste-imap"
 version = "0.1.0"
 dependencies = [
@@ -4123,6 +4145,26 @@ dependencies = [
  "pulldown-cmark",
  "thiserror 2.0.18",
  "tokio",
+]
+
+[[package]]
+name = "posthaste-jmap"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "posthaste-algebra",
+ "posthaste-kernel",
+ "posthaste-port",
+ "posthaste-vocab",
+ "pulldown-cmark",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "url",
 ]
 
 [[package]]

@@ -1,0 +1,26 @@
+[package]
+name = "posthaste-jmap"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = { workspace = true }
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-vocab = { path = "../posthaste-vocab" }
+pulldown-cmark = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+url = "2.5.8"
+
+[dev-dependencies]
+axum = { workspace = true }
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-vocab = { path = "../posthaste-vocab", features = ["test-support"] }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
