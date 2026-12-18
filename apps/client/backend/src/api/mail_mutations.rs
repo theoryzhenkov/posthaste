@@ -1,14 +1,15 @@
-//! Mail-mutation commands: keywords, mailbox membership, destroy.
+//! Mail-mutation commands: keywords, net mailbox membership deltas, destroy.
 //!
-//! Every mutation compiles to a net [`Delta`] or [`UserChange::Destroy`]
-//! submitted through the account's kernel driver. The two reversible mutations
-//! (keywords, mailboxes) record their effective delta in the per-account
-//! rev-log (`AppStore::append_rev_step`), which `undo`/`redo` replay.
+//! Every mutation compiles directly to a net [`Delta`] or
+//! [`UserChange::Destroy`] submitted through the account's kernel driver —
+//! never a whole-set mailbox replacement (`K8`). Reversible mutations record
+//! their effective delta in the per-account rev-log (`AppStore::append_rev_step`),
+//! which `undo`/`redo` replay.
 
 use std::collections::BTreeSet;
 
 use posthaste_algebra::{Delta, MessageState};
-use posthaste_client_models::{DestroyMessageIntent, ReplaceMailboxesIntent, SetKeywordsIntent};
+use posthaste_client_models::{ChangeMailboxesIntent, DestroyMessageIntent, SetKeywordsIntent};
 use posthaste_domain_model::{AccountId, Keyword, MailboxId, MailboxRole, MessageId};
 use posthaste_kernel::UserEvent;
 use posthaste_planner::UserChange;
@@ -84,24 +85,25 @@ pub(crate) async fn set_keywords(
     Ok(generation)
 }
 
-pub(crate) async fn replace_mailboxes(
+pub(crate) async fn change_mailboxes(
     app: &AppState,
-    intent: ReplaceMailboxesIntent,
+    intent: ChangeMailboxesIntent,
 ) -> Result<u64, ApiFailure> {
     scoped_accounts(app, Some(&intent.account_id))?;
-    let before = effective_state(app, &intent.account_id, &intent.message_id)
-        .await?
-        .ok_or_else(|| ApiFailure::unknown_id(format!("message {}", intent.message_id.as_str())))?;
-    let target = resolve_message_ref(app, &intent.account_id, &intent.message_id).await?;
-
-    let current_set: BTreeSet<MailboxId> = before.1.into_iter().collect();
-    let target_set: BTreeSet<MailboxId> = intent.change.mailbox_ids.iter().cloned().collect();
-    let add_boxes: BTreeSet<MailboxId> = target_set.difference(&current_set).cloned().collect();
-    let rem_boxes: BTreeSet<MailboxId> = current_set.difference(&target_set).cloned().collect();
-
+    let add_boxes: BTreeSet<MailboxId> = intent.add.into_iter().collect();
+    let rem_boxes: BTreeSet<MailboxId> = intent.remove.into_iter().collect();
+    if let Some(conflict) = add_boxes.intersection(&rem_boxes).next() {
+        return Err(ApiFailure::malformed(format!(
+            "mailbox {} is in both add and remove",
+            conflict.as_str()
+        )));
+    }
     if add_boxes.is_empty() && rem_boxes.is_empty() {
         return Ok(app.events.generation());
     }
+
+    let before = effective_state(app, &intent.account_id, &intent.message_id).await?;
+    let target = resolve_message_ref(app, &intent.account_id, &intent.message_id).await?;
 
     let delta = Delta::new(
         MessageState {
@@ -126,19 +128,19 @@ pub(crate) async fn replace_mailboxes(
         )
         .await?;
 
-    // Preserve snooze invariant: moving a message out of the snooze-role
-    // mailbox clears its snooze schedule.
+    // Preserve snooze invariant: removing a snooze-role mailbox clears the
+    // snooze schedule.
     if let Ok(pid) = ProviderId::new(intent.message_id.as_str()) {
         let store = app.app_store.clone();
         let aid = intent.account_id.clone();
-        let target_set_c = target_set.clone();
+        let rem_c = rem_boxes.clone();
         let _ = offload_read(move || {
             let snooze_box = store
                 .query_mailbox_counts(&aid)?
                 .into_iter()
                 .find(|m| m.role == Some(MailboxRole::Snooze))
                 .map(|m| m.id);
-            if snooze_box.is_none_or(|id| !target_set_c.contains(&id)) {
+            if snooze_box.is_some_and(|id| rem_c.contains(&id)) {
                 store.clear_snooze(&aid, &pid)?;
             }
             Ok(())
@@ -146,19 +148,30 @@ pub(crate) async fn replace_mailboxes(
         .await;
     }
 
-    let added: Vec<&str> = add_boxes.iter().map(MailboxId::as_str).collect();
-    let removed: Vec<&str> = rem_boxes.iter().map(MailboxId::as_str).collect();
-    record_step(
-        app,
-        &intent.account_id,
-        &intent.message_id,
-        serde_json::json!({
-            "keywords": { "added": [], "removed": [] },
-            "mailboxes": { "added": added, "removed": removed },
-        }),
-        added.is_empty() && removed.is_empty(),
-    )
-    .await;
+    if let Some((_, current_mailboxes)) = before {
+        let current_set: BTreeSet<MailboxId> = current_mailboxes.into_iter().collect();
+        let added: Vec<&str> = add_boxes
+            .iter()
+            .filter(|id| !current_set.contains(*id))
+            .map(MailboxId::as_str)
+            .collect();
+        let removed: Vec<&str> = rem_boxes
+            .iter()
+            .filter(|id| current_set.contains(*id))
+            .map(MailboxId::as_str)
+            .collect();
+        record_step(
+            app,
+            &intent.account_id,
+            &intent.message_id,
+            serde_json::json!({
+                "keywords": { "added": [], "removed": [] },
+                "mailboxes": { "added": added, "removed": removed },
+            }),
+            added.is_empty() && removed.is_empty(),
+        )
+        .await;
+    }
 
     Ok(generation)
 }

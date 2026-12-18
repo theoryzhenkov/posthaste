@@ -27,7 +27,7 @@ mod mailboxes;
 mod maintenance;
 mod message_detail;
 pub(crate) mod oauth;
-mod operations;
+mod pending_work;
 mod query;
 mod rev_log;
 mod settings;
@@ -82,7 +82,7 @@ const COMMAND_OUTCOME_CAP: usize = 4096;
 /// recorded outcome generation. Concurrent retries of one id serialize on
 /// the cell's lock and the losers read the recorded outcome; distinct ids
 /// run concurrently.
-type CommandOutcome = Arc<tokio::sync::Mutex<Option<u64>>>;
+type CommandOutcome = Arc<tokio::sync::Mutex<Option<posthaste_client_models::CommandAccepted>>>;
 
 /// Shared state of the API layer: the assembled service core, the session
 /// token, and the per-run command-outcome cache.

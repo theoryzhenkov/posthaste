@@ -49,12 +49,13 @@ export interface ComposeSenderAddress {
   email: string
 }
 
-/** The wire request for `createDraft`/`updateDraft`/`send`: the assembled
- * compose input pinned to its stable draft identity. Hold options (`sendAt`,
- * `undoWindowSeconds`) are attached by the submission layer. */
+/** The wire request for `compose`/`editAuthored`/`send`: the assembled
+ * compose input. Hold options (`sendAt`, `undoWindowSeconds`) are attached
+ * by the submission layer; `draftId` carries an existing authored `localId`
+ * when present. */
 export function toSendMessageRequest(
   input: SendMessageInput,
-  draftId: string,
+  draftId?: string | null,
 ): SendMessageRequest {
   return {
     from: input.from,
@@ -66,7 +67,7 @@ export function toSendMessageRequest(
     inReplyTo: input.inReplyTo,
     references: input.references,
     attachments: input.attachments,
-    draftId,
+    draftId: draftId ?? null,
   }
 }
 

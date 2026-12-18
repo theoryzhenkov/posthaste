@@ -4,6 +4,7 @@
  */
 import { useCallback, useMemo, useState } from 'react'
 
+import { useCommands } from '@/data'
 import { parseMailtoUri, type ComposeIntent } from '@/domain/composeIntent'
 import { useCommandScope, type CommandScope } from '@/lib/command'
 import { useBeforeUnloadGuard } from '@/lib/dom'
@@ -121,34 +122,46 @@ export function ComposeOverlay({
         ? `${queries.identity.name} <${queries.identity.email}>`
         : (queries.identity?.email ?? 'Loading sender...')
 
+  const commands = useCommands()
+  const fixedLocalId =
+    intent.kind === 'draft'
+      ? (queries.draftSeedDraftId ?? undefined)
+      : undefined
   const autosave = useComposeAutosave({
     form: formState.form,
     resetKey: formState.formResetKey,
-    // Resume keys by the draft's stable identity once loaded, falling back to
-    // its provider id (legacy drafts without the header, or before load). The
-    // backend edits an existing provider draft in place either way.
-    fixedDraftKey:
-      intent.kind === 'draft'
-        ? (queries.draftSeedDraftId ?? intent.messageId)
-        : undefined,
-    // The account a resumed draft already lives in, so a send can delete it.
-    existingDraftSourceId:
-      intent.kind === 'draft' ? intent.sourceId : undefined,
+    // Resume keys by the authored draft's backend LocalId once loaded. A
+    // remote server-synced draft has no local authored row (`draftId === null`),
+    // so it starts with `fixedLocalId = undefined`.
+    fixedLocalId,
     intentKind: intent.kind,
     replyContext: queries.replyContextQuery.data,
     resolveSubmissionSourceId: queries.resolveSubmissionSourceId,
   })
 
+  // For a resumed local authored draft, `send` transitions `localId` in place
+  // (`Composing -> Held`), so no post-send discard is needed. For a remote
+  // server-only draft (no `draftSeedDraftId`), clean up the remote copy once
+  // an immediate send is accepted.
+  const discardRemoteDraftOnSent =
+    intent.kind === 'draft' && !queries.draftSeedDraftId
+      ? async () => {
+          try {
+            await commands.discardAuthored(intent.sourceId, intent.messageId)
+          } catch {
+            // Best-effort: never block send completion on remote cleanup.
+          }
+        }
+      : undefined
+
   const { handleSubmit, isSending } = useComposeSubmission({
-    draftKey: autosave.draftKey,
+    localId: autosave.localId,
     form: formState.form,
     intentKind: intent.kind,
     isPreparingMessage,
     onClose,
-    // Held (undo-send) sends persist the compose as a draft first, so Undo
-    // can restore it with full fidelity.
     onRestoreDraft,
-    onSent: autosave.discardDraft,
+    onSent: discardRemoteDraftOnSent,
     replyContext: queries.replyContextQuery.data,
     resolveSubmissionSourceId: queries.resolveSubmissionSourceId,
     setErrorMessage: formState.setErrorMessage,

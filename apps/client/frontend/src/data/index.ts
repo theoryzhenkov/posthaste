@@ -17,7 +17,7 @@ export {
   useAccounts,
   useAppSettings,
   useMailboxCounts,
-  usePendingOperations,
+  usePendingWork,
   useRevLog,
   useSenderAddresses,
   useSmartMailboxes,

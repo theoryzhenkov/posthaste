@@ -1,4 +1,4 @@
-//! Mail-mutation intents: keywords, mailbox membership, destroy.
+//! Mail-mutation intents: keywords, net mailbox membership deltas, destroy.
 
 use posthaste_domain_model as domain;
 use serde::{Deserialize, Serialize};
@@ -23,16 +23,23 @@ pub struct SetKeywordsIntent {
     pub record_undo: Option<bool>,
 }
 
-/// Target + mailbox replacement for [`crate::Command::ReplaceMailboxes`].
+/// Target + net mailbox delta for [`crate::Command::ChangeMailboxes`].
+///
+/// Only the named additions and removals are applied; untouched mailboxes and
+/// labels are preserved across concurrent remote edits (`L2-algebra §1`).
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ReplaceMailboxesIntent {
+pub struct ChangeMailboxesIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
     #[ts(as = "crate::mirror::MessageId")]
     pub message_id: domain::MessageId,
-    #[ts(as = "crate::mirror::ReplaceMailboxesCommand")]
-    pub change: domain::ReplaceMailboxesCommand,
+    #[serde(default)]
+    #[ts(as = "Vec<crate::mirror::MailboxId>")]
+    pub add: Vec<domain::MailboxId>,
+    #[serde(default)]
+    #[ts(as = "Vec<crate::mirror::MailboxId>")]
+    pub remove: Vec<domain::MailboxId>,
 }
 
 /// Target for [`crate::Command::Destroy`].

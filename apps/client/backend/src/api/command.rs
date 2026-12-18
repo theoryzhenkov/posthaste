@@ -1,5 +1,4 @@
-//! `POST /command`: idempotency, dispatch to the family appliers, and the
-//! shared finish path for mail mutations.
+//! `POST /command`: idempotency and dispatch to the family appliers.
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -9,16 +8,23 @@ use posthaste_vocab::LocalId;
 
 use super::{
     accounts, automation, compose, decode_json, mail_mutations, mailboxes, maintenance,
-    offload_read, operations, rev_log, settings, smart_mailboxes, snooze, sync, unsubscribe,
+    offload_read, pending_work, rev_log, settings, smart_mailboxes, snooze, sync, unsubscribe,
     ApiFailure, ApiState, CommandOutcome, COMMAND_OUTCOME_CAP,
 };
 use crate::AppState;
 
-/// `POST /command`: apply one typed intent. Replaying an id returns an
-/// outcome without re-applying: concurrent and in-run retries resolve
-/// against the per-id outcome cell, and a send retry that outlives the
-/// process resolves against the outbox, whose operation id for a send is
-/// the command id itself.
+fn accepted(generation: u64) -> CommandAccepted {
+    CommandAccepted {
+        generation,
+        local_id: None,
+    }
+}
+
+/// `POST /command`: apply one typed intent. Replaying an id returns the
+/// original outcome without re-applying: concurrent and in-run retries
+/// serialize on the per-id outcome cell, and a direct send retry that outlives
+/// the process deduplicates against the authored plane (where a direct send's
+/// `LocalId` is its command id).
 pub(crate) async fn handle_command(
     State(state): State<ApiState>,
     body: Bytes,
@@ -29,23 +35,18 @@ pub(crate) async fn handle_command(
     }
     let cell = command_outcome_cell(&state, &envelope.id);
     let mut outcome = cell.lock().await;
-    if let Some(generation) = *outcome {
-        return Ok(Json(CommandAccepted { generation }));
+    if let Some(prev) = outcome.clone() {
+        return Ok(Json(prev));
     }
-    if let Some(generation) = replay_durable_outcome(&state, &envelope).await? {
-        *outcome = Some(generation);
-        return Ok(Json(CommandAccepted { generation }));
+    if let Some(replayed) = replay_durable_outcome(&state, &envelope).await? {
+        *outcome = Some(replayed.clone());
+        return Ok(Json(replayed));
     }
-    let generation = apply_command(&state.app, &envelope.id, envelope.command).await?;
-    *outcome = Some(generation);
-    Ok(Json(CommandAccepted { generation }))
+    let result = apply_command(&state.app, &envelope.id, envelope.command).await?;
+    *outcome = Some(result.clone());
+    Ok(Json(result))
 }
 
-/// The outcome cell for one command id. The map lock is held only for the
-/// lookup, so distinct commands execute concurrently; retries of one id
-/// share the cell and serialize on it. Once the map outgrows its cap,
-/// settled cells are evicted (an in-flight cell is also held by its
-/// executing request, so it survives the sweep).
 fn command_outcome_cell(state: &ApiState, id: &str) -> CommandOutcome {
     let mut outcomes = state
         .command_outcomes
@@ -57,16 +58,20 @@ fn command_outcome_cell(state: &ApiState, id: &str) -> CommandOutcome {
     outcomes.entry(id.to_string()).or_default().clone()
 }
 
-/// Durable replay detection for a send: when a send has no prior draft, its
-/// `LocalId` is the command id, so a replayed id whose authored row still
-/// exists in the kernel store is answered without enqueuing a second send.
+/// Durable replay detection for a direct send (one without an existing
+/// `localId`): its backend-minted `LocalId` is the command id, so a replay
+/// after restart whose authored row still exists returns the original identity
+/// without enqueueing a second send.
 async fn replay_durable_outcome(
     state: &ApiState,
     envelope: &CommandEnvelope,
-) -> Result<Option<u64>, ApiFailure> {
+) -> Result<Option<CommandAccepted>, ApiFailure> {
     let Command::Send(intent) = &envelope.command else {
         return Ok(None);
     };
+    if intent.local_id.is_some() {
+        return Ok(None);
+    }
     let account_id = intent.account_id.clone();
     let local_id = LocalId::new(envelope.id.as_str())?;
     let kstore = state.app.kernel_store.clone();
@@ -75,7 +80,10 @@ async fn replay_durable_outcome(
         Ok(rows.into_iter().any(|row| row.local == local_id))
     })
     .await?;
-    Ok(existing.then(|| state.app.events.generation()))
+    Ok(existing.then(|| CommandAccepted {
+        generation: state.app.events.generation(),
+        local_id: Some(envelope.id.clone()),
+    }))
 }
 
 /// One arm per family; every arm delegates to its family module.
@@ -83,54 +91,91 @@ async fn apply_command(
     app: &AppState,
     command_id: &str,
     command: Command,
-) -> Result<u64, ApiFailure> {
+) -> Result<CommandAccepted, ApiFailure> {
     match command {
-        Command::SetKeywords(intent) => mail_mutations::set_keywords(app, intent).await,
-        Command::ReplaceMailboxes(intent) => mail_mutations::replace_mailboxes(app, intent).await,
-        Command::Destroy(intent) => mail_mutations::destroy(app, intent).await,
-        Command::CreateDraft(intent) => compose::create_draft(app, intent).await,
-        Command::UpdateDraft(intent) => compose::update_draft(app, intent).await,
-        Command::DiscardDraft(intent) => compose::discard_draft(app, intent).await,
+        Command::SetKeywords(intent) => {
+            Ok(accepted(mail_mutations::set_keywords(app, intent).await?))
+        }
+        Command::ChangeMailboxes(intent) => Ok(accepted(
+            mail_mutations::change_mailboxes(app, intent).await?,
+        )),
+        Command::Destroy(intent) => Ok(accepted(mail_mutations::destroy(app, intent).await?)),
+        Command::Compose(intent) => compose::compose(app, intent).await,
+        Command::EditAuthored(intent) => compose::edit_authored(app, intent).await,
+        Command::DiscardAuthored(intent) => {
+            Ok(accepted(compose::discard_authored(app, intent).await?))
+        }
         Command::Send(intent) => compose::send(app, command_id, intent).await,
-        Command::CreateAccount(intent) => accounts::create_account(app, intent).await,
-        Command::UpdateAccount(intent) => accounts::update_account(app, intent).await,
-        Command::UpdateAccountTransport(intent) => {
-            accounts::update_account_transport(app, intent).await
+        Command::CreateAccount(intent) => {
+            Ok(accepted(accounts::create_account(app, intent).await?))
         }
-        Command::SetAccountSecret(intent) => accounts::set_account_secret(app, intent).await,
-        Command::DeleteAccount(intent) => accounts::delete_account(app, intent).await,
-        Command::SetAccountLogo(intent) => accounts::set_account_logo(app, intent).await,
-        Command::CompleteOauth(intent) => accounts::complete_oauth(app, intent).await,
-        Command::UpdateSettings(intent) => settings::update_settings(app, intent).await,
-        Command::CreateSmartMailbox(intent) => {
-            smart_mailboxes::create_smart_mailbox(app, intent).await
+        Command::UpdateAccount(intent) => {
+            Ok(accepted(accounts::update_account(app, intent).await?))
         }
-        Command::UpdateSmartMailbox(intent) => {
-            smart_mailboxes::update_smart_mailbox(app, intent).await
+        Command::UpdateAccountTransport(intent) => Ok(accepted(
+            accounts::update_account_transport(app, intent).await?,
+        )),
+        Command::SetAccountSecret(intent) => {
+            Ok(accepted(accounts::set_account_secret(app, intent).await?))
         }
-        Command::DeleteSmartMailbox(intent) => {
-            smart_mailboxes::delete_smart_mailbox(app, intent).await
+        Command::DeleteAccount(intent) => {
+            Ok(accepted(accounts::delete_account(app, intent).await?))
         }
-        Command::ResetSmartMailboxes(intent) => {
-            smart_mailboxes::reset_smart_mailboxes(app, intent).await
+        Command::SetAccountLogo(intent) => {
+            Ok(accepted(accounts::set_account_logo(app, intent).await?))
         }
-        Command::CreateMailbox(intent) => mailboxes::create_mailbox(app, intent).await,
-        Command::RenameMailbox(intent) => mailboxes::rename_mailbox(app, intent).await,
-        Command::DeleteMailbox(intent) => mailboxes::delete_mailbox(app, intent).await,
-        Command::SetMailboxRole(intent) => mailboxes::set_mailbox_role(app, intent).await,
-        Command::CreateAutomationRule(intent) => automation::create_rule(app, intent).await,
-        Command::UpdateAutomationRule(intent) => automation::update_rule(app, intent).await,
-        Command::DeleteAutomationRule(intent) => automation::delete_rule(app, intent).await,
-        Command::Snooze(intent) => snooze::snooze(app, intent).await,
-        Command::Unsnooze(intent) => snooze::unsnooze(app, intent).await,
-        Command::Undo(intent) => rev_log::undo(app, intent).await,
-        Command::Redo(intent) => rev_log::redo(app, intent).await,
-        Command::SyncNow(intent) => sync::sync_now(app, intent),
-        Command::RetryOperation(intent) => operations::retry_operation(app, intent).await,
-        Command::CancelOperation(intent) => operations::cancel_operation(app, intent).await,
-        Command::Unsubscribe(intent) => unsubscribe::unsubscribe(app, intent),
-        Command::RederiveMessageMetadata(intent) => {
-            maintenance::rederive_message_metadata(app, intent).await
+        Command::CompleteOauth(intent) => {
+            Ok(accepted(accounts::complete_oauth(app, intent).await?))
         }
+        Command::UpdateSettings(intent) => {
+            Ok(accepted(settings::update_settings(app, intent).await?))
+        }
+        Command::CreateSmartMailbox(intent) => Ok(accepted(
+            smart_mailboxes::create_smart_mailbox(app, intent).await?,
+        )),
+        Command::UpdateSmartMailbox(intent) => Ok(accepted(
+            smart_mailboxes::update_smart_mailbox(app, intent).await?,
+        )),
+        Command::DeleteSmartMailbox(intent) => Ok(accepted(
+            smart_mailboxes::delete_smart_mailbox(app, intent).await?,
+        )),
+        Command::ResetSmartMailboxes(intent) => Ok(accepted(
+            smart_mailboxes::reset_smart_mailboxes(app, intent).await?,
+        )),
+        Command::CreateMailbox(intent) => {
+            Ok(accepted(mailboxes::create_mailbox(app, intent).await?))
+        }
+        Command::RenameMailbox(intent) => {
+            Ok(accepted(mailboxes::rename_mailbox(app, intent).await?))
+        }
+        Command::DeleteMailbox(intent) => {
+            Ok(accepted(mailboxes::delete_mailbox(app, intent).await?))
+        }
+        Command::SetMailboxRole(intent) => {
+            Ok(accepted(mailboxes::set_mailbox_role(app, intent).await?))
+        }
+        Command::CreateAutomationRule(intent) => {
+            Ok(accepted(automation::create_rule(app, intent).await?))
+        }
+        Command::UpdateAutomationRule(intent) => {
+            Ok(accepted(automation::update_rule(app, intent).await?))
+        }
+        Command::DeleteAutomationRule(intent) => {
+            Ok(accepted(automation::delete_rule(app, intent).await?))
+        }
+        Command::Snooze(intent) => Ok(accepted(snooze::snooze(app, intent).await?)),
+        Command::Unsnooze(intent) => Ok(accepted(snooze::unsnooze(app, intent).await?)),
+        Command::Undo(intent) => Ok(accepted(rev_log::undo(app, intent).await?)),
+        Command::Redo(intent) => Ok(accepted(rev_log::redo(app, intent).await?)),
+        Command::SyncNow(intent) => Ok(accepted(sync::sync_now(app, intent)?)),
+        Command::RetrySend(intent) => Ok(accepted(pending_work::retry_send(app, intent).await?)),
+        Command::CancelSend(intent) => Ok(accepted(pending_work::cancel_send(app, intent).await?)),
+        Command::DismissNotice(intent) => {
+            Ok(accepted(pending_work::dismiss_notice(app, intent).await?))
+        }
+        Command::Unsubscribe(intent) => Ok(accepted(unsubscribe::unsubscribe(app, intent)?)),
+        Command::RederiveMessageMetadata(intent) => Ok(accepted(
+            maintenance::rederive_message_metadata(app, intent).await?,
+        )),
     }
 }

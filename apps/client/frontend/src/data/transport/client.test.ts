@@ -98,7 +98,7 @@ describe('verbs', () => {
     client.close()
   })
 
-  test('archive resolves the role mailbox through a one-shot query, then moves', async () => {
+  test('archive resolves role mailboxes through a one-shot query, then posts a net delta', async () => {
     const { client, calls } = makeClient((url, body) => {
       if (url === '/api/command') return { generation: 4 }
       expect(body).toEqual({ mailboxCounts: { accountId: 'a1' } })
@@ -108,16 +108,32 @@ describe('verbs', () => {
           rows: [
             { accountId: 'a1', mailbox: { id: 'mb-inbox', name: 'Inbox', role: 'inbox' } },
             { accountId: 'a1', mailbox: { id: 'mb-arch', name: 'Archive', role: 'archive' } },
+            { accountId: 'a1', mailbox: { id: 'mb-work', name: 'Work', role: null } },
           ],
         },
       }
     })
     await client.archive('a1', 'm1')
     expect((commandCalls(calls)[0]!.body as { command: unknown }).command).toEqual({
-      replaceMailboxes: {
+      changeMailboxes: {
         accountId: 'a1',
         messageId: 'm1',
-        change: { mailboxIds: ['mb-arch'] },
+        add: ['mb-arch'],
+        remove: ['mb-inbox'],
+      },
+    })
+    client.close()
+  })
+
+  test('moveToMailbox computes a net delta against the current mailboxes', async () => {
+    const { client, calls } = makeClient(commandHandler({ generation: 5 }))
+    await client.moveToMailbox('a1', 'm1', 'mb-work', ['mb-inbox', 'mb-old'])
+    expect((commandCalls(calls)[0]!.body as { command: unknown }).command).toEqual({
+      changeMailboxes: {
+        accountId: 'a1',
+        messageId: 'm1',
+        add: ['mb-work'],
+        remove: ['mb-inbox', 'mb-old'],
       },
     })
     client.close()
@@ -130,8 +146,10 @@ describe('verbs', () => {
     client.close()
   })
 
-  test('send merges hold options into the request', async () => {
-    const { client, calls } = makeClient(commandHandler({ generation: 5 }))
+  test('send merges hold options and optional localId into the request', async () => {
+    const { client, calls } = makeClient((url) =>
+      url === '/api/command' ? { generation: 5, localId: 'loc-1' } : { generation: 1, data: { rows: [] } },
+    )
     const draft = {
       from: null,
       to: [],
@@ -142,28 +160,32 @@ describe('verbs', () => {
       inReplyTo: null,
       references: null,
       attachments: [],
-      draftId: 'd1',
+      draftId: 'loc-1',
     }
-    await client.send('a1', draft, { undoWindowSeconds: 30, sendAt: '2026-07-18T09:00:00Z' })
+    const res = await client.send('a1', draft, {
+      localId: 'loc-1',
+      undoWindowSeconds: 30,
+      sendAt: '2026-07-18T09:00:00Z',
+    })
+    expect(res.localId).toBe('loc-1')
     const sent = (
       commandCalls(calls)[0]!.body as {
-        command: { send: { request: Record<string, unknown> } }
+        command: { send: { localId?: string; request: Record<string, unknown> } }
       }
-    ).command.send.request
-    expect(sent.undoWindowSeconds).toBe(30)
-    expect(sent.sendAt).toBe('2026-07-18T09:00:00Z')
-    expect(sent.draftId).toBe('d1')
+    ).command.send
+    expect(sent.localId).toBe('loc-1')
+    expect(sent.request.undoWindowSeconds).toBe(30)
+    expect(sent.request.sendAt).toBe('2026-07-18T09:00:00Z')
     client.close()
   })
 
-  test('send returns the command id as the operation id — the undo cancel handle', async () => {
-    // Regression anchor for docs/issues/integrated-send-undo-broken.md: the
-    // undo countdown toast cancels via `cancelOperation` keyed by this id, and
-    // the backend adopts the send command's envelope id as the outbox
-    // operation id (verified end to end by the backend's
-    // `frontend_send_envelope_holds_flushes_and_cancels_by_command_id`).
-    const { client, calls } = makeClient(commandHandler({ generation: 5 }))
-    const { operationId } = await client.send('a1', {
+  test('send returns the backend-minted localId — the undo cancel handle', async () => {
+    const { client, calls } = makeClient((url) =>
+      url === '/api/command'
+        ? { generation: 5, localId: 'backend-local-42' }
+        : { generation: 1, data: { rows: [] } },
+    )
+    const { localId } = await client.send('a1', {
       from: null,
       to: [],
       cc: [],
@@ -173,16 +195,23 @@ describe('verbs', () => {
       inReplyTo: null,
       references: null,
       attachments: [],
-      draftId: 'd1',
+      draftId: null,
     })
-    const envelope = commandCalls(calls)[0]!.body as { id: string }
-    expect(operationId).toBe(envelope.id)
+    expect(localId).toBe('backend-local-42')
+    const sent = (
+      commandCalls(calls)[0]!.body as { command: { send: { localId?: string } } }
+    ).command.send
+    expect(sent.localId).toBeUndefined()
     client.close()
   })
 
-  test('saveDraft creates with a minted id on first save, updates after', async () => {
-    const { client, calls } = makeClient(commandHandler({ generation: 6 }))
-    const draft = {
+  test('saveDraft calls compose on first save (backend mints localId), editAuthored after', async () => {
+    const { client, calls } = makeClient((url) =>
+      url === '/api/command'
+        ? { generation: 6, localId: 'authored-99' }
+        : { generation: 1, data: { rows: [] } },
+    )
+    const content = {
       from: null,
       to: [],
       cc: [],
@@ -194,20 +223,24 @@ describe('verbs', () => {
       attachments: [],
       draftId: null,
     }
-    const first = await client.saveDraft('a1', draft)
-    expect(first.draftId.length).toBe(26)
+    const first = await client.saveDraft('a1', content)
+    expect(first.localId).toBe('authored-99')
     const created = (
       commandCalls(calls)[0]!.body as {
-        command: { createDraft: { draft: { draftId: string } } }
+        command: { compose: { accountId: string; content: Record<string, unknown> } }
       }
-    ).command.createDraft
-    expect(created.draft.draftId).toBe(first.draftId)
+    ).command.compose
+    expect(created.accountId).toBe('a1')
+    expect(created.content.subject).toBe('s')
 
-    await client.saveDraft('a1', { ...draft, draftId: first.draftId })
+    await client.saveDraft('a1', { ...content, body: 'updated' }, first.localId)
     const updated = (
-      commandCalls(calls)[1]!.body as { command: { updateDraft: { draftId: string } } }
-    ).command.updateDraft
-    expect(updated.draftId).toBe(first.draftId)
+      commandCalls(calls)[1]!.body as {
+        command: { editAuthored: { accountId: string; localId: string; content: { body: string } } }
+      }
+    ).command.editAuthored
+    expect(updated.localId).toBe('authored-99')
+    expect(updated.content.body).toBe('updated')
     client.close()
   })
 })

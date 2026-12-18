@@ -8,7 +8,7 @@ import type { MailboxCountsQuery } from "./MailboxCountsQuery";
 import type { MessageDetailQuery } from "./MessageDetailQuery";
 import type { MessageRawSourceQuery } from "./MessageRawSourceQuery";
 import type { OauthStartQuery } from "./OauthStartQuery";
-import type { PendingOperationsQuery } from "./PendingOperationsQuery";
+import type { PendingWorkQuery } from "./PendingWorkQuery";
 import type { RevLogQuery } from "./RevLogQuery";
 import type { SenderAddressesQuery } from "./SenderAddressesQuery";
 import type { SmartMailboxesQuery } from "./SmartMailboxesQuery";
@@ -24,4 +24,4 @@ import type { VerifyAccountQuery } from "./VerifyAccountQuery";
  * separate family: a search result is a mail list like any other, windowed
  * and sorted the same way.
  */
-export type Query = { "mailList": MailListQuery } | { "thread": ThreadQuery } | { "messageDetail": MessageDetailQuery } | { "messageRawSource": MessageRawSourceQuery } | { "mailboxCounts": MailboxCountsQuery } | { "accounts": AccountsQuery } | { "accountSettings": AccountSettingsQuery } | { "verifyAccount": VerifyAccountQuery } | { "oauthStart": OauthStartQuery } | { "pendingOperations": PendingOperationsQuery } | { "appSettings": AppSettingsQuery } | { "smartMailboxes": SmartMailboxesQuery } | { "tags": TagsQuery } | { "automationRulePreview": AutomationRulePreviewQuery } | { "revLog": RevLogQuery } | { "senderAddresses": SenderAddressesQuery };
+export type Query = { "mailList": MailListQuery } | { "thread": ThreadQuery } | { "messageDetail": MessageDetailQuery } | { "messageRawSource": MessageRawSourceQuery } | { "mailboxCounts": MailboxCountsQuery } | { "accounts": AccountsQuery } | { "accountSettings": AccountSettingsQuery } | { "verifyAccount": VerifyAccountQuery } | { "oauthStart": OauthStartQuery } | { "pendingWork": PendingWorkQuery } | { "appSettings": AppSettingsQuery } | { "smartMailboxes": SmartMailboxesQuery } | { "tags": TagsQuery } | { "automationRulePreview": AutomationRulePreviewQuery } | { "revLog": RevLogQuery } | { "senderAddresses": SenderAddressesQuery };

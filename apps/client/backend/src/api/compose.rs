@@ -1,12 +1,13 @@
-//! The compose family: draft commands, send, and the sender-address
-//! autocomplete corpus (`L2-authored-mail`).
+//! The compose family: authored-message lifecycle (`compose`, `editAuthored`,
+//! `discardAuthored`, `send`) with backend-minted `LocalId`s (`L2-authored-mail`),
+//! plus the sender-address autocomplete corpus.
 
 use base64::Engine as _;
 use posthaste_client_models::{
-    CreateDraftIntent, DiscardDraftIntent, SendIntent, SenderAddressRow, SenderAddressesQuery,
-    SenderAddressesResult, UpdateDraftIntent,
+    CommandAccepted, ComposeIntent, DiscardAuthoredIntent, EditAuthoredIntent, SendIntent,
+    SenderAddressRow, SenderAddressesQuery, SenderAddressesResult,
 };
-use posthaste_domain_model::{AccountId, Id, Recipient, SendMessageRequest, Timestamp};
+use posthaste_domain_model::{AccountId, Id, MessageId, Recipient, SendMessageRequest, Timestamp};
 use posthaste_kernel::UserEvent;
 use posthaste_planner::UserChange;
 use posthaste_port::{AttachmentRef, Content, ContentHeaders};
@@ -18,44 +19,70 @@ use crate::AppState;
 
 const DEFAULT_UNDO_WINDOW_SECS: u32 = 5;
 
-pub(crate) async fn create_draft(
+pub(crate) async fn compose(
     app: &AppState,
-    intent: CreateDraftIntent,
-) -> Result<u64, ApiFailure> {
+    intent: ComposeIntent,
+) -> Result<CommandAccepted, ApiFailure> {
     scoped_accounts(app, Some(&intent.account_id))?;
-    let local = match intent
-        .draft
-        .draft_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(key) => LocalId::new(key)?,
-        None => LocalId::new(Id::generate().to_string())?,
-    };
-    let content = request_to_content(app, &intent.account_id, &intent.draft).await?;
-    upsert_draft(app, &intent.account_id, local, content).await
+    let local = LocalId::new(Id::generate().to_string())?;
+    let content = request_to_content(app, &intent.account_id, &intent.content).await?;
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
+            &intent.account_id,
+            UserEvent::Compose {
+                local: local.clone(),
+                content,
+            },
+        )
+        .await?;
+    Ok(CommandAccepted {
+        generation,
+        local_id: Some(local.as_str().to_string()),
+    })
 }
 
-pub(crate) async fn update_draft(
+pub(crate) async fn edit_authored(
     app: &AppState,
-    intent: UpdateDraftIntent,
-) -> Result<u64, ApiFailure> {
+    intent: EditAuthoredIntent,
+) -> Result<CommandAccepted, ApiFailure> {
     scoped_accounts(app, Some(&intent.account_id))?;
-    let local = LocalId::new(intent.draft_id.as_str())?;
-    let content = request_to_content(app, &intent.account_id, &intent.draft).await?;
-    upsert_draft(app, &intent.account_id, local, content).await
-}
-
-pub(crate) async fn discard_draft(
-    app: &AppState,
-    intent: DiscardDraftIntent,
-) -> Result<u64, ApiFailure> {
-    scoped_accounts(app, Some(&intent.account_id))?;
-    let mid = posthaste_domain_model::MessageId::new(intent.draft_id.as_str())?;
+    let mid = MessageId::new(intent.local_id.as_str())?;
     let local = LocalId::new(mid.as_str())?;
-    let existing = find_authored(app, &intent.account_id, &local).await?;
-    if existing.is_some() {
+    let authored = find_authored(app, &intent.account_id, &local)
+        .await?
+        .ok_or_else(|| ApiFailure::unknown_id(format!("authored {}", local.as_str())))?;
+    let content = request_to_content(app, &intent.account_id, &intent.content).await?;
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
+            &intent.account_id,
+            UserEvent::Send {
+                local: local.clone(),
+                event: SendEvent::Edit {
+                    content,
+                    rev: authored.rev,
+                },
+            },
+        )
+        .await?;
+    Ok(CommandAccepted {
+        generation,
+        local_id: Some(local.as_str().to_string()),
+    })
+}
+
+pub(crate) async fn discard_authored(
+    app: &AppState,
+    intent: DiscardAuthoredIntent,
+) -> Result<u64, ApiFailure> {
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let mid = MessageId::new(intent.local_id.as_str())?;
+    let local = LocalId::new(mid.as_str())?;
+    if find_authored(app, &intent.account_id, &local)
+        .await?
+        .is_some()
+    {
         let (_, generation) = app
             .supervisor
             .submit_user(
@@ -86,64 +113,40 @@ pub(crate) async fn send(
     app: &AppState,
     command_id: &str,
     intent: SendIntent,
-) -> Result<u64, ApiFailure> {
+) -> Result<CommandAccepted, ApiFailure> {
     scoped_accounts(app, Some(&intent.account_id))?;
-    // Use `command_id` as the send's LocalId so the Slice 8b frontend's Undo
-    // Send toast can cancel by command_id (and cross-restart retries dedup on
-    // the same LocalId). If an originating local draft exists under `draft_id`,
-    // consume it in-place first so no duplicate draft row survives.
-    let local = LocalId::new(command_id)?;
-
     let content = request_to_content(app, &intent.account_id, &intent.request).await?;
     let when = resolve_when(&intent.request);
 
-    if let Some(draft_key) = intent
-        .request
-        .draft_id
+    let local = match intent
+        .local_id
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != command_id)
+        .filter(|s| !s.is_empty())
     {
-        if let Ok(draft_local) = LocalId::new(draft_key) {
-            if let Some(prior) = find_authored(app, &intent.account_id, &draft_local).await? {
-                if prior.send == SendState::Composing {
-                    let _ = app
-                        .supervisor
-                        .submit_user(
-                            &intent.account_id,
-                            UserEvent::Send {
-                                local: draft_local,
-                                event: SendEvent::Discard,
+        Some(existing_id) => {
+            let local = LocalId::new(existing_id)?;
+            let authored = find_authored(app, &intent.account_id, &local)
+                .await?
+                .ok_or_else(|| ApiFailure::unknown_id(format!("authored {}", local.as_str())))?;
+            if authored.send == SendState::Composing {
+                app.supervisor
+                    .submit_user(
+                        &intent.account_id,
+                        UserEvent::Send {
+                            local: local.clone(),
+                            event: SendEvent::Edit {
+                                content,
+                                rev: authored.rev,
                             },
-                        )
-                        .await;
-                }
-            }
-        }
-    }
-
-    let existing = find_authored(app, &intent.account_id, &local).await?;
-    match existing {
-        Some(authored) if authored.send == SendState::Composing => {
-            app.supervisor
-                .submit_user(
-                    &intent.account_id,
-                    UserEvent::Send {
-                        local: local.clone(),
-                        event: SendEvent::Edit {
-                            content,
-                            rev: authored.rev,
                         },
-                    },
-                )
-                .await?;
-        }
-        Some(_) => {
-            // Already held, sending, delivered, failed, or uncertain: treat
-            // duplicate send command idempotently.
-            return Ok(app.events.generation());
+                    )
+                    .await?;
+            }
+            local
         }
         None => {
+            let local = LocalId::new(command_id)?;
             app.supervisor
                 .submit_user(
                     &intent.account_id,
@@ -153,15 +156,16 @@ pub(crate) async fn send(
                     },
                 )
                 .await?;
+            local
         }
-    }
+    };
 
     let (_, generation) = app
         .supervisor
         .submit_user(
             &intent.account_id,
             UserEvent::Send {
-                local,
+                local: local.clone(),
                 event: SendEvent::Send { when },
             },
         )
@@ -186,7 +190,10 @@ pub(crate) async fn send(
         .await;
     }
 
-    Ok(generation)
+    Ok(CommandAccepted {
+        generation,
+        local_id: Some(local.as_str().to_string()),
+    })
 }
 
 pub(crate) fn evaluate_sender_addresses(
@@ -206,26 +213,6 @@ pub(crate) fn evaluate_sender_addresses(
         })
         .collect();
     Ok(SenderAddressesResult { rows })
-}
-
-async fn upsert_draft(
-    app: &AppState,
-    account_id: &AccountId,
-    local: LocalId,
-    content: Content,
-) -> Result<u64, ApiFailure> {
-    let event = match find_authored(app, account_id, &local).await? {
-        Some(authored) => UserEvent::Send {
-            local,
-            event: SendEvent::Edit {
-                content,
-                rev: authored.rev,
-            },
-        },
-        None => UserEvent::Compose { local, content },
-    };
-    let (_, generation) = app.supervisor.submit_user(account_id, event).await?;
-    Ok(generation)
 }
 
 async fn find_authored(

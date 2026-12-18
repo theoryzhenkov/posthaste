@@ -14,7 +14,7 @@ import type {
   MailListResult,
   MailboxCountsResult,
   MessageDetailResult,
-  PendingOperationsResult,
+  PendingWorkResult,
   ThreadView,
 } from "@posthaste/protocol/gen";
 
@@ -188,19 +188,19 @@ export const getBlob = defineOperation({
   },
 });
 
-export const listPendingOperations = defineOperation({
-  mcpName: "list_pending_operations",
-  title: "List pending operations",
+export const listPendingWork = defineOperation({
+  mcpName: "list_pending_work",
+  title: "List pending work",
   description:
-    "Read the outbox: accepted commands awaiting or past provider settlement, with state, attempts, and last error — how a caller observes a command's eventual verdict.",
+    "Read pending kernel work: active authored sends, queued offline patches, pending mailbox requests, and dismissible notices — how a caller observes a command's eventual verdict.",
   mutates: false,
-  cli: { path: ["operations", "list"] },
+  cli: { path: ["pending", "list"] },
   argSchema: {
     accountId: z.string().optional().describe("Restrict to one account"),
   },
   handler: (conn, args) =>
-    runQuery<PendingOperationsResult>(conn, {
-      pendingOperations: { accountId: args.accountId ?? null },
+    runQuery<PendingWorkResult>(conn, {
+      pendingWork: { accountId: args.accountId ?? null },
     }),
 });
 
@@ -238,7 +238,7 @@ export const readOperations = [
   getMessage,
   getThread,
   getBlob,
-  listPendingOperations,
+  listPendingWork,
   getAppSettings,
   getAccountSettings,
 ];

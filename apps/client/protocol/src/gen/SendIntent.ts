@@ -3,7 +3,12 @@ import type { AccountId } from "./AccountId";
 import type { SendMessageRequest } from "./SendMessageRequest";
 
 /**
- * Content for [`crate::Command::Send`]. Hold semantics (undo-send window,
- * send-later time, originating draft) travel inside the request itself.
+ * Content for [`crate::Command::Send`].
+ *
+ * When `localId` names an existing `Composing` draft, the backend updates its
+ * content and transitions that same entity to `Held` (never leaving a twin
+ * draft). When `localId` is absent, the backend mints one and returns it in
+ * [`crate::CommandAccepted::local_id`] so the caller can cancel or retry the
+ * send by that `localId`.
  */
-export type SendIntent = { accountId: AccountId, request: SendMessageRequest, };
+export type SendIntent = { accountId: AccountId, localId?: string | null, request: SendMessageRequest, };

@@ -1,13 +1,17 @@
 /**
- * Outbox: pending and failed local-first operations across accounts.
+ * Outbox: active sends, pending offline changes, and dismissible kernel notices.
  *
- * Reads the `pendingOperations` family (all accounts when unscoped).
- * Successful operations settle and disappear; what remains here is
- * in-flight, retrying, or failed work. Retry and discard are the
- * `retryOperation` / `cancelOperation` commands.
+ * Reads the `pendingWork` family (all accounts when unscoped). Active sends
+ * expose `retrySend` / `cancelSend`; notices expose `dismissNotice`; queued
+ * patches and mailbox requests settle automatically once the account reconnects.
  */
-import type { OperationKind, OperationState, PendingOperationRow } from '@/gen'
-import { useCommands, usePendingOperations } from '@/data'
+import type {
+  AuthoredSendState,
+  MailboxRequestKind,
+  PendingAuthoredRow,
+  PendingPatchKind,
+} from '@/gen'
+import { useCommands, usePendingWork } from '@/data'
 import { notifyFromError } from '@/data/notifications/notifyFromError'
 import { now as currentTime } from '@/lib/ambient/time'
 
@@ -32,77 +36,80 @@ function formatScheduledTime(sendAt: string): string {
   })
 }
 
-/**
- * A queued send that is being HELD for a future `sendAt` (the undo-send
- * hold): shown honestly as scheduled, with the local-first caveat, and
- * cancelable (the ✕ discard) while still queued.
- */
-function scheduledFor(operation: PendingOperationRow): string | null {
-  if (
-    operation.kind !== 'send' ||
-    operation.state !== 'pending' ||
-    !operation.sendAt
-  ) {
+function scheduledFor(row: PendingAuthoredRow): string | null {
+  if (row.state !== 'held' || !row.sendAt) {
     return null
   }
-  return formatScheduledTime(operation.sendAt)
+  return formatScheduledTime(row.sendAt)
 }
 
-const KIND_LABELS: Record<OperationKind, string> = {
-  setKeywords: 'Flag change',
-  replaceMailboxes: 'Move',
-  destroy: 'Delete',
-  draftCreate: 'Draft',
-  draftUpdate: 'Draft edit',
-  draftDelete: 'Draft deletion',
-  send: 'Send',
-}
-
-const STATE_TONE: Record<OperationState, string> = {
-  pending: 'text-amber-700 border-amber-500/30 bg-amber-500/10',
-  inflight: 'text-blue-700 border-blue-500/30 bg-blue-500/10',
-  applied: 'text-emerald-700 border-emerald-500/30 bg-emerald-500/10',
+const SEND_STATE_TONE: Record<AuthoredSendState, string> = {
+  held: 'text-amber-700 border-amber-500/30 bg-amber-500/10',
+  sending: 'text-blue-700 border-blue-500/30 bg-blue-500/10',
+  uncertain: 'text-orange-700 border-orange-500/40 bg-orange-500/10',
   failed: 'text-rose-700 border-rose-500/30 bg-rose-500/10',
-  dispatchUncertain: 'text-orange-700 border-orange-500/40 bg-orange-500/10',
 }
 
-const STATE_LABELS: Record<OperationState, string> = {
-  pending: 'Queued',
-  inflight: 'Sending',
-  applied: 'Done',
+const SEND_STATE_LABELS: Record<AuthoredSendState, string> = {
+  held: 'Queued',
+  sending: 'Sending',
+  uncertain: 'May not have sent',
   failed: 'Failed',
-  dispatchUncertain: 'May not have sent',
 }
 
-/** Operation states the user can explicitly retry (re-dispatch). */
-function isRetryable(state: OperationState): boolean {
-  return state === 'failed' || state === 'dispatchUncertain'
+const PATCH_KIND_LABELS: Record<PendingPatchKind, string> = {
+  changeKeywords: 'Flag / tag change',
+  changeMailboxes: 'Mailbox move',
+  change: 'Message change',
+  destroy: 'Delete',
 }
 
-/** Operation states the user can discard (yank from the outbox). */
-function isDiscardable(state: OperationState): boolean {
-  return (
-    state === 'failed' || state === 'pending' || state === 'dispatchUncertain'
-  )
+const MAILBOX_REQUEST_LABELS: Record<MailboxRequestKind, string> = {
+  create: 'Create mailbox',
+  rename: 'Rename mailbox',
+  delete: 'Delete mailbox',
+}
+
+function isRetryable(state: AuthoredSendState): boolean {
+  return state === 'failed' || state === 'uncertain'
+}
+
+function isCancelable(state: AuthoredSendState): boolean {
+  return state === 'held' || state === 'failed' || state === 'uncertain'
 }
 
 export function OutboxPane() {
-  const operationsQuery = usePendingOperations()
+  const pendingQuery = usePendingWork()
   const commands = useCommands()
-  const entries = operationsQuery.data?.rows ?? []
+  const authored = pendingQuery.data?.authored ?? []
+  const patches = pendingQuery.data?.patches ?? []
+  const mailboxRequests = pendingQuery.data?.mailboxRequests ?? []
+  const notices = pendingQuery.data?.notices ?? []
+  const isEmpty =
+    authored.length === 0 &&
+    patches.length === 0 &&
+    mailboxRequests.length === 0 &&
+    notices.length === 0
 
-  const discard = (accountId: string, operationId: string) => {
+  const cancelSend = (accountId: string, localId: string) => {
     void commands
-      .run({ cancelOperation: { accountId, operationId } })
+      .cancelSend(accountId, localId)
       .catch((error: unknown) =>
-        notifyFromError(error, "Couldn't discard the operation"),
+        notifyFromError(error, "Couldn't cancel the send"),
       )
   }
-  const retry = (accountId: string, operationId: string) => {
+  const retrySend = (accountId: string, localId: string) => {
     void commands
-      .run({ retryOperation: { accountId, operationId } })
+      .retrySend(accountId, localId)
       .catch((error: unknown) =>
-        notifyFromError(error, "Couldn't retry the operation"),
+        notifyFromError(error, "Couldn't retry the send"),
+      )
+  }
+  const dismissNotice = (accountId: string, noticeId: number) => {
+    void commands
+      .dismissNotice(accountId, noticeId)
+      .catch((error: unknown) =>
+        notifyFromError(error, "Couldn't dismiss the notice"),
       )
   }
 
@@ -110,78 +117,182 @@ export function OutboxPane() {
     <SettingsPage>
       <SettingsPageHeader
         title="Outbox"
-        description="Changes made while offline are queued here and sent when your accounts reconnect."
+        description="Pending sends, offline changes, and sync notices across your accounts."
       />
-      {entries.length === 0 ? (
+      {isEmpty ? (
         <p className="text-[13px] text-muted-foreground">Nothing queued.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {entries.map((operation) => {
-            const parked = operation.state === 'dispatchUncertain'
-            const scheduled = scheduledFor(operation)
-            return (
-              <li
-                key={operation.id}
-                className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${
-                  parked
-                    ? 'border-orange-500/40 bg-orange-500/5'
-                    : 'border-border/70'
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-foreground">
-                    {KIND_LABELS[operation.kind]}
-                  </p>
-                  {parked ? (
-                    <p className="mt-0.5 text-[12px] text-orange-700">
-                      This message may or may not have been delivered. Retry to
-                      re-send it (duplicates are prevented where the provider
-                      supports it), or discard it.
-                    </p>
-                  ) : null}
-                  {scheduled ? (
-                    <p className="mt-0.5 text-[12px] text-muted-foreground">
-                      Scheduled for {scheduled} — sends when Posthaste is open.
-                      Discard to cancel.
-                    </p>
-                  ) : null}
-                  {operation.lastError ? (
-                    <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-                      {operation.lastError}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {isRetryable(operation.state) ? (
-                    <button
-                      type="button"
-                      className="rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
-                      onClick={() => retry(operation.accountId, operation.id)}
-                    >
-                      Retry
-                    </button>
-                  ) : null}
-                  {isDiscardable(operation.state) ? (
-                    <button
-                      type="button"
-                      aria-label="Discard operation"
-                      title="Discard"
-                      className="rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted"
-                      onClick={() => discard(operation.accountId, operation.id)}
-                    >
-                      ✕
-                    </button>
-                  ) : null}
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATE_TONE[operation.state]}`}
+        <div className="flex flex-col gap-5">
+          {notices.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Notices
+              </h3>
+              <ul className="flex flex-col gap-2">
+                {notices.map((notice) => (
+                  <li
+                    key={`${notice.accountId}:${notice.id}`}
+                    className="flex items-start justify-between gap-3 rounded-md border border-orange-500/40 bg-orange-500/5 px-3 py-2"
                   >
-                    {STATE_LABELS[operation.state]}
-                  </span>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-foreground">
+                        {notice.message}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {notice.kind}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+                      onClick={() => dismissNotice(notice.accountId, notice.id)}
+                    >
+                      Dismiss
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {authored.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Outgoing mail
+              </h3>
+              <ul className="flex flex-col gap-2">
+                {authored.map((row) => {
+                  const uncertain = row.state === 'uncertain'
+                  const scheduled = scheduledFor(row)
+                  const title = row.subject.trim() || '(no subject)'
+                  return (
+                    <li
+                      key={`${row.accountId}:${row.localId}`}
+                      className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${
+                        uncertain
+                          ? 'border-orange-500/40 bg-orange-500/5'
+                          : 'border-border/70'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-foreground">
+                          {title}
+                        </p>
+                        {row.to.length > 0 ? (
+                          <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                            To: {row.to.join(', ')}
+                          </p>
+                        ) : null}
+                        {uncertain ? (
+                          <p className="mt-0.5 text-[12px] text-orange-700">
+                            This message may or may not have been delivered.
+                            Retry to re-send it, or cancel to move it back to
+                            Drafts.
+                          </p>
+                        ) : null}
+                        {scheduled ? (
+                          <p className="mt-0.5 text-[12px] text-muted-foreground">
+                            Scheduled for {scheduled} — sends when Posthaste is
+                            open. Cancel to return to Drafts.
+                          </p>
+                        ) : null}
+                        {row.lastError ? (
+                          <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                            {row.lastError}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {isRetryable(row.state) ? (
+                          <button
+                            type="button"
+                            className="rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+                            onClick={() =>
+                              retrySend(row.accountId, row.localId)
+                            }
+                          >
+                            Retry
+                          </button>
+                        ) : null}
+                        {isCancelable(row.state) ? (
+                          <button
+                            type="button"
+                            aria-label="Cancel send"
+                            title="Cancel send"
+                            className="rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted"
+                            onClick={() =>
+                              cancelSend(row.accountId, row.localId)
+                            }
+                          >
+                            ✕
+                          </button>
+                        ) : null}
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${SEND_STATE_TONE[row.state]}`}
+                        >
+                          {SEND_STATE_LABELS[row.state]}
+                        </span>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {patches.length > 0 || mailboxRequests.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Pending sync changes
+              </h3>
+              <ul className="flex flex-col gap-2">
+                {patches.map((patch) => (
+                  <li
+                    key={`patch:${patch.accountId}:${patch.targetKind}:${patch.targetId}:${patch.kind}`}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-foreground">
+                        {PATCH_KIND_LABELS[patch.kind]}
+                      </p>
+                      <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                        Message {patch.targetId}
+                        {patch.attempts > 0
+                          ? ` · ${patch.attempts} ${patch.attempts === 1 ? 'attempt' : 'attempts'}`
+                          : ''}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                      Syncing
+                    </span>
+                  </li>
+                ))}
+                {mailboxRequests.map((req) => (
+                  <li
+                    key={`mb:${req.accountId}:${req.requestId}`}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-foreground">
+                        {MAILBOX_REQUEST_LABELS[req.kind]}
+                        {req.name ? ` “${req.name}”` : ''}
+                      </p>
+                      {req.attempts > 0 ? (
+                        <p className="mt-0.5 text-[12px] text-muted-foreground">
+                          {req.attempts}{' '}
+                          {req.attempts === 1 ? 'attempt' : 'attempts'}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                      Syncing
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       )}
     </SettingsPage>
   )

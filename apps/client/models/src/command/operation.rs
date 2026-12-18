@@ -1,29 +1,37 @@
-//! Outbox-operation intents: retry and cancel, targeting rows of the
-//! pending-operations query.
+//! Authored-send control and notice dismissal intents (`L2-authored-mail`,
+//! `L2-driver`).
 
 use posthaste_domain_model as domain;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Target for [`crate::Command::RetryOperation`]: put a failed or parked
-/// operation back in the flush queue.
+/// Target for [`crate::Command::RetrySend`]: re-arms a `Failed` or `Uncertain`
+/// authored send.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct RetryOperationIntent {
+pub struct RetrySendIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
-    #[ts(as = "crate::mirror::OperationId")]
-    pub operation_id: domain::OperationId,
+    pub local_id: String,
 }
 
-/// Target for [`crate::Command::CancelOperation`]: discard a pending
-/// operation and roll back its overlay effect (a held send inside its undo
-/// window cancels this way).
+/// Target for [`crate::Command::CancelSend`]: cancels a `Held` send back to
+/// `Composing` (restoring the draft in place) or discards a `Failed` /
+/// `Uncertain` send.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct CancelOperationIntent {
+pub struct CancelSendIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
-    #[ts(as = "crate::mirror::OperationId")]
-    pub operation_id: domain::OperationId,
+    pub local_id: String,
+}
+
+/// Target for [`crate::Command::DismissNotice`]: deletes one kernel notice.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DismissNoticeIntent {
+    #[ts(as = "crate::mirror::AccountId")]
+    pub account_id: domain::AccountId,
+    #[ts(type = "number")]
+    pub notice_id: i64,
 }

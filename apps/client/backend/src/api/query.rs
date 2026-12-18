@@ -8,7 +8,7 @@ use posthaste_client_models::{Query, QueryEnvelope};
 
 use super::{
     accounts, automation, compose, decode_json, mail_list, mailboxes, message_detail, offload_read,
-    operations, rev_log, settings, smart_mailboxes, tags, thread, to_value, ApiFailure, ApiState,
+    pending_work, rev_log, settings, smart_mailboxes, tags, thread, to_value, ApiFailure, ApiState,
 };
 use crate::AppState;
 
@@ -53,11 +53,9 @@ async fn evaluate_query(app: &AppState, query: Query) -> Result<serde_json::Valu
             to_value(accounts::evaluate_verify_account(app, query).await?)?
         }
         Query::OauthStart(query) => to_value(accounts::evaluate_oauth_start(app, query)?)?,
-        Query::PendingOperations(query) => {
+        Query::PendingWork(query) => {
             let app = app.clone();
-            to_value(
-                offload_read(move || operations::evaluate_pending_operations(&app, query)).await?,
-            )?
+            to_value(offload_read(move || pending_work::evaluate_pending_work(&app, query)).await?)?
         }
         Query::AppSettings(query) => to_value(settings::evaluate_app_settings(app, query)?)?,
         Query::SmartMailboxes(query) => {

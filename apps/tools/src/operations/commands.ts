@@ -1,8 +1,9 @@
 // Write operations: each renders one POST /command typed intent. Every write
 // mints a fresh idempotency id (ULID) unless the caller passes `id` — passing
 // the same id again is a safe retry, never a duplicate. The result is
-// `{id, generation}`: acceptance means recorded-and-visible at that
-// generation; the provider verdict is observed via list_pending_operations.
+// `{id, generation}` (plus `localId` for authored sends): acceptance means
+// recorded-and-visible at that generation; the provider verdict is observed
+// via list_pending_work.
 
 import { z } from "zod";
 
@@ -30,9 +31,13 @@ async function submit(
   conn: Connection,
   command: Command,
   id: string | undefined,
-): Promise<{ id: string; generation: number }> {
+): Promise<{ id: string; generation: number; localId?: string }> {
   const accepted = await runCommand(conn, command, id);
-  return { id: accepted.id, generation: accepted.generation };
+  return {
+    id: accepted.id,
+    generation: accepted.generation,
+    ...(accepted.localId !== undefined ? { localId: accepted.localId } : {}),
+  };
 }
 
 /** Parse `Name <a@b>` / bare-address strings into typed recipients. */
@@ -79,34 +84,39 @@ export const setKeywords = defineOperation({
   },
 });
 
-export const moveToMailbox = defineOperation({
-  mcpName: "move_to_mailbox",
-  title: "Move to mailbox (WRITE)",
+export const changeMailboxes = defineOperation({
+  mcpName: "change_mailboxes",
+  title: "Change mailboxes (WRITE)",
   description:
-    "WRITE: move a message by replacing its mailbox memberships with the given mailbox ids.",
+    "WRITE: add and/or remove mailbox memberships on one message as a net delta, preserving untouched mailboxes.",
   mutates: true,
   cli: { path: ["move"], primary: "messageId" },
   argSchema: {
     accountId: z.string().describe("The account the message belongs to"),
     messageId: z.string().describe("The message id"),
-    mailboxIds: z
-      .array(z.string())
-      .min(1)
-      .describe("The full new mailbox membership (usually one destination id)"),
+    add: z.array(z.string()).optional().describe("Mailbox ids to add"),
+    remove: z.array(z.string()).optional().describe("Mailbox ids to remove"),
     ...idField,
   },
-  handler: (conn, args) =>
-    submit(
+  handler: async (conn, args) => {
+    const add = args.add ?? [];
+    const remove = args.remove ?? [];
+    if (add.length === 0 && remove.length === 0) {
+      throw new Error("change_mailboxes requires at least one mailbox to add or remove");
+    }
+    return submit(
       conn,
       {
-        replaceMailboxes: {
+        changeMailboxes: {
           accountId: args.accountId,
           messageId: args.messageId,
-          change: { mailboxIds: args.mailboxIds },
+          add,
+          remove,
         },
       },
       args.id,
-    ),
+    );
+  },
 });
 
 export const destroyMessage = defineOperation({
@@ -345,7 +355,7 @@ export const triggerSync = defineOperation({
 
 export const writeOperations = [
   setKeywords,
-  moveToMailbox,
+  changeMailboxes,
   destroyMessage,
   createMailbox,
   renameMailbox,
