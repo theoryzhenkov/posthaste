@@ -1,51 +1,63 @@
-//! A managed mock Gmail IMAP server fixture for end-to-end provider-parity
-//! tests.
+//! A managed mock Gmail IMAP + SMTP server fixture for end-to-end
+//! provider-wire tests.
 //!
 //! [`GmailImapFixture`] spawns a stateful, multi-connection mock Gmail IMAP
-//! server on a loopback port. Unlike the focused single-shot protocol mock in
-//! `posthaste-imap`'s discovery tests (which asserts capability negotiation and
-//! FETCH parsing in isolation), this fixture answers the full discovery + sync +
-//! mutation command set the real gateway drives across several connections,
-//! so an account-against-the-fixture -> sync -> store -> projection test
-//! exercises the Gmail IMAP path end to end (mirroring the JMAP live test).
+//! server (plus a permissive SMTP submission endpoint) on loopback ports. It
+//! answers the full command set the mail kernel's Gmail adapter
+//! (`posthaste-gmail`) drives, so an account-against-the-fixture -> driver ->
+//! kernel store -> view test exercises the Gmail path end to end with no real
+//! server.
 //!
 //! The server holds a shared [`MailModel`] (behind a mutex) modeling Gmail's
 //! **label** semantics: one message store where each message carries a label
-//! set, and mailboxes are views over labels — `INBOX` is the `\Inbox` label,
-//! `[Gmail]/Starred` is `\Starred`, `[Gmail]/All Mail` is every live message
-//! not in Trash/Spam. Mutation commands are modeled Gmail-faithfully:
+//! set and a flag set, and mailboxes are views over labels — `INBOX` is the
+//! `\Inbox` label, `[Gmail]/Starred` is `\Starred`, a custom label is the
+//! mailbox of the same name, and `[Gmail]/All Mail` is every live message not
+//! in Trash/Spam (drafts included, as on real Gmail). Commands are modeled
+//! Gmail-faithfully:
 //!
-//! - `UID STORE +FLAGS (\Deleted)` marks the message deleted *in the selected
-//!   mailbox only* (no visible effect on its own — exactly real Gmail).
+//! - `UID SEARCH` honors `UNDELETED`, `X-GM-MSGID <n>` (including `OR`
+//!   chains), and `X-GM-RAW "rfc822msgid:<id>"` — the adapter's locate and
+//!   sent-ensure probes.
+//! - `UID FETCH` returns exactly the requested data items (`UID`, `FLAGS`,
+//!   `MODSEQ`, `RFC822.SIZE`, `RFC822.HEADER`, `X-GM-MSGID`, `X-GM-THRID`,
+//!   `X-GM-LABELS`; `BODYSTRUCTURE` is not modeled and is omitted), and a
+//!   `(CHANGEDSINCE <modseq>)` modifier narrows it to the CONDSTORE delta.
+//! - `UID STORE ±X-GM-LABELS (...)` adds/removes labels (removing `\Inbox`
+//!   == archive) and `UID STORE ±FLAGS (...)` adds/removes flags; both
+//!   advance the MODSEQ of the messages they change and answer with an
+//!   untagged `FETCH (UID <n> MODSEQ (<m>))` per message (RFC 7162).
+//!   `\Deleted` is tracked per selected mailbox and has no visible effect
+//!   on its own — exactly real Gmail.
 //! - `UID EXPUNGE` of a `\Deleted`-marked message removes the selected
 //!   mailbox's label (expunge-from-INBOX == archive); expunging from All Mail,
-//!   Trash, or Spam deletes the message permanently.
+//!   Trash, Spam, or Drafts deletes the message permanently.
 //! - `UID COPY`/`UID MOVE` add the target mailbox's label; copying or moving
 //!   into Trash/Spam **strips every other label** (real Gmail does this), so a
 //!   trashed message leaves INBOX/All Mail/Starred immediately.
+//! - SMTP submissions are recorded and, with Gmail semantics, auto-placed in
+//!   Sent (real Gmail SMTP does this; a client `APPEND` would be the classic
+//!   duplicate).
 //!
-//! Every label change advances the mailbox-shared MODSEQ and records
-//! per-mailbox vanished UIDs, so the next sync observes mutations through the
-//! real CONDSTORE / QRESYNC delta path (`ENABLE QRESYNC` -> `UID FETCH 1:*
-//! (CHANGEDSINCE <modseq> VANISHED)` -> changed `FETCH`es + `* VANISHED
-//! (EARLIER) <uids>`), and tests can assert the exact wire commands the
-//! gateway issued via [`GmailImapFixture::commands`].
+//! Every label or flag change advances the account-global MODSEQ, so the next
+//! pull observes mutations through the real CONDSTORE delta path
+//! (`EXAMINE ... (CONDSTORE)` -> `UID FETCH 1:* (...) (CHANGEDSINCE <modseq>)`),
+//! and tests can assert the exact wire commands the adapter issued via
+//! [`GmailImapFixture::commands`].
 //!
-//! Scope: [`GmailImapFixture::start`] advertises `X-GM-EXT-1` + `CONDSTORE` +
-//! `QRESYNC`, while [`GmailImapFixture::start_condstore_only`] is
-//! Gmail-faithful — real Gmail advertises **only** `CONDSTORE` — so it drives
-//! the executor's CONDSTORE-only delta path (`UID FETCH ... (CHANGEDSINCE ...)`
-//! without `VANISHED`, plus a header-free `UID SEARCH UNDELETED` for deletion
-//! reconciliation). [`GmailImapFixture::start_generic_uidplus`] and
-//! [`GmailImapFixture::start_generic_without_uidplus`] are plain-IMAP variants
-//! (no Gmail extensions, no label stripping) for the generic move/expunge
-//! wire tests. Per RFC 7162 the mock only emits `* VANISHED` when the client
-//! used the `VANISHED` fetch modifier, and rejects that modifier with `BAD`
-//! when QRESYNC is not advertised. No variant advertises `IDLE`, so the
-//! gateway does not start a background IMAP IDLE push stream and the explicit
-//! `sync_account` trigger drives a deterministic sync. Plain `EXPUNGE` and
-//! `CLOSE` are answered with `BAD` on purpose: the adapter must never issue
-//! the RFC 4315 mailbox-wide expunge, and a regression fails loudly here.
+//! Scope: [`GmailImapFixture::start_condstore_only`] is Gmail-faithful — real
+//! Gmail advertises `CONDSTORE` but never `QRESYNC`.
+//! [`GmailImapFixture::start`] additionally advertises `QRESYNC` and answers
+//! the RFC 7162 `VANISHED` fetch modifier (only when the client uses it; the
+//! modifier is rejected with `BAD` when QRESYNC is not advertised).
+//! [`GmailImapFixture::start_generic_uidplus`] and
+//! [`GmailImapFixture::start_generic_without_uidplus`] are plain-IMAP
+//! personalities (no Gmail extensions, no label stripping): the Gmail adapter
+//! must refuse them at connect time. No variant advertises `IDLE`. Plain
+//! `EXPUNGE` and `CLOSE` are answered with `BAD` on purpose: an adapter must
+//! never issue the RFC 4315 mailbox-wide expunge, and a regression fails
+//! loudly here. Mailbox management (`CREATE`/`RENAME`/`DELETE`) is not
+//! modeled and is likewise answered with `BAD`.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -97,6 +109,8 @@ const UID_VALIDITY: u32 = 7;
 /// tests can assert against the same values the mock serves.
 pub const SEEDED_SUBJECT: &str = "Quarterly numbers";
 pub const SEEDED_FROM_EMAIL: &str = "alice@example.test";
+/// The seeded message's `X-GM-MSGID` — its stable provider id in the kernel.
+pub const SEEDED_GMAIL_MSGID: u64 = 1278455344230334865;
 /// The Gmail labels served on the seeded message (system + one custom).
 pub const SEEDED_LABELS: &[&str] = &["\\Inbox", "\\Starred", "Project Alpha"];
 
@@ -108,6 +122,8 @@ pub const MAILBOX_TRASH: &str = "[Gmail]/Trash";
 pub const MAILBOX_SPAM: &str = "[Gmail]/Spam";
 pub const MAILBOX_DRAFTS: &str = "[Gmail]/Drafts";
 pub const MAILBOX_SENT: &str = "[Gmail]/Sent Mail";
+/// The custom-label mailbox the seeded message carries (see [`SEEDED_LABELS`]).
+pub const MAILBOX_PROJECT_ALPHA: &str = "Project Alpha";
 
 /// Mailboxes whose membership the model tracks (the rest are always empty).
 const MODELED_MAILBOXES: &[&str] = &[
@@ -118,11 +134,12 @@ const MODELED_MAILBOXES: &[&str] = &[
     MAILBOX_SPAM,
     MAILBOX_DRAFTS,
     MAILBOX_SENT,
+    MAILBOX_PROJECT_ALPHA,
 ];
 
-/// The Gmail label whose presence puts a message in a mailbox view. All Mail
-/// has no label — membership there is implicit (every live non-Trash/Spam
-/// message).
+/// The Gmail label whose presence puts a message in a mailbox view (a custom
+/// label is the mailbox of the same name). All Mail has no label — membership
+/// there is implicit (every live non-Trash/Spam message).
 fn label_for_mailbox(mailbox: &str) -> Option<&'static str> {
     if mailbox.eq_ignore_ascii_case(MAILBOX_INBOX) {
         return Some("\\Inbox");
@@ -133,8 +150,17 @@ fn label_for_mailbox(mailbox: &str) -> Option<&'static str> {
         MAILBOX_SPAM => Some("\\Spam"),
         MAILBOX_DRAFTS => Some("\\Draft"),
         MAILBOX_SENT => Some("\\Sent"),
+        MAILBOX_PROJECT_ALPHA => Some(MAILBOX_PROJECT_ALPHA),
         _ => None,
     }
+}
+
+/// The modeled mailbox view a label puts a message in, if any.
+fn mailbox_for_label(label: &str) -> Option<&'static str> {
+    MODELED_MAILBOXES
+        .iter()
+        .copied()
+        .find(|mailbox| label_for_mailbox(mailbox) == Some(label))
 }
 
 /// One message in the mock server's single (Gmail-style) message store.
@@ -148,6 +174,10 @@ struct MockMessage {
     modseq: u64,
     /// The Gmail label set (drives mailbox-view membership).
     labels: BTreeSet<String>,
+    /// The IMAP flags/keywords set on the message (`\Seen`, `\Flagged`,
+    /// `\Draft`, ...), account-global like real Gmail. `\Deleted` is not
+    /// held here: it is folder-scoped, see `deleted_in`.
+    flags: BTreeSet<String>,
     /// Mailboxes in which `\Deleted` is currently set (per-mailbox, like real
     /// IMAP: the flag is folder-scoped on Gmail).
     deleted_in: BTreeSet<String>,
@@ -160,16 +190,131 @@ struct MockMessage {
 impl MockMessage {
     fn in_mailbox(&self, mailbox: &str) -> bool {
         if mailbox == MAILBOX_ALL_MAIL {
-            // Gmail's All Mail: every live message except Trash/Spam — and
-            // drafts, which live only in the Drafts view.
-            return !self.labels.contains("\\Trash")
-                && !self.labels.contains("\\Spam")
-                && !self.labels.contains("\\Draft");
+            // Gmail's All Mail: every live message except Trash/Spam
+            // (drafts included).
+            return !self.labels.contains("\\Trash") && !self.labels.contains("\\Spam");
         }
         label_for_mailbox(mailbox)
             .map(|label| self.labels.contains(label))
             .unwrap_or(false)
     }
+
+    /// Apply a flag `STORE`. `\Deleted` is folder-scoped (tracked for
+    /// `mailbox` only) and never counts as a change; returns whether any
+    /// other flag changed.
+    fn store_flags(&mut self, mailbox: &str, store: &StoreCommand) -> bool {
+        let (deleted, values): (Vec<String>, Vec<String>) = store
+            .values
+            .iter()
+            .cloned()
+            .partition(|flag| flag.eq_ignore_ascii_case("\\Deleted"));
+        match (store.op, deleted.is_empty()) {
+            (StoreOp::Remove, false) | (StoreOp::Replace, true) => {
+                self.deleted_in.remove(mailbox);
+            }
+            (StoreOp::Add | StoreOp::Replace, false) => {
+                self.deleted_in.insert(mailbox.to_string());
+            }
+            (StoreOp::Add | StoreOp::Remove, true) => {}
+        }
+        let before = self.flags.clone();
+        store.op.apply(&mut self.flags, &values);
+        before != self.flags
+    }
+}
+
+/// How a `UID STORE` combines its values with the current set.
+#[derive(Clone, Copy)]
+enum StoreOp {
+    Add,
+    Remove,
+    Replace,
+}
+
+impl StoreOp {
+    fn apply(self, set: &mut BTreeSet<String>, values: &[String]) {
+        match self {
+            Self::Add => set.extend(values.iter().cloned()),
+            Self::Remove => {
+                for value in values {
+                    set.remove(value);
+                }
+            }
+            Self::Replace => *set = values.iter().cloned().collect(),
+        }
+    }
+}
+
+/// Which message attribute a `UID STORE` addresses.
+#[derive(Clone, Copy)]
+enum StoreItem {
+    Flags,
+    Labels,
+}
+
+/// A parsed `UID STORE <set> [+-]<FLAGS|X-GM-LABELS>[.SILENT] (<values>)`.
+struct StoreCommand {
+    op: StoreOp,
+    item: StoreItem,
+    values: Vec<String>,
+}
+
+impl StoreCommand {
+    /// Parses the data item and value list of a `UID STORE` command line;
+    /// `None` for an item the mock does not model.
+    fn parse(cmd: &str) -> Option<Self> {
+        let item = cmd.split_whitespace().nth(4)?.to_ascii_uppercase();
+        let (op, name) = match item.as_bytes().first()? {
+            b'+' => (StoreOp::Add, &item[1..]),
+            b'-' => (StoreOp::Remove, &item[1..]),
+            _ => (StoreOp::Replace, item.as_str()),
+        };
+        let item = match name.trim_end_matches(".SILENT") {
+            "FLAGS" => StoreItem::Flags,
+            "X-GM-LABELS" => StoreItem::Labels,
+            _ => return None,
+        };
+        // The value list follows the data item: everything after its token.
+        let values = cmd
+            .splitn(6, ' ')
+            .nth(5)
+            .map(parse_value_list)
+            .unwrap_or_default();
+        Some(Self { op, item, values })
+    }
+}
+
+/// Splits an IMAP value list (`(\Inbox "Project Alpha")`, or one bare value)
+/// into its atoms and unescaped quoted strings.
+fn parse_value_list(raw: &str) -> Vec<String> {
+    let inner = raw.trim();
+    let inner = inner.strip_prefix('(').unwrap_or(inner);
+    let inner = inner.strip_suffix(')').unwrap_or(inner);
+    let mut values = Vec::new();
+    let mut chars = inner.chars().peekable();
+    while let Some(&next) = chars.peek() {
+        if next.is_whitespace() {
+            chars.next();
+            continue;
+        }
+        let mut value = String::new();
+        if next == '"' {
+            chars.next();
+            while let Some(ch) = chars.next() {
+                match ch {
+                    '"' => break,
+                    '\\' => value.extend(chars.next()),
+                    other => value.push(other),
+                }
+            }
+        } else {
+            while let Some(ch) = chars.next_if(|ch| !ch.is_whitespace()) {
+                value.push(ch);
+            }
+        }
+        values.push(value);
+    }
+    values
 }
 
 /// The synthesized header block for seeded/delivered messages (the shape the
@@ -243,11 +388,12 @@ impl MailModel {
             next_uid: 2,
             live: vec![MockMessage {
                 uid: 1,
-                gmail_msgid: 1278455344230334865,
+                gmail_msgid: SEEDED_GMAIL_MSGID,
                 gmail_thrid: 1266894439832287888,
                 subject: SEEDED_SUBJECT.to_string(),
                 modseq: 100,
                 labels,
+                flags: BTreeSet::new(),
                 deleted_in: BTreeSet::new(),
                 header: synthesized_header(SEEDED_SUBJECT, 1),
             }],
@@ -301,6 +447,18 @@ impl MailModel {
     }
 
     fn push_message(&mut self, subject: &str, modseq: u64) -> u32 {
+        self.push_labeled(subject, modseq, &["\\Inbox"], &[])
+    }
+
+    /// Deliver one new draft (labels `\Draft`, flag `\Draft`), advancing
+    /// MODSEQ — a draft another client saved on the provider. Returns its UID.
+    fn deliver_draft(&mut self, subject: &str) -> u32 {
+        self.highest_modseq += 1;
+        let modseq = self.highest_modseq;
+        self.push_labeled(subject, modseq, &["\\Draft"], &["\\Draft"])
+    }
+
+    fn push_labeled(&mut self, subject: &str, modseq: u64, labels: &[&str], flags: &[&str]) -> u32 {
         let uid = self.next_uid;
         self.next_uid += 1;
         self.live.push(MockMessage {
@@ -309,7 +467,8 @@ impl MailModel {
             gmail_thrid: 1266894439832280000 + u64::from(uid),
             subject: subject.to_string(),
             modseq,
-            labels: BTreeSet::from(["\\Inbox".to_string()]),
+            labels: labels.iter().map(|label| (*label).to_string()).collect(),
+            flags: flags.iter().map(|flag| (*flag).to_string()).collect(),
             deleted_in: BTreeSet::new(),
             header: synthesized_header(subject, uid),
         });
@@ -330,6 +489,11 @@ impl MailModel {
             .into_iter()
             .map(|label| label.to_string())
             .collect();
+        // A message APPENDed into Drafts is a draft: Gmail sets `\Draft`.
+        let flags: BTreeSet<String> = (mailbox == MAILBOX_DRAFTS)
+            .then(|| "\\Draft".to_string())
+            .into_iter()
+            .collect();
         self.live.push(MockMessage {
             uid,
             gmail_msgid: 1278455344230330000 + u64::from(uid),
@@ -337,6 +501,7 @@ impl MailModel {
             subject,
             modseq,
             labels,
+            flags,
             deleted_in: BTreeSet::new(),
             header,
         });
@@ -355,37 +520,64 @@ impl MailModel {
         self.live.clear();
     }
 
-    /// Messages and vanished UIDs in `mailbox` changed strictly after
-    /// `since_modseq` (the `CHANGEDSINCE` delta set).
-    fn changed_since(&self, mailbox: &str, since_modseq: u64) -> (Vec<MockMessage>, Vec<u32>) {
-        let changed = self
-            .members(mailbox)
-            .into_iter()
-            .filter(|m| m.modseq > since_modseq)
-            .cloned()
-            .collect();
-        let vanished = self
-            .vanished
+    /// The UIDs that left `mailbox` strictly after `since_modseq` (the
+    /// `VANISHED (EARLIER)` set of a QRESYNC delta).
+    fn vanished_since(&self, mailbox: &str, since_modseq: u64) -> Vec<u32> {
+        self.vanished
             .iter()
             .filter(|(name, modseq, _)| name == mailbox && *modseq > since_modseq)
             .map(|(_, _, uid)| *uid)
-            .collect();
-        (changed, vanished)
+            .collect()
     }
 
-    /// `UID STORE <uids> ±FLAGS (\Deleted)` in `mailbox`: track the
-    /// folder-scoped `\Deleted` mark. Other flags are accepted and ignored
-    /// (the mock does not model them).
-    fn store_deleted(&mut self, mailbox: &str, uids: &[u32], add: bool) {
-        for message in &mut self.live {
-            if uids.contains(&message.uid) && message.in_mailbox(mailbox) {
-                if add {
-                    message.deleted_in.insert(mailbox.to_string());
-                } else {
-                    message.deleted_in.remove(mailbox);
+    /// `UID STORE <uids> <op><item> (<values>)` in `mailbox`: add, remove, or
+    /// replace flags or Gmail labels on the selected mailbox's members.
+    ///
+    /// A message whose flags or labels actually change takes the next MODSEQ
+    /// (one bump per command); a removed label also records the message as
+    /// vanished from that label's mailbox view. `\Deleted` is the exception:
+    /// it is tracked per selected mailbox and does not advance MODSEQ (it has
+    /// no visible effect until `UID EXPUNGE`). Returns `(sequence, uid,
+    /// modseq)` for every addressed member, changed or not, for the untagged
+    /// `FETCH` responses.
+    fn store(&mut self, mailbox: &str, uids: &[u32], store: &StoreCommand) -> Vec<(u32, u32, u64)> {
+        let next_modseq = self.highest_modseq + 1;
+        let targets: Vec<(u32, u32)> = self
+            .members(mailbox)
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| uids.contains(&message.uid))
+            .map(|(index, message)| ((index + 1) as u32, message.uid))
+            .collect();
+        let mut vanished = Vec::new();
+        let mut answers = Vec::with_capacity(targets.len());
+        for (seq, uid) in targets {
+            let Some(message) = self.live.iter_mut().find(|message| message.uid == uid) else {
+                continue;
+            };
+            let changed = match store.item {
+                StoreItem::Flags => message.store_flags(mailbox, store),
+                StoreItem::Labels => {
+                    let before = message.labels.clone();
+                    store.op.apply(&mut message.labels, &store.values);
+                    for label in before.difference(&message.labels) {
+                        if let Some(view) = mailbox_for_label(label) {
+                            vanished.push((view.to_string(), next_modseq, uid));
+                        }
+                    }
+                    before != message.labels
                 }
+            };
+            if changed {
+                message.modseq = next_modseq;
             }
+            answers.push((seq, uid, message.modseq));
         }
+        if answers.iter().any(|(_, _, modseq)| *modseq == next_modseq) {
+            self.highest_modseq = next_modseq;
+        }
+        self.vanished.extend(vanished);
+        answers
     }
 
     /// `UID EXPUNGE <uids>` in `mailbox`, Gmail-faithfully: expunging a
@@ -636,8 +828,9 @@ impl GmailImapFixture {
     }
 
     /// Expunge the current message(s) and deliver a new one with `subject`,
-    /// advancing the mailbox MODSEQ. The next sync observes this as a QRESYNC
-    /// delta (`VANISHED` + a changed `FETCH`). Returns the new message's UID.
+    /// advancing the mailbox MODSEQ. The next pull observes the delivery as a
+    /// `CHANGEDSINCE` delta and the expunge at its next complete listing.
+    /// Returns the new message's UID.
     pub fn vanish_inbox_and_deliver(&self, subject: &str) -> u32 {
         self.state
             .lock()
@@ -646,8 +839,8 @@ impl GmailImapFixture {
     }
 
     /// Deliver one new message into INBOX (advancing MODSEQ) without expunging
-    /// anything — the next sync observes it as a QRESYNC-delta sibling arrival.
-    /// Returns the new message's UID.
+    /// anything — the next pull observes it as a `CHANGEDSINCE`-delta sibling
+    /// arrival. Returns the new message's UID.
     pub fn deliver_additional(&self, subject: &str) -> u32 {
         self.state
             .lock()
@@ -655,16 +848,59 @@ impl GmailImapFixture {
             .deliver(subject)
     }
 
+    /// Deliver one new draft into Drafts (label and flag `\Draft`, advancing
+    /// MODSEQ) — a draft some other client saved on the provider. Returns its
+    /// UID.
+    pub fn deliver_draft(&self, subject: &str) -> u32 {
+        self.state
+            .lock()
+            .expect("mail model mutex")
+            .deliver_draft(subject)
+    }
+
+    /// The UID of the live message with `subject`, if exactly one exists.
+    pub fn uid_of_subject(&self, subject: &str) -> Option<u32> {
+        let model = self.state.lock().expect("mail model mutex");
+        let mut matches = model.live.iter().filter(|m| m.subject == subject);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first.uid)
+    }
+
+    /// The `X-GM-MSGID` of the live message with `uid` — its provider id in
+    /// the kernel.
+    pub fn gmail_msgid(&self, uid: u32) -> Option<u64> {
+        self.with_message(uid, |message| message.gmail_msgid)
+    }
+
+    /// The Gmail labels currently on the message with `uid` (empty if it is
+    /// gone).
+    pub fn message_labels(&self, uid: u32) -> BTreeSet<String> {
+        self.with_message(uid, |message| message.labels.clone())
+            .unwrap_or_default()
+    }
+
+    /// The IMAP flags currently on the message with `uid`, `\Deleted`
+    /// excluded (empty if it is gone).
+    pub fn message_flags(&self, uid: u32) -> BTreeSet<String> {
+        self.with_message(uid, |message| message.flags.clone())
+            .unwrap_or_default()
+    }
+
+    fn with_message<T>(&self, uid: u32, read: impl FnOnce(&MockMessage) -> T) -> Option<T> {
+        let model = self.state.lock().expect("mail model mutex");
+        model.live.iter().find(|m| m.uid == uid).map(read)
+    }
+
     /// Expunge every live message (advancing MODSEQ) without delivering
-    /// anything — the next CONDSTORE-only sync must observe the removal through
-    /// UID reconciliation while fetching zero headers.
+    /// anything — the next listing pull must observe the removal while
+    /// fetching zero headers.
     pub fn expunge_inbox(&self) {
         self.state.lock().expect("mail model mutex").expunge_all();
     }
 
-    /// How many `CHANGEDSINCE` (CONDSTORE/QRESYNC-delta) fetches the server has
+    /// How many `CHANGEDSINCE` (CONDSTORE-delta) fetches the server has
     /// answered. A test asserts this advanced to prove the delta path — not a
-    /// full re-snapshot — drove a re-sync.
+    /// full re-snapshot — drove a re-pull.
     pub fn changedsince_fetch_count(&self) -> usize {
         self.state
             .lock()
@@ -672,10 +908,10 @@ impl GmailImapFixture {
             .changedsince_fetches
     }
 
-    /// How many header-bearing FETCH responses (one per message per mailbox)
-    /// the server has served across all syncs. The zero-refetch gate: a
-    /// no-change re-sync must leave this untouched, and a delta must advance it
-    /// by exactly the number of changed (message, mailbox) pairs.
+    /// How many header-bearing FETCH responses (one per message per fetch)
+    /// the server has served across all pulls. The zero-refetch gate: a
+    /// no-change re-pull must leave this untouched, and a delta must advance it
+    /// by exactly the number of changed messages.
     pub fn header_fetch_count(&self) -> usize {
         self.state.lock().expect("mail model mutex").header_fetches
     }
@@ -714,7 +950,7 @@ impl GmailImapFixture {
     }
 
     /// The provider personality this fixture models (`Gmail` for the Gmail
-    /// flavors, `Generic` for the plain-IMAP flavors) — the hint a gateway
+    /// flavors, `Generic` for the plain-IMAP flavors) — the hint an account
     /// config built against this fixture should carry.
     pub fn provider(&self) -> ProviderHint {
         self.provider.clone()
@@ -731,9 +967,8 @@ impl GmailImapFixture {
         "app-password".to_string()
     }
 
-    /// The `ImapSmtp` account transport pointed at this mock. SMTP settings are
-    /// required to build the gateway config, but the sync path never connects
-    /// SMTP (only sends do).
+    /// The `ImapSmtp` account transport pointed at this mock (IMAP + SMTP
+    /// submission, both plain loopback).
     pub fn imap_transport(&self) -> AccountTransportSettings {
         AccountTransportSettings {
             provider: self.provider.clone(),
@@ -946,36 +1181,29 @@ async fn handle_connection(
                 let mailbox = selected.clone().unwrap_or_default();
                 match sub.as_str() {
                     "SEARCH" => {
-                        // The executor's deletion reconciliation sends `UID
-                        // SEARCH UNDELETED`; honor the criterion by excluding
-                        // `\Deleted`-marked members.
                         let hits = {
                             let model = state.lock().expect("mail model mutex");
-                            model
-                                .members(&mailbox)
-                                .iter()
-                                .filter(|m| {
-                                    !(upper.contains("UNDELETED")
-                                        && m.deleted_in.contains(&mailbox))
-                                })
-                                .map(|m| m.uid.to_string())
-                                .collect::<Vec<_>>()
-                                .join(" ")
+                            search_hits(&model, &mailbox, &cmd)
                         };
-                        send(&mut writer, &format!("* SEARCH {hits}\r\n")).await
+                        let line = if hits.is_empty() {
+                            "* SEARCH\r\n".to_string()
+                        } else {
+                            format!("* SEARCH {}\r\n", hits.join(" "))
+                        };
+                        send(&mut writer, &line).await
                             && send(&mut writer, &format!("{tag} OK SEARCH completed\r\n")).await
                     }
                     "FETCH" => send_fetch(&mut writer, &tag, &cmd, &mailbox, &state, flavor).await,
                     "STORE" => {
                         let uids = uid_set_arg(&cmd, &state);
-                        if upper.contains("\\DELETED") {
-                            let add = !cmd.split_whitespace().any(|t| t.starts_with("-FLAGS"));
+                        let answers = StoreCommand::parse(&cmd).map(|store| {
                             state
                                 .lock()
                                 .expect("mail model mutex")
-                                .store_deleted(&mailbox, &uids, add);
-                        }
-                        send(&mut writer, &format!("{tag} OK STORE completed\r\n")).await
+                                .store(&mailbox, &uids, &store)
+                        });
+                        let condstore = caps.contains("CONDSTORE");
+                        send_store_answers(&mut writer, &tag, answers, condstore).await
                     }
                     "EXPUNGE" => {
                         let uids = uid_set_arg(&cmd, &state);
@@ -1176,11 +1404,93 @@ fn mailbox_status(model: &MailModel, mailbox: &str) -> (u32, u64, u32) {
     }
 }
 
-/// Answer a `UID FETCH`. A `CHANGEDSINCE` modifier (CONDSTORE/QRESYNC delta)
-/// returns the messages changed after that MODSEQ; a header-bearing fetch
-/// (RFC822.HEADER requested) returns the selected mailbox's members filtered
-/// by the UID set; a UID-only fetch (the mutation path's pre-flight probe)
-/// returns bare `UID` items without counting header fetches.
+/// The UIDs `UID SEARCH` answers for the selected mailbox. Criteria the
+/// kernel's Gmail adapter uses are honored (and ANDed): `UNDELETED` excludes
+/// `\Deleted`-marked members, `X-GM-MSGID <n>` (any number of them, as in an
+/// `OR` chain) keeps only those Gmail message ids, and `X-GM-RAW
+/// "rfc822msgid:<id>"` keeps only messages with that `Message-ID`. Any other
+/// criterion is ignored.
+fn search_hits(model: &MailModel, mailbox: &str, cmd: &str) -> Vec<String> {
+    let upper = cmd.to_ascii_uppercase();
+    let tokens: Vec<&str> = upper.split_whitespace().collect();
+    let undeleted = tokens.contains(&"UNDELETED");
+    let by_msgid = tokens.contains(&"X-GM-MSGID");
+    let msgids: Vec<u64> = tokens
+        .windows(2)
+        .filter(|pair| pair[0] == "X-GM-MSGID")
+        .filter_map(|pair| pair[1].trim_matches(['(', ')']).parse().ok())
+        .collect();
+    let message_id = rfc822msgid_criterion(cmd);
+    model
+        .members(mailbox)
+        .iter()
+        .filter(|m| !(undeleted && m.deleted_in.contains(mailbox)))
+        .filter(|m| !by_msgid || msgids.contains(&m.gmail_msgid))
+        .filter(|m| {
+            message_id.as_deref().is_none_or(|wanted| {
+                header_value(&m.header, "Message-ID")
+                    .is_some_and(|value| value.trim_matches(['<', '>']) == wanted)
+            })
+        })
+        .map(|m| m.uid.to_string())
+        .collect()
+}
+
+/// The `<id>` of an `X-GM-RAW "rfc822msgid:<id>"` search criterion, without
+/// angle brackets.
+fn rfc822msgid_criterion(cmd: &str) -> Option<String> {
+    const KEY: &str = "rfc822msgid:";
+    let start = cmd.to_ascii_lowercase().find(KEY)? + KEY.len();
+    let value: String = cmd[start..]
+        .chars()
+        .take_while(|ch| *ch != '"' && !ch.is_whitespace())
+        .collect();
+    Some(value.trim_matches(['<', '>']).to_string())
+}
+
+/// The data items one `UID FETCH` asked for (UID is always returned).
+#[derive(Clone, Copy)]
+struct FetchItems {
+    flags: bool,
+    modseq: bool,
+    size: bool,
+    header: bool,
+    body: bool,
+    gmail_msgid: bool,
+    gmail_thrid: bool,
+    gmail_labels: bool,
+}
+
+impl FetchItems {
+    /// Parses the data-item list of `<tag> UID FETCH <set> <items> [(modifiers)]`.
+    /// `MODSEQ` is implied by a `CHANGEDSINCE` modifier (RFC 7162); the Gmail
+    /// items are served only by the Gmail flavor. Items the mock does not
+    /// model (`BODYSTRUCTURE`, ...) are omitted from the response.
+    fn parse(upper_cmd: &str, gmail: bool) -> Self {
+        let items = upper_cmd.splitn(5, ' ').nth(4).unwrap_or("");
+        let items = match items.strip_prefix('(') {
+            Some(list) => list.split(')').next().unwrap_or(list),
+            None => items.split_whitespace().next().unwrap_or(""),
+        };
+        let has = |name: &str| items.split_whitespace().any(|item| item == name);
+        Self {
+            flags: has("FLAGS"),
+            modseq: has("MODSEQ") || upper_cmd.contains("CHANGEDSINCE"),
+            size: has("RFC822.SIZE"),
+            header: has("RFC822.HEADER"),
+            body: has("BODY.PEEK[]") || has("BODY[]"),
+            gmail_msgid: gmail && has("X-GM-MSGID"),
+            gmail_thrid: gmail && has("X-GM-THRID"),
+            gmail_labels: gmail && has("X-GM-LABELS"),
+        }
+    }
+}
+
+/// Answer a `UID FETCH` with exactly the requested data items for the
+/// selected mailbox's members in the UID set. A `CHANGEDSINCE` modifier
+/// (CONDSTORE delta) narrows the answer to the messages changed after that
+/// MODSEQ. Every header-bearing response (`RFC822.HEADER` requested) is
+/// counted, so tests can prove a pull fetched only what changed.
 ///
 /// VANISHED fidelity (RFC 7162): `* VANISHED (EARLIER)` responses are emitted
 /// ONLY when the client used the `VANISHED` fetch modifier — a plain
@@ -1202,47 +1512,32 @@ async fn send_fetch(
         // enabled; a CONDSTORE-only server rejects it.
         return send(writer, &format!("{tag} BAD VANISHED requires QRESYNC\r\n")).await;
     }
-    let wants_header = upper_cmd.contains("RFC822.HEADER");
+    let items = FetchItems::parse(&upper_cmd, flavor.gmail);
     let requested = uid_set_arg(cmd, state);
+    let since = parse_changedsince(&upper_cmd);
 
-    if !wants_header {
-        // The mutation path's `UID FETCH <uid> (UID)` existence probe.
-        let members: Vec<(u32, u32)> = {
-            let model = state.lock().expect("mail model mutex");
-            model
-                .members(mailbox)
-                .iter()
-                .enumerate()
-                .filter(|(_, m)| requested.contains(&m.uid))
-                .map(|(index, m)| ((index + 1) as u32, m.uid))
-                .collect()
-        };
-        for (seq, uid) in members {
-            if !send(writer, &format!("* {seq} FETCH (UID {uid})\r\n")).await {
-                return false;
+    let (messages, vanished): (Vec<(u32, MockMessage)>, Vec<u32>) = {
+        let mut model = state.lock().expect("mail model mutex");
+        let messages: Vec<(u32, MockMessage)> = model
+            .members(mailbox)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, m)| requested.contains(&m.uid))
+            .filter(|(_, m)| since.is_none_or(|since| m.modseq > since))
+            .map(|(index, m)| ((index + 1) as u32, m.clone()))
+            .collect();
+        let vanished = match since {
+            Some(since) => {
+                model.changedsince_fetches += 1;
+                model.vanished_since(mailbox, since)
             }
-        }
-        return send(writer, &format!("{tag} OK FETCH completed\r\n")).await;
-    }
-
-    let (messages, vanished): (Vec<MockMessage>, Vec<u32>) =
-        if let Some(since) = parse_changedsince(&upper_cmd) {
-            let mut model = state.lock().expect("mail model mutex");
-            model.changedsince_fetches += 1;
-            let (changed, vanished) = model.changed_since(mailbox, since);
-            model.header_fetches += changed.len();
-            (changed, vanished)
-        } else {
-            let mut model = state.lock().expect("mail model mutex");
-            let members: Vec<MockMessage> = model
-                .members(mailbox)
-                .into_iter()
-                .filter(|m| requested.contains(&m.uid))
-                .cloned()
-                .collect();
-            model.header_fetches += members.len();
-            (members, Vec::new())
+            None => Vec::new(),
         };
+        if items.header {
+            model.header_fetches += messages.len();
+        }
+        (messages, vanished)
+    };
 
     if wants_vanished && !vanished.is_empty() {
         let uids = vanished
@@ -1251,20 +1546,13 @@ async fn send_fetch(
             .collect::<Vec<_>>()
             .join(",");
         // Real Gmail (RFC 7162) sends VANISHED with NO leading sequence
-        // number. The forked imap-codec now decodes this standard form (a
-        // top-level `vanished` response-data parser), so the mock emits it
-        // faithfully + the delta e2e exercises the real wire path.
+        // number; the forked imap-codec decodes this standard form.
         if !send(writer, &format!("* VANISHED (EARLIER) {uids}\r\n")).await {
             return false;
         }
     }
-    for (index, message) in messages.iter().enumerate() {
-        if !write_bytes(
-            writer,
-            &encode_fetch((index + 1) as u32, message, flavor.gmail),
-        )
-        .await
-        {
+    for (seq, message) in &messages {
+        if !write_bytes(writer, &encode_fetch(*seq, message, mailbox, items)).await {
             return false;
         }
     }
@@ -1280,6 +1568,34 @@ fn parse_changedsince(upper_cmd: &str) -> Option<u64> {
         .trim_matches([')', '('])
         .parse()
         .ok()
+}
+
+/// Answer a `UID STORE`: `BAD` for a data item the mock does not model
+/// (`answers` is `None`), otherwise `OK` — preceded, on a CONDSTORE server, by
+/// one untagged `FETCH (UID <n> MODSEQ (<m>))` per stored message, which RFC
+/// 7162 requires even for `.SILENT`.
+async fn send_store_answers(
+    writer: &mut (impl AsyncWriteExt + Unpin),
+    tag: &str,
+    answers: Option<Vec<(u32, u32, u64)>>,
+    condstore: bool,
+) -> bool {
+    let Some(answers) = answers else {
+        return send(
+            writer,
+            &format!("{tag} BAD unsupported STORE data item\r\n"),
+        )
+        .await;
+    };
+    if condstore {
+        for (seq, uid, modseq) in answers {
+            let line = format!("* {seq} FETCH (UID {uid} MODSEQ ({modseq}))\r\n");
+            if !send(writer, &line).await {
+                return false;
+            }
+        }
+    }
+    send(writer, &format!("{tag} OK STORE completed\r\n")).await
 }
 
 async fn send(writer: &mut (impl AsyncWriteExt + Unpin), line: &str) -> bool {
@@ -1371,13 +1687,15 @@ fn uid_set_arg(cmd: &str, state: &Arc<Mutex<MailModel>>) -> Vec<u32> {
 async fn send_list(writer: &mut (impl AsyncWriteExt + Unpin), tag: &str) -> bool {
     for (attrs, name) in [
         ("\\Inbox", "INBOX"),
-        ("\\HasChildren", "[Gmail]"),
+        // Real Gmail's `[Gmail]` is a non-selectable hierarchy node.
+        ("\\Noselect \\HasChildren", "[Gmail]"),
         ("\\All \\HasNoChildren", MAILBOX_ALL_MAIL),
-        ("\\Drafts \\HasNoChildren", "[Gmail]/Drafts"),
+        ("\\Drafts \\HasNoChildren", MAILBOX_DRAFTS),
         ("\\Flagged \\HasNoChildren", MAILBOX_STARRED),
         ("\\Junk \\HasNoChildren", MAILBOX_SPAM),
         ("\\Trash \\HasNoChildren", MAILBOX_TRASH),
-        ("\\Sent \\HasNoChildren", "[Gmail]/Sent Mail"),
+        ("\\Sent \\HasNoChildren", MAILBOX_SENT),
+        ("\\HasNoChildren", MAILBOX_PROJECT_ALPHA),
     ] {
         if !send(writer, &format!("* LIST ({attrs}) \"/\" \"{name}\"\r\n")).await {
             return false;
@@ -1416,20 +1734,17 @@ async fn send_select(
         .await
 }
 
-/// Encode one message's FETCH response via the forked `imap-codec`: UID +
-/// RFC822.SIZE + RFC822.HEADER (literal) and, for the Gmail flavor, X-GM-MSGID +
-/// X-GM-THRID + X-GM-LABELS + MODSEQ. Multi-word labels are pre-quoted
-/// because the fork's `Text` encode emits raw bytes with no quoting.
+/// Encode one message's FETCH response with the requested data items.
 ///
-/// MODSEQ is **spliced in** rather than encoded: the fork's encoder emits
-/// `MODSEQ <v>` but its own decoder requires `MODSEQ (<v>)` (RFC 7162), so
-/// `MessageDataItem::ModSeq` does not round-trip. The mailbox's stored
-/// HIGHESTMODSEQ watermark is derived from this per-message MODSEQ
-/// (`imap_mailbox_state_from_header_snapshot`), so a correctly-parenthesized
-/// value is required for the next sync to take the QRESYNC delta path. We reuse
-/// the encoder for the error-prone literal + label parts and append
-/// ` MODSEQ (<v>)` inside the FETCH item list by hand.
-fn encode_fetch(seq: u32, message: &MockMessage, gmail: bool) -> Vec<u8> {
+/// The error-prone parts — the `RFC822.HEADER` literal and `X-GM-LABELS` —
+/// go through the forked `imap-codec` encoder, which quotes multi-word
+/// labels itself. `FLAGS` and `MODSEQ` are **spliced in** by hand before the item
+/// list's closing paren: the fork's encoder emits `MODSEQ <v>` but its own
+/// decoder requires `MODSEQ (<v>)` (RFC 7162), so `MessageDataItem::ModSeq`
+/// does not round-trip, and the variant only exists behind a codec feature
+/// this crate does not enable. `FLAGS` reports the message's flags plus
+/// `\Deleted` when it is marked in the selected `mailbox`.
+fn encode_fetch(seq: u32, message: &MockMessage, mailbox: &str, wanted: FetchItems) -> Vec<u8> {
     use imap_codec::encode::Encoder;
     use imap_codec::imap_types::core::{IString, Literal, NString, Vec1};
     use imap_codec::imap_types::fetch::MessageDataItem;
@@ -1437,29 +1752,31 @@ fn encode_fetch(seq: u32, message: &MockMessage, gmail: bool) -> Vec<u8> {
     use imap_codec::ResponseCodec;
     use std::num::NonZeroU32;
 
-    let mut items = vec![
-        MessageDataItem::Uid(NonZeroU32::new(message.uid).expect("nonzero uid")),
-        MessageDataItem::Rfc822Size(512),
-        MessageDataItem::Rfc822Header(NString(Some(IString::Literal(
-            Literal::try_from(message.header.clone().into_bytes()).expect("header literal"),
-        )))),
-    ];
-    if gmail {
+    let mut items = vec![MessageDataItem::Uid(
+        NonZeroU32::new(message.uid).expect("nonzero uid"),
+    )];
+    if wanted.size {
+        items.push(MessageDataItem::Rfc822Size(512));
+    }
+    if wanted.header {
+        items.push(MessageDataItem::Rfc822Header(NString(Some(
+            IString::Literal(
+                Literal::try_from(message.header.clone().into_bytes()).expect("header literal"),
+            ),
+        ))));
+    }
+    if wanted.gmail_msgid {
         items.push(MessageDataItem::GmailMessageId(message.gmail_msgid));
+    }
+    if wanted.gmail_thrid {
         items.push(MessageDataItem::GmailThreadId(message.gmail_thrid));
+    }
+    if wanted.gmail_labels {
         items.push(MessageDataItem::GmailLabels(
             message
                 .labels
                 .iter()
-                .map(|label| {
-                    // Multi-word labels must be pre-quoted (see doc comment).
-                    let encoded = if label.contains(' ') {
-                        format!("\"{label}\"")
-                    } else {
-                        label.clone()
-                    };
-                    std::borrow::Cow::from(encoded)
-                })
+                .map(|label| std::borrow::Cow::from(label.clone()))
                 .collect(),
         ));
     }
@@ -1469,11 +1786,29 @@ fn encode_fetch(seq: u32, message: &MockMessage, gmail: bool) -> Vec<u8> {
         items,
     });
     let mut bytes = ResponseCodec::default().encode(&response).dump();
-    // Splice ` MODSEQ (<v>)` before the FETCH item-list's closing paren. The
-    // encoded line ends with `)\r\n`; replace that outer `)` with
-    // ` MODSEQ (<v>))`.
+    // The encoded line ends with `)\r\n`: reopen the item list, append the
+    // hand-written items, and close it again.
     debug_assert!(bytes.ends_with(b")\r\n"));
     bytes.truncate(bytes.len() - 3);
-    bytes.extend_from_slice(format!(" MODSEQ ({}))\r\n", message.modseq).as_bytes());
+    if wanted.flags {
+        let mut flags: Vec<&str> = message.flags.iter().map(String::as_str).collect();
+        if message.deleted_in.contains(mailbox) {
+            flags.push("\\Deleted");
+        }
+        bytes.extend_from_slice(format!(" FLAGS ({})", flags.join(" ")).as_bytes());
+    }
+    if wanted.modseq {
+        bytes.extend_from_slice(format!(" MODSEQ ({})", message.modseq).as_bytes());
+    }
+    if wanted.body {
+        let mut raw = message.header.as_bytes().to_vec();
+        if !raw.ends_with(b"\r\n\r\n") {
+            raw.extend_from_slice(b"\r\n");
+        }
+        raw.extend_from_slice(format!("Body for {}\r\n", message.subject).as_bytes());
+        bytes.extend_from_slice(format!(" BODY[] {{{}}}\r\n", raw.len()).as_bytes());
+        bytes.extend_from_slice(&raw);
+    }
+    bytes.extend_from_slice(b")\r\n");
     bytes
 }

@@ -3,8 +3,8 @@ title: "Optimism: the replay model (L2)"
 scope: L2
 summary: "The replay model: visible mail state is a pure function of provider truth and local change — optimism, offline, and recovery are one operation. Covers the planes, the two kinds of local work (patches and authored mail), retirement against a versioned base, the derived view, durability classes, and prior art. The units themselves are specified in docs/kernel/."
 state: draft
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 depends:
   - path: docs/kernel/L1-kernel
   - path: docs/backend/L1-backend
@@ -46,11 +46,7 @@ decided commands.
 **The derived view**: SQL views over base and local. It owns nothing and
 stores nothing, so there is no view writer to forget and nothing to rebuild.
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K7]
-
 ## Two kinds of local work
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K6]
 
 **Patches** change mail that exists: mailbox membership, keywords, destroy.
 Each message has at most one patch, the composition of every change the user
@@ -93,8 +89,6 @@ An authored message retires when base shows its Sent copy, matched exactly by
 enum, applied by one function per unit.
 
 ## Identity
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K5]
 
 Identity never rotates. An authored message is addressed by its `LocalId`
 from compose to retirement. Its Sent copy carries a `Message-ID` derived from

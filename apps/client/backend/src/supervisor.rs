@@ -17,12 +17,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use posthaste_algebra::{Delta, MessageState};
+use posthaste_config::{ConfigRepository, SecretStore};
 use posthaste_domain_model::{
     AccountId, AccountRuntimeOverview, AccountSettings, AccountStatus, DomainEvent, GatewayError,
     MailboxRole, PushStatus, ServiceError, SyncMode, SyncProgress, SyncProgressStage, SyncTrigger,
     EVENT_TOPIC_ACCOUNT_UPDATED, EVENT_TOPIC_MESSAGE_UPDATED, EVENT_TOPIC_SYNC_COMPLETED,
 };
-use posthaste_domain_service::{ConfigRepository, SecretStore};
 use posthaste_driver::{
     Driver, DriverConfig, DriverHandle, DriverSnapshot, DriverState, DriverTask,
 };
@@ -54,7 +54,7 @@ struct AccountRuntime {
     push_task: JoinHandle<()>,
     reader_slot: ReaderSlot,
     push_status: Arc<AtomicU8>,
-    sync_cycles: Arc<AtomicU64>,
+    sync_cycles: watch::Sender<u64>,
     shutdown_tx: watch::Sender<bool>,
 }
 
@@ -136,7 +136,7 @@ impl AccountSupervisor {
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let push_status = Arc::new(AtomicU8::new(PUSH_RECONNECTING));
-        let sync_cycles = Arc::new(AtomicU64::new(0));
+        let (sync_cycles, _) = watch::channel(0u64);
 
         let observer_task = spawn_snapshot_observer(ObserverArgs {
             account: account.clone(),
@@ -307,7 +307,7 @@ impl AccountSupervisor {
         account_id: &AccountId,
         mode: SyncMode,
     ) -> Result<(), ServiceError> {
-        let (handle, cycles) = {
+        let (handle, mut cycles_rx) = {
             let runtimes = self.runtimes.lock().await;
             let Some(rt) = runtimes.get(account_id) else {
                 return Err(ServiceError::from(GatewayError::Unavailable(format!(
@@ -315,17 +315,21 @@ impl AccountSupervisor {
                     account_id.as_str()
                 ))));
             };
-            (rt.handle.clone(), rt.sync_cycles.clone())
+            (rt.handle.clone(), rt.sync_cycles.subscribe())
         };
-        let before = cycles.load(Ordering::Acquire);
         let mut rx = handle.subscribe();
+        let before_pull = rx.borrow().pull_count;
         handle.reconnect();
         handle.request_pull();
 
         let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         loop {
             let snap = rx.borrow().clone();
-            if cycles.load(Ordering::Acquire) > before && snap.state == DriverState::Idle {
+            let observed_cycles = *cycles_rx.borrow();
+            if snap.pull_count > before_pull
+                && snap.state == DriverState::Idle
+                && observed_cycles >= snap.pull_count
+            {
                 self.events.publish(&[DomainEvent {
                     seq: 0,
                     account_id: account_id.clone(),
@@ -342,13 +346,25 @@ impl AccountSupervisor {
                     last_error.unwrap_or_else(|| "account offline".to_string()),
                 )));
             }
-            if tokio::time::timeout_at(deadline, rx.changed())
-                .await
-                .is_err()
-            {
-                return Err(ServiceError::from(GatewayError::Network(
-                    "sync timed out".to_string(),
-                )));
+            let wait = tokio::time::timeout_at(deadline, async {
+                tokio::select! {
+                    r = rx.changed() => r.is_ok(),
+                    r = cycles_rx.changed() => r.is_ok(),
+                }
+            })
+            .await;
+            match wait {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Err(ServiceError::from(GatewayError::Network(
+                        "account stopped during sync".to_string(),
+                    )));
+                }
+                Err(_) => {
+                    return Err(ServiceError::from(GatewayError::Network(
+                        "sync timed out".to_string(),
+                    )));
+                }
             }
         }
     }
@@ -359,7 +375,7 @@ impl AccountSupervisor {
             .lock()
             .await
             .get(account_id)
-            .map(|rt| rt.sync_cycles.load(Ordering::Acquire))
+            .map(|rt| *rt.sync_cycles.borrow())
             .unwrap_or(0)
     }
 
@@ -476,7 +492,7 @@ struct ObserverArgs {
     app_store: Arc<AppStore>,
     config: Arc<dyn ConfigRepository>,
     events: EventBus,
-    sync_cycles: Arc<AtomicU64>,
+    sync_cycles: watch::Sender<u64>,
     shutdown: watch::Receiver<bool>,
 }
 
@@ -493,28 +509,33 @@ fn spawn_snapshot_observer(args: ObserverArgs) -> JoinHandle<()> {
     } = args;
     tokio::spawn(async move {
         let mut rx = handle.subscribe();
-        let mut last_gen = rx.borrow().generation;
-        let mut last_pull = rx.borrow().last_pull;
+        let mut last_gen = 0u64;
+        let mut last_pull_count = 0u64;
         let mut known_ids: BTreeSet<posthaste_vocab::ProviderId> = kernel_store
             .base_message_ids(&account.id)
             .unwrap_or_default()
             .into_iter()
             .collect();
         let mut optimized = false;
+        let mut first_pass = true;
 
         loop {
-            tokio::select! {
-                _ = shutdown.changed() => break,
-                changed = rx.changed() => {
-                    if changed.is_err() {
-                        break;
+            if !first_pass {
+                tokio::select! {
+                    _ = shutdown.changed() => break,
+                    changed = rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
                     }
                 }
             }
+            first_pass = false;
+
             let snap = rx.borrow().clone();
-            let pull_advanced = snap.last_pull.is_some() && snap.last_pull != last_pull;
+            let pull_advanced = snap.pull_count > last_pull_count;
             if pull_advanced {
-                last_pull = snap.last_pull;
+                last_pull_count = snap.pull_count;
                 let store = app_store.clone();
                 let kstore = kernel_store.clone();
                 let aid = account.id.clone();
@@ -535,7 +556,7 @@ fn spawn_snapshot_observer(args: ObserverArgs) -> JoinHandle<()> {
                 let arrived: BTreeSet<_> = current_set.difference(&known_ids).cloned().collect();
                 let had_initial = !known_ids.is_empty();
                 known_ids = current_set;
-                sync_cycles.fetch_add(1, Ordering::AcqRel);
+                sync_cycles.send_replace(last_pull_count);
 
                 if had_initial && !arrived.is_empty() {
                     if let Ok(settings) = config.get_app_settings() {

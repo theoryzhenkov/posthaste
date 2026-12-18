@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use posthaste_domain_model::{
-    AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId,
+    AccountId, AccountSettings, AppSettings, ConfigError, SecretRef, SecretStoreError,
+    SmartMailbox, SmartMailboxId,
 };
 
 /// Full in-memory snapshot of all config: app settings, sources, smart mailboxes.
@@ -70,4 +73,48 @@ pub trait ConfigRepository: Send + Sync {
 }
 
 /// Thread-safe handle to a [`ConfigRepository`] implementation.
-pub type SharedConfigRepository = std::sync::Arc<dyn ConfigRepository>;
+pub type SharedConfigRepository = Arc<dyn ConfigRepository>;
+
+/// Credential storage abstraction (OS keyring or environment variables).
+///
+/// @spec docs/L0-accounts#credential-storage
+/// @spec docs/L1-api#secret-management
+pub trait SecretStore: Send + Sync {
+    /// Resolve a secret reference to its plaintext value.
+    fn resolve(&self, secret_ref: &SecretRef) -> Result<String, SecretStoreError>;
+    /// Store a new secret.
+    fn save(&self, secret_ref: &SecretRef, value: &str) -> Result<(), SecretStoreError>;
+    /// Replace an existing secret's value.
+    fn update(&self, secret_ref: &SecretRef, value: &str) -> Result<(), SecretStoreError>;
+    /// Delete a stored secret.
+    fn delete(&self, secret_ref: &SecretRef) -> Result<(), SecretStoreError>;
+
+    /// Compare-and-swap an existing secret's value: replace the stored value
+    /// with `new_value` only if it currently equals `expected_current`.
+    fn update_if_unchanged(
+        &self,
+        secret_ref: &SecretRef,
+        expected_current: &str,
+        new_value: &str,
+    ) -> Result<SecretCasOutcome, SecretStoreError> {
+        let current = self.resolve(secret_ref)?;
+        if current != expected_current {
+            return Ok(SecretCasOutcome::Mismatch { current });
+        }
+        self.update(secret_ref, new_value)?;
+        Ok(SecretCasOutcome::Swapped)
+    }
+}
+
+/// Outcome of a [`SecretStore::update_if_unchanged`] compare-and-swap.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum SecretCasOutcome {
+    /// The stored value equalled `expected_current` and was replaced.
+    Swapped,
+    /// The stored value had drifted from `expected_current`; nothing was
+    /// written. Carries the current stored value (the winning writer's).
+    Mismatch { current: String },
+}
+
+/// Thread-safe handle to a [`SecretStore`] implementation.
+pub type SharedSecretStore = Arc<dyn SecretStore>;

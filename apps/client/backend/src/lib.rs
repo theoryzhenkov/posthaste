@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use posthaste_config::TomlConfigRepository;
+use posthaste_config::{ConfigRepository, SecretStore, TomlConfigRepository};
 use posthaste_domain_model::{ConfigError, ServiceError};
-use posthaste_domain_service::{ConfigRepository, SecretStore};
 use posthaste_kernel_store::{KernelStore, StoreError as KernelStoreError};
 use posthaste_observability::{events, ph_info, ph_warn};
 

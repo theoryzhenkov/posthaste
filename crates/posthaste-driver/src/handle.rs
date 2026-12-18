@@ -111,6 +111,7 @@ impl Shared {
 
     pub(crate) fn record_pull(&self, at: Timestamp) {
         self.snapshot_tx.send_modify(|snap| {
+            snap.pull_count = snap.pull_count.saturating_add(1);
             snap.last_pull = Some(at);
         });
     }

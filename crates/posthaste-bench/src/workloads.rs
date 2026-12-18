@@ -1,405 +1,527 @@
-//! Deterministic, offline workloads for profiling and benchmarking the
-//! `posthaste-store` SQLite hot paths.
+//! Deterministic, offline workloads for profiling and benchmarking the mail
+//! kernel's SQLite store (`posthaste-kernel-store`) hot paths.
 //!
-//! Every workload drives the store through its public domain ports only, so the
-//! profile binary (`posthaste-profile`), the Criterion timing benches, and the
-//! iai-callgrind regression gate all share one source of truth. Fixtures are
-//! fully synthetic and require no network or external services.
+//! Every workload drives the store through its public transactions and view
+//! reads only — ingest (the applier), the stateless view queries, and the
+//! user / claim / settle transactions of the patch and authored planes — so
+//! the profile binary (`posthaste-profile`), the Criterion timing benches, and
+//! the iai-callgrind regression gate all share one source of truth. Fixtures
+//! are fully synthetic and require no network or external services: the
+//! provider is played by the workload itself, which answers each claimed
+//! command with an `Applied` / `Accepted` outcome.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
-use posthaste_domain_model::{
-    AccountId, ImapMailboxSyncState, ImapMessageLocation, ImapModSeq, ImapUid, ImapUidValidity,
-    Keyword, MailboxId, MailboxRecord, MailboxRole, MessageId, MessagePage, MessageRecord,
-    MessageSortField, MessageSummary, Recipient, SortDirection, SyncBatch, SyncCursor, SyncObject,
-    ThreadId, Timestamp,
+use posthaste_algebra::{Delta, Fact, MessageState, Version};
+use posthaste_kernel::{Config, UserEvent};
+use posthaste_kernel_store::{KernelStore, ViewMailbox};
+use posthaste_planner::UserChange;
+use posthaste_port::{
+    Checkpoint, Chunk, Command, Content, ItemOutcome, MailboxMeta, MessageMeta, Opaque, Outcome,
+    Promises, SendOutcome, Tier,
 };
-use posthaste_domain_service::{
-    MessageDetailStore, MessageListStore, SmartMailboxStore, SourceProjectionStore, SyncWriteStore,
+use posthaste_send::{Event, When};
+use posthaste_vocab::{
+    AccountId, Backoff, BlobId, Clocks, EmptyId, Instant, Keyword, LocalId, MailboxId, MailboxRole,
+    MessageIdHeader, MessageRef, ProviderId, ThreadId, Timestamp,
 };
-use posthaste_query_grammar::parse_query;
-use posthaste_store::DatabaseStore;
 use tempfile::TempDir;
 
 /// Default mailbox population used by the standalone profile binary and the
-/// Criterion benches. Large enough that query/search/ingest costs dominate the
+/// Criterion benches. Large enough that view/ingest costs dominate the
 /// per-iteration overhead, small enough to stay fast in CI.
 pub const DEFAULT_MESSAGE_COUNT: usize = 5_000;
 /// Number of UI/sync turns in the longer session workload.
 pub const DEFAULT_SESSION_ROUNDS: usize = 25;
-/// Messages touched by each synthetic incoming sync delta in the session loop.
+/// Messages touched by each synthetic incoming pull delta in the session loop.
 pub const DEFAULT_SESSION_DELTA_MESSAGES: usize = 40;
+/// Point reads per [`view_window`]: one screenful of message rows.
+pub const VIEW_WINDOW: usize = 50;
 
 const ACCOUNT: &str = "primary";
+const INBOX: &str = "inbox";
+const ARCHIVE: &str = "archive";
+const SENT: &str = "sent";
 const SUBJECT_WORDS: &[&str] = &[
     "invoice", "meeting", "report", "launch", "budget", "review", "proposal", "reminder", "update",
     "draft",
 ];
 const SENDERS: &[&str] = &["alice", "bob", "carol", "dave", "erin", "frank"];
 
-/// A ready-to-drive store fixture. Holds the backing temp dir so it is cleaned
-/// up when the fixture is dropped.
-pub struct Fixture {
-    pub store: DatabaseStore,
-    pub account: AccountId,
-    _temp: TempDir,
-}
+/// The version every seeded fact carries; later facts and write-throughs take
+/// strictly higher ones from [`Fixture::next_version`].
+const SEED_VERSION: u64 = 1;
 
-/// Generate `count` deterministic synthetic messages with varied subjects,
-/// senders, bodies, and mailboxes so search/sort paths see realistic shapes.
-pub fn synthetic_messages(count: usize) -> Vec<MessageRecord> {
-    let thread_span = (count / 8).max(1);
-    (0..count)
-        .map(|i| {
-            let word = SUBJECT_WORDS[i % SUBJECT_WORDS.len()];
-            let sender = SENDERS[i % SENDERS.len()];
-            let mailbox = if i % 4 == 0 { "archive" } else { "inbox" };
-            MessageRecord {
-                id: id::<MessageId>(format!("msg-{i:06}")),
-                source_thread_id: id::<ThreadId>(format!("thread-{}", i % thread_span)),
-                remote_blob_id: None,
-                subject: Some(format!("{word} for project {} ({i})", i % 50)),
-                from_name: Some(format!("{sender} example")),
-                from_email: Some(format!("{sender}@example.test")),
-                to: vec![Recipient {
-                    name: Some("Inbox Owner".to_string()),
-                    email: "owner@example.test".to_string(),
-                }],
-                cc: Vec::new(),
-                bcc: Vec::new(),
-                reply_to: Vec::new(),
-                preview: Some(format!("Preview for {word} message {i}.")),
-                received_at: ts(format!(
-                    "2026-{:02}-{:02}T{:02}:00:00Z",
-                    (i % 12) + 1,
-                    (i % 28) + 1,
-                    i % 24
-                )),
-                has_attachment: i % 7 == 0,
-                size: 1024 + (i as i64 % 4096),
-                mailbox_ids: vec![id::<MailboxId>(mailbox)],
-                keywords: if i % 3 == 0 {
-                    BTreeSet::from([Keyword::SEEN])
-                } else {
-                    BTreeSet::new()
-                },
-                body_html: Some(format!(
-                    "<p>{word} body for message {i}. Lorem ipsum dolor sit amet.</p>"
-                )),
-                body_text: Some(format!(
-                    "{word} body for message {i}. Lorem ipsum dolor sit amet."
-                )),
-                raw_mime: None,
-                rfc_message_id: Some(format!("<{i}@example.test>")),
-                in_reply_to: None,
-                references: Vec::new(),
-                draft_id: None,
-                list_unsubscribe: None,
-            }
-        })
-        .collect()
-}
+/// The synthetic provider is in the versioned tier (as Gmail and JMAP are):
+/// every fact and every `Applied` outcome carries the provider's own version.
+const PROMISES: Promises = Promises {
+    tier: Tier::Versioned,
+    max_batch: 64,
+};
 
-fn mailboxes() -> Vec<MailboxRecord> {
-    vec![
-        MailboxRecord {
-            id: id::<MailboxId>("inbox"),
-            name: "Inbox".to_string(),
-            role: Some(MailboxRole::Inbox),
-            unread_emails: 0,
-            total_emails: 0,
+/// The shell's numbers for every kernel transaction the workloads run.
+fn config() -> Config {
+    let backoff = Backoff {
+        base: Duration::from_secs(2),
+        max: Duration::from_secs(60),
+    };
+    Config {
+        planner: posthaste_planner::Config {
+            attempt_cap: 5,
+            backoff,
+            batch_limit: PROMISES.max_batch,
         },
-        MailboxRecord {
-            id: id::<MailboxId>("archive"),
-            name: "Archive".to_string(),
-            role: Some(MailboxRole::Archive),
-            unread_emails: 0,
-            total_emails: 0,
+        send: posthaste_send::Config {
+            undo_window: Duration::ZERO,
+            attempt_cap: 3,
+            backoff,
         },
-    ]
-}
-
-/// Wrap `messages` in a full `SyncBatch` with the standard mailbox set and a
-/// single message cursor.
-pub fn sync_batch(messages: Vec<MessageRecord>) -> SyncBatch {
-    SyncBatch {
-        mailboxes: mailboxes(),
-        messages,
-        imap_mailbox_states: Vec::new(),
-        imap_message_locations: Vec::new(),
-        deleted_imap_message_locations: Vec::new(),
-        deleted_mailbox_ids: Vec::new(),
-        absence_deleted_imap_message_locations: Vec::new(),
-        absence_deleted_message_ids: Vec::new(),
-        deleted_message_ids: Vec::new(),
-        replace_all_mailboxes: false,
-        replace_all_messages: false,
-        cursors: vec![SyncCursor {
-            object_type: SyncObject::Message,
-            state: "state-1".to_string(),
-            updated_at: ts("2026-03-31T10:00:00Z"),
-        }],
+        tier: PROMISES.tier,
     }
 }
 
-/// Open a fresh, empty store in a throwaway temp dir with the source projection
-/// already registered (apply/query both expect a known source).
+/// A ready-to-drive kernel store fixture. Holds the backing temp dir so it is
+/// cleaned up when the fixture is dropped. The store is file-backed (WAL, with
+/// the separate read-only view connection), as in the app.
+pub struct Fixture {
+    pub store: KernelStore,
+    pub account: AccountId,
+    /// The synthetic provider's version counter (a `MODSEQ` stand-in).
+    version: AtomicU64,
+    /// The shell's monotonic clock, advanced one tick per transaction.
+    tick: AtomicU64,
+    /// Mints the `LocalId` of each authored message.
+    composed: AtomicU64,
+    _temp: TempDir,
+}
+
+impl Fixture {
+    /// The next provider version: strictly above every version handed out so
+    /// far, so the fact or write-through carrying it always merges.
+    fn next_version(&self) -> u64 {
+        self.version.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// The stamp of one transaction. Deterministic: no wall clock is read.
+    fn now(&self) -> Clocks {
+        Clocks {
+            mono: Instant::from_nanos(self.tick.fetch_add(1, Ordering::Relaxed) + 1),
+            wall: Timestamp::UNIX_EPOCH,
+        }
+    }
+}
+
+fn mailbox_facts(version: u64) -> Vec<Fact<MailboxId, MailboxMeta>> {
+    [
+        (INBOX, "Inbox", MailboxRole::Inbox),
+        (ARCHIVE, "Archive", MailboxRole::Archive),
+        (SENT, "Sent", MailboxRole::Sent),
+    ]
+    .into_iter()
+    .map(|(mailbox, name, role)| Fact::Present {
+        id: id::<MailboxId>(mailbox),
+        value: MailboxMeta {
+            name: name.to_string(),
+            parent: None,
+            role: Some(role),
+        },
+        version: Version(version),
+    })
+    .collect()
+}
+
+fn message_id(index: usize) -> ProviderId {
+    id::<ProviderId>(format!("msg-{index:06}"))
+}
+
+/// The deterministic state and meta of synthetic message `index`, with varied
+/// subjects, senders, mailboxes, and keywords so view paths see realistic
+/// shapes.
+fn synthetic_message(index: usize, thread_span: usize) -> (MessageState, MessageMeta) {
+    let word = SUBJECT_WORDS[index % SUBJECT_WORDS.len()];
+    let sender = SENDERS[index % SENDERS.len()];
+    let mailbox = if index.is_multiple_of(4) {
+        ARCHIVE
+    } else {
+        INBOX
+    };
+    let state = MessageState {
+        mailboxes: BTreeSet::from([id::<MailboxId>(mailbox)]),
+        keywords: if index.is_multiple_of(3) {
+            BTreeSet::from([Keyword::SEEN])
+        } else {
+            BTreeSet::new()
+        },
+    };
+    let meta = MessageMeta {
+        subject: format!("{word} for project {} ({index})", index % 50),
+        from: vec![format!("{sender} example <{sender}@example.test>")],
+        to: vec!["Inbox Owner <owner@example.test>".to_string()],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
+        date: ts(format!(
+            "2026-{:02}-{:02}T{:02}:00:00Z",
+            (index % 12) + 1,
+            (index % 28) + 1,
+            index % 24
+        )),
+        preview: format!("Preview for {word} message {index}."),
+        size: 1024 + (index as u64 % 4096),
+        has_attachment: index.is_multiple_of(7),
+        thread_id: id::<ThreadId>(format!("thread-{}", index % thread_span)),
+        blob_id: id::<BlobId>(format!("blob-{index:06}")),
+        message_id: Some(format!("{index}@example.test")),
+        in_reply_to: None,
+        authored_local_id: None,
+    };
+    (state, meta)
+}
+
+/// One pull's worth of `count` deterministic synthetic messages (with their
+/// metas) plus the standard mailbox set, as a first chunk at the seed version.
+pub fn synthetic_chunk(count: usize) -> Chunk {
+    let thread_span = (count / 8).max(1);
+    let mut messages = Vec::with_capacity(count);
+    let mut metas = Vec::with_capacity(count);
+    for index in 0..count {
+        let (state, meta) = synthetic_message(index, thread_span);
+        messages.push(Fact::Present {
+            id: message_id(index),
+            value: state,
+            version: Version(SEED_VERSION),
+        });
+        metas.push((message_id(index), meta));
+    }
+    Chunk {
+        messages,
+        mailboxes: mailbox_facts(SEED_VERSION),
+        metas,
+        listing: None,
+        checkpoint: Checkpoint {
+            provider: Opaque("state-1".to_string()),
+            seq: SEED_VERSION,
+        },
+        more: false,
+    }
+}
+
+/// Open a fresh, empty kernel store in a throwaway temp dir.
 pub fn open_empty() -> Fixture {
     let temp = TempDir::new().expect("create temp dir");
-    let store = DatabaseStore::open(temp.path().join("mail.sqlite"), temp.path().join("data"))
-        .expect("open store");
-    let account = id::<AccountId>(ACCOUNT);
-    store
-        .upsert_source_projection(&account, "Primary")
-        .expect("seed source projection");
+    let (store, _outcome) =
+        KernelStore::open(temp.path().join("kernel.sqlite")).expect("open kernel store");
     Fixture {
         store,
-        account,
+        account: id::<AccountId>(ACCOUNT),
+        version: AtomicU64::new(SEED_VERSION),
+        tick: AtomicU64::new(0),
+        composed: AtomicU64::new(0),
         _temp: temp,
     }
 }
 
-/// Open a store pre-seeded with `count` synthetic messages.
+/// Open a store whose base plane is pre-seeded with `count` synthetic
+/// messages.
 pub fn open_seeded(count: usize) -> Fixture {
     let fixture = open_empty();
-    fixture
-        .store
-        .apply_sync_batch(
-            &posthaste_domain_service::BaseWrite::legacy("bench base seed"),
-            &fixture.account,
-            &sync_batch(synthetic_messages(count)),
-        )
-        .expect("seed messages");
-    fixture
-}
-
-/// Like [`synthetic_messages`], but every `has_attachment` message carries a
-/// large, inline-image-shaped `body_html`/`body_text` — the realistic shape of
-/// an email with attachments, where the body holds base64 inline parts. This is
-/// what makes a full message-detail read expensive, and it is the cohort the
-/// mutation path silently pays for (see [`mutate_full_detail`]).
-pub fn synthetic_messages_heavy(count: usize) -> Vec<MessageRecord> {
-    // ~128 KiB of inline-image-shaped filler, only on attachment-bearing rows.
-    let inline_blob = "A".repeat(128 * 1024);
-    synthetic_messages(count)
-        .into_iter()
-        .map(|mut message| {
-            if message.has_attachment {
-                message.body_html = Some(format!(
-                    "<p>See attached.</p><img src=\"data:image/png;base64,{inline_blob}\"/>"
-                ));
-                message.body_text = Some("See attached.\n".repeat(4096));
-            }
-            message
-        })
-        .collect()
-}
-
-/// Open a store pre-seeded with `count` messages where attachment-bearing rows
-/// have large bodies ([`synthetic_messages_heavy`]).
-pub fn open_seeded_heavy(count: usize) -> Fixture {
-    let fixture = open_empty();
-    fixture
-        .store
-        .apply_sync_batch(
-            &posthaste_domain_service::BaseWrite::legacy("bench base seed"),
-            &fixture.account,
-            &sync_batch(synthetic_messages_heavy(count)),
-        )
-        .expect("seed messages");
+    apply_chunk(&fixture, &synthetic_chunk(count));
     fixture
 }
 
 // --- Operations under profile -------------------------------------------------
 
-/// Apply a pre-built batch into an existing fixture. Lets benches keep batch
-/// construction out of the measured section.
-pub fn apply_batch(fixture: &Fixture, batch: &SyncBatch) {
+/// Ingest a pre-built chunk into an existing fixture (`KernelStore::run_ingest`,
+/// the applier). Lets benches keep chunk construction out of the measured
+/// section.
+pub fn apply_chunk(fixture: &Fixture, chunk: &Chunk) {
     fixture
         .store
-        .apply_sync_batch(
-            &posthaste_domain_service::BaseWrite::legacy("bench base seed"),
-            &fixture.account,
-            batch,
-        )
-        .expect("apply sync batch");
+        .run_ingest(&fixture.account, chunk, &PROMISES)
+        .expect("ingest chunk");
 }
 
-/// Ingest path: apply a single sync batch of `count` messages into a fresh store.
+/// Ingest path: apply a single chunk of `count` messages into a fresh store.
 pub fn ingest(count: usize) {
     let fixture = open_empty();
-    apply_batch(&fixture, &sync_batch(synthetic_messages(count)));
+    apply_chunk(&fixture, &synthetic_chunk(count));
 }
 
-/// Query path: first page of the inbox, newest first.
-pub fn list_inbox(fixture: &Fixture) -> MessagePage {
+/// View path (whole account): the effective state of every visible message,
+/// computed by the stateless `view_messages` / `view_message_mailboxes` /
+/// `view_message_keywords` SQL over base and the patch plane.
+pub fn view_all(fixture: &Fixture) -> BTreeMap<ProviderId, MessageState> {
     fixture
         .store
-        .list_message_page(
-            &fixture.account,
-            Some(&id::<MailboxId>("inbox")),
-            50,
-            None,
-            MessageSortField::Date,
-            SortDirection::Desc,
-        )
-        .expect("list inbox page")
+        .view_all_messages(&fixture.account)
+        .expect("view all messages")
 }
 
-/// Search path: a parsed smart-mailbox rule over the inbox.
-pub fn search(fixture: &Fixture) -> MessagePage {
-    let rule = parse_query("in:inbox subject:invoice").expect("parse query");
-    fixture
+/// View path (point reads): the effective state of one screenful
+/// ([`VIEW_WINDOW`]) of consecutive messages starting at `start`. Returns how
+/// many were visible.
+pub fn view_window(fixture: &Fixture, start: usize) -> usize {
+    (start..start + VIEW_WINDOW)
+        .filter(|index| {
+            fixture
+                .store
+                .view_message(&fixture.account, &message_id(*index))
+                .expect("view message")
+                .is_some()
+        })
+        .count()
+}
+
+/// View path (sidebar): the mailbox list with pending requests reflected and
+/// the live per-mailbox message counts.
+pub fn mailbox_overview(fixture: &Fixture) -> (Vec<ViewMailbox>, BTreeMap<MailboxId, u64>) {
+    let mailboxes = fixture
         .store
-        .query_message_page_by_rule(&rule, 50, None, MessageSortField::Date, SortDirection::Desc)
-        .expect("rule query page")
-}
-
-/// Search path (FTS5 index): the prototype full-text index over header fields.
-/// Compare against [`search`], which scans with `LIKE`/`lower()`.
-pub fn fts_search(fixture: &Fixture) -> Vec<MessageSummary> {
-    fixture
+        .view_mailboxes(&fixture.account)
+        .expect("view mailboxes");
+    let counts = fixture
         .store
-        .fts_search_messages(&fixture.account, "invoice", 50)
-        .expect("fts search")
+        .view_mailbox_counts(&fixture.account)
+        .expect("view mailbox counts");
+    (mailboxes, counts)
 }
 
-/// A full message-detail read paired with a state-assertion write. This was the
-/// shape of the domain mutation path before the cost fix: every keyword/mailbox/
-/// destroy op funnelled through `queue_then_emit_message_operation`, which read
-/// the FULL detail — `body_html` + `body_text` + attachments — before the write,
-/// so a mutation paid to materialize the whole body (dominant for attachment-
-/// shaped messages with large inline bodies). The mutation path no longer reads
-/// the body (it acknowledges via the appended event), so this workload now
-/// isolates the standalone `get_message_detail` cost — the read-model tiering
-/// target: profiling it over [`open_seeded_heavy`] shows how much a body read
-/// costs, which any caller that reaches for full detail still pays.
-pub fn mutate_full_detail(fixture: &Fixture, index: usize) {
-    let id = id::<MessageId>(format!("msg-{index:06}"));
-    let _ = fixture
-        .store
-        .get_message_detail(&fixture.account, &id)
-        .expect("get message detail");
-    overlay_flag_fold(fixture, &id);
-}
-
-/// Mutation path (NS1): fold a keyword flip into the OVERLAY plane — the
-/// store write the mutation path performs now (base is sync's alone).
+/// Mutation path (optimistic half): read message `index`'s effective state and
+/// flip `$flagged` with one `user` transaction, which composes the delta into
+/// the message's patch row. Nothing is pushed: the view shows the flip through
+/// the patch plane alone. See [`push`] for the provider half.
 pub fn mutate(fixture: &Fixture, index: usize) {
-    let id = id::<MessageId>(format!("msg-{index:06}"));
-    overlay_flag_fold(fixture, &id);
-}
-
-/// Read base, flip `$flagged`, upsert the folded row into the overlay — the
-/// NS1 mutation-path store write (`refresh_message_overlay`'s store half).
-fn overlay_flag_fold(fixture: &Fixture, id: &MessageId) {
-    use posthaste_domain_service::MessageOverlayStore;
-    let mut record = fixture
+    let target = message_id(index);
+    let flagged = fixture
         .store
-        .read_base_message_record(&fixture.account, id)
-        .expect("read base record")
-        .expect("seeded message exists");
-    if !record.keywords.remove(&Keyword::FLAGGED) {
-        record.keywords.insert(Keyword::FLAGGED);
-    }
+        .view_message(&fixture.account, &target)
+        .expect("view message")
+        .expect("seeded message is visible")
+        .keywords
+        .contains(&Keyword::FLAGGED);
+    let flag = MessageState {
+        mailboxes: BTreeSet::new(),
+        keywords: BTreeSet::from([Keyword::FLAGGED]),
+    };
+    let delta = if flagged {
+        Delta::removing(flag)
+    } else {
+        Delta::adding(flag)
+    };
     fixture
         .store
-        .upsert_overlay_message(&fixture.account, &record)
-        .expect("upsert overlay row");
+        .run_user(
+            &fixture.account,
+            UserEvent::Change(UserChange::Change {
+                targets: vec![MessageRef::Remote(target)],
+                delta,
+            }),
+            &config(),
+            &fixture.now(),
+        )
+        .expect("user change");
 }
 
-/// Longer offline application loop: a user repeatedly opens an FTS-backed smart
-/// mailbox while incremental sync/mutation traffic arrives in the same session.
+/// Mutation path (provider half): run claim -> settle until the kernel has no
+/// command left, answering each claimed command as a provider that applied it
+/// (`Applied` at a fresh version for every message of a `Change`/`Destroy`,
+/// `Accepted` for a `Send`). Each settle writes the change through to base and
+/// retires the patch rows it satisfied. Returns the number of commands settled.
+pub fn push(fixture: &Fixture) -> usize {
+    let config = config();
+    let mut settled = 0;
+    loop {
+        let claim = fixture
+            .store
+            .run_claim(&fixture.account, &config, &fixture.now())
+            .expect("claim");
+        let Some(command) = claim.command else {
+            return settled;
+        };
+        let outcome = match &command {
+            Command::Change { messages, .. } | Command::Destroy { messages } => {
+                let version = Some(Version(fixture.next_version()));
+                Outcome::Items(
+                    messages
+                        .iter()
+                        .map(|message| (message.clone(), ItemOutcome::Applied { version }))
+                        .collect(),
+                )
+            }
+            Command::Send { .. } => Outcome::Send(SendOutcome::Accepted),
+            Command::CreateMailbox { .. }
+            | Command::RenameMailbox { .. }
+            | Command::DeleteMailbox { .. } => {
+                unreachable!("the workloads make no mailbox requests")
+            }
+        };
+        fixture
+            .store
+            .run_settle(
+                &fixture.account,
+                &command,
+                Ok(outcome),
+                &config,
+                &fixture.now(),
+            )
+            .expect("settle");
+        settled += 1;
+    }
+}
+
+/// Full mutation round trip: [`mutate`] then [`push`] — patch compose, claim,
+/// settle with write-through, and patch retirement.
+pub fn mutate_and_push(fixture: &Fixture, index: usize) {
+    mutate(fixture, index);
+    push(fixture);
+}
+
+/// Authored-mail lifecycle: compose a message, ask to send it now, let the
+/// send claim and settle `Accepted`, ingest the Sent copy the provider then
+/// shows (matched by exact `Message-ID`), and run the claim that adopts the
+/// copy and retires the authored entity. Each call adds one Sent message to
+/// base.
+pub fn send_cycle(fixture: &Fixture) {
+    let config = config();
+    let sequence = fixture.composed.fetch_add(1, Ordering::Relaxed);
+    let local = id::<LocalId>(format!("local-{sequence:06}"));
+    let subject = format!("Authored message {sequence}");
+    for event in [
+        UserEvent::Compose {
+            local: local.clone(),
+            content: Content {
+                to: vec!["owner@example.test".to_string()],
+                subject: subject.clone(),
+                body: "Authored body. Lorem ipsum dolor sit amet.".to_string(),
+                ..Content::default()
+            },
+        },
+        UserEvent::Send {
+            local: local.clone(),
+            event: Event::Send { when: When::Now },
+        },
+    ] {
+        fixture
+            .store
+            .run_user(&fixture.account, event, &config, &fixture.now())
+            .expect("authored user event");
+    }
+    // Claim + settle the Send: the entity is now Delivered.
+    push(fixture);
+
+    // The provider shows the Sent copy on the next pull.
+    let version = fixture.next_version();
+    let copy = id::<ProviderId>(format!("sent-{sequence:06}"));
+    let chunk = Chunk {
+        messages: vec![Fact::Present {
+            id: copy.clone(),
+            value: MessageState {
+                mailboxes: BTreeSet::from([id::<MailboxId>(SENT)]),
+                keywords: BTreeSet::from([Keyword::SEEN]),
+            },
+            version: Version(version),
+        }],
+        mailboxes: Vec::new(),
+        metas: vec![(
+            copy,
+            MessageMeta {
+                subject,
+                from: vec!["Inbox Owner <owner@example.test>".to_string()],
+                to: vec!["owner@example.test".to_string()],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                reply_to: Vec::new(),
+                date: Timestamp::UNIX_EPOCH,
+                preview: "Authored body.".to_string(),
+                size: 512,
+                has_attachment: false,
+                thread_id: id::<ThreadId>(format!("thread-sent-{sequence}")),
+                blob_id: id::<BlobId>(format!("blob-sent-{sequence:06}")),
+                message_id: Some(MessageIdHeader::from_local(&local).normalized().to_string()),
+                in_reply_to: None,
+                authored_local_id: None,
+            },
+        )],
+        listing: None,
+        checkpoint: Checkpoint {
+            provider: Opaque(format!("sent-state-{version}")),
+            seq: version,
+        },
+        more: false,
+    };
+    apply_chunk(fixture, &chunk);
+    // The claim sees the copy as delivery evidence and retires the entity.
+    push(fixture);
+}
+
+/// Longer offline application loop: a user repeatedly reads the sidebar and a
+/// screenful of messages while mutations are pushed and incremental pull
+/// deltas arrive in the same session.
 ///
-/// The workload keeps message ids bounded (it updates existing rows rather than
-/// growing the database forever), but exercises the combined hot paths that a
-/// real session interleaves: FTS lookup + summary hydration, inbox listing,
-/// keyword mutations, message upserts, and IMAP location/state writes.
+/// The workload keeps message ids bounded (deltas update existing messages
+/// rather than growing the database forever), but exercises the combined hot
+/// paths a real session interleaves: view reads, patch compose, claim/settle
+/// with write-through, and delta ingest.
 pub fn session_loop(fixture: &Fixture, rounds: usize) {
     for round in 0..rounds {
-        let _ = fts_search(fixture);
-        let _ = list_inbox(fixture);
-        mutate(fixture, round % DEFAULT_MESSAGE_COUNT);
-        apply_batch(
+        let _ = mailbox_overview(fixture);
+        let _ = view_window(
             fixture,
-            &session_delta_batch(round, DEFAULT_SESSION_DELTA_MESSAGES),
+            (round * VIEW_WINDOW) % (DEFAULT_MESSAGE_COUNT - VIEW_WINDOW),
+        );
+        mutate_and_push(fixture, round % DEFAULT_MESSAGE_COUNT);
+        apply_chunk(
+            fixture,
+            &session_delta_chunk(fixture, round, DEFAULT_SESSION_DELTA_MESSAGES),
         );
     }
 }
 
-fn session_delta_batch(round: usize, count: usize) -> SyncBatch {
-    let mut messages = synthetic_messages(count);
-    for (offset, message) in messages.iter_mut().enumerate() {
+/// A pull delta touching `count` existing messages: each takes a fresh
+/// provider version, every fifth becomes read + flagged, and every eighth
+/// moves between inbox and archive. Metas are re-sent (as an adapter does) and
+/// skipped by the applier, which stores a meta once.
+fn session_delta_chunk(fixture: &Fixture, round: usize, count: usize) -> Chunk {
+    let version = fixture.next_version();
+    let thread_span = (DEFAULT_MESSAGE_COUNT / 8).max(1);
+    let mut messages = Vec::with_capacity(count);
+    let mut metas = Vec::with_capacity(count);
+    for offset in 0..count {
         let index = (round * count + offset) % DEFAULT_MESSAGE_COUNT;
-        message.id = id::<MessageId>(format!("msg-{index:06}"));
-        message.source_thread_id = id::<ThreadId>(format!("thread-{}", index / 8));
-        message.preview = Some(format!(
-            "Session round {round} updated preview for message {index}."
-        ));
-        message.received_at = ts(format!(
-            "2026-{:02}-{:02}T{:02}:30:00Z",
-            (round % 12) + 1,
-            (index % 28) + 1,
-            index % 24
-        ));
-        if offset % 5 == 0 {
-            message.keywords = BTreeSet::from([Keyword::SEEN, Keyword::FLAGGED]);
+        let (mut state, meta) = synthetic_message(index, thread_span);
+        if offset.is_multiple_of(5) {
+            state.keywords = BTreeSet::from([Keyword::SEEN, Keyword::FLAGGED]);
         }
+        if offset.is_multiple_of(8) {
+            let moved = if (round + index).is_multiple_of(2) {
+                ARCHIVE
+            } else {
+                INBOX
+            };
+            state.mailboxes = BTreeSet::from([id::<MailboxId>(moved)]);
+        }
+        messages.push(Fact::Present {
+            id: message_id(index),
+            value: state,
+            version: Version(version),
+        });
+        metas.push((message_id(index), meta));
     }
-
-    let imap_message_locations = messages
-        .iter()
-        .enumerate()
-        .map(|(offset, message)| ImapMessageLocation {
-            message_id: message.id.clone(),
-            mailbox_id: message.mailbox_ids[0].clone(),
-            uid_validity: ImapUidValidity(42),
-            uid: ImapUid((round * count + offset + 1) as u32),
-            modseq: Some(ImapModSeq((round * count + offset + 1) as u64)),
-            updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
-        })
-        .collect();
-
-    SyncBatch {
-        mailboxes: mailboxes(),
+    Chunk {
         messages,
-        imap_mailbox_states: vec![
-            ImapMailboxSyncState {
-                mailbox_id: id::<MailboxId>("inbox"),
-                mailbox_name: "Inbox".to_string(),
-                uid_validity: ImapUidValidity(42),
-                highest_uid: Some(ImapUid((round * count + count) as u32)),
-                highest_modseq: Some(ImapModSeq((round * count + count) as u64)),
-                partial_initial_uid: None,
-                updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
-            },
-            ImapMailboxSyncState {
-                mailbox_id: id::<MailboxId>("archive"),
-                mailbox_name: "Archive".to_string(),
-                uid_validity: ImapUidValidity(43),
-                highest_uid: Some(ImapUid((round * count + count / 2) as u32)),
-                highest_modseq: Some(ImapModSeq((round * count + count / 2) as u64)),
-                partial_initial_uid: None,
-                updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
-            },
-        ],
-        imap_message_locations,
-        deleted_imap_message_locations: Vec::new(),
-        deleted_mailbox_ids: Vec::new(),
-        absence_deleted_imap_message_locations: Vec::new(),
-        absence_deleted_message_ids: Vec::new(),
-        deleted_message_ids: Vec::new(),
-        replace_all_mailboxes: false,
-        replace_all_messages: false,
-        cursors: vec![SyncCursor {
-            object_type: SyncObject::Message,
-            state: format!("session-state-{round}"),
-            updated_at: ts(format!("2026-04-{:02}T10:00:00Z", (round % 28) + 1)),
-        }],
+        mailboxes: Vec::new(),
+        metas,
+        listing: None,
+        checkpoint: Checkpoint {
+            provider: Opaque(format!("session-state-{round}")),
+            seq: version,
+        },
+        more: false,
     }
 }
 
-/// Builds a fixture id from a value that is non-empty by construction.
 /// Parses a synthetic fixture timestamp; every caller formats a valid RFC 3339
 /// literal.
 fn ts(raw: impl AsRef<str>) -> Timestamp {
@@ -408,9 +530,109 @@ fn ts(raw: impl AsRef<str>) -> Timestamp {
         .expect("synthetic timestamps are RFC 3339")
 }
 
+/// Builds a fixture id from a value that is non-empty by construction.
 fn id<T>(raw: impl AsRef<str>) -> T
 where
-    T: for<'a> TryFrom<&'a str, Error = posthaste_domain_model::EmptyId>,
+    T: for<'a> TryFrom<&'a str, Error = EmptyId>,
 {
     T::try_from(raw.as_ref()).expect("fixture ids are non-empty")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COUNT: usize = 200;
+
+    fn flagged(fixture: &Fixture, index: usize) -> bool {
+        fixture
+            .store
+            .view_message(&fixture.account, &message_id(index))
+            .expect("view message")
+            .expect("message is visible")
+            .keywords
+            .contains(&Keyword::FLAGGED)
+    }
+
+    fn pending(fixture: &Fixture) -> usize {
+        fixture
+            .store
+            .pending_patches(&fixture.account)
+            .expect("pending patches")
+            .len()
+    }
+
+    #[test]
+    fn seeding_lands_every_message_and_mailbox_in_the_view() {
+        let fixture = open_seeded(COUNT);
+
+        assert_eq!(view_all(&fixture).len(), COUNT);
+        assert_eq!(view_window(&fixture, 0), VIEW_WINDOW);
+        let (mailboxes, counts) = mailbox_overview(&fixture);
+        assert_eq!(mailboxes.len(), 3);
+        assert_eq!(counts.values().sum::<u64>(), COUNT as u64);
+        assert_eq!(counts[&id::<MailboxId>(ARCHIVE)], (COUNT / 4) as u64);
+    }
+
+    #[test]
+    fn mutate_shows_through_the_patch_plane_and_push_writes_it_through() {
+        let fixture = open_seeded(COUNT);
+        assert!(!flagged(&fixture, 1));
+
+        mutate(&fixture, 1);
+        assert!(flagged(&fixture, 1), "the view applies the pending patch");
+        assert_eq!(pending(&fixture), 1);
+
+        assert_eq!(push(&fixture), 1, "one command is claimed and settled");
+        assert_eq!(pending(&fixture), 0, "the applied patch retired");
+        assert!(flagged(&fixture, 1), "base shows the write-through");
+
+        // The flip is a real toggle, and stays one across repeated round trips.
+        mutate_and_push(&fixture, 1);
+        assert!(!flagged(&fixture, 1));
+        assert_eq!(pending(&fixture), 0);
+    }
+
+    #[test]
+    fn send_cycle_retires_the_authored_message_onto_its_sent_copy() {
+        let fixture = open_seeded(COUNT);
+
+        send_cycle(&fixture);
+        send_cycle(&fixture);
+
+        assert!(
+            fixture
+                .store
+                .authored_messages(&fixture.account)
+                .expect("authored messages")
+                .is_empty(),
+            "every sent message was adopted by its Sent copy"
+        );
+        let (_, counts) = mailbox_overview(&fixture);
+        assert_eq!(counts[&id::<MailboxId>(SENT)], 2);
+        assert_eq!(view_all(&fixture).len(), COUNT + 2);
+    }
+
+    #[test]
+    fn session_loop_leaves_no_pending_work_and_keeps_the_population_bounded() {
+        let fixture = open_seeded(DEFAULT_MESSAGE_COUNT);
+
+        session_loop(&fixture, 3);
+
+        assert_eq!(pending(&fixture), 0);
+        assert!(fixture
+            .store
+            .journal(&fixture.account)
+            .expect("journal")
+            .is_none());
+        assert_eq!(view_all(&fixture).len(), DEFAULT_MESSAGE_COUNT);
+        assert!(
+            fixture
+                .store
+                .notices(&fixture.account)
+                .expect("notices")
+                .is_empty(),
+            "no change is refused by the synthetic provider"
+        );
+    }
 }

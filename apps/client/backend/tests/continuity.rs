@@ -17,12 +17,12 @@ use posthaste_client_backend::{
     keyring_entry_location, AppPaths, AppState, BuildOptions, REPAIR_MARKER_FILE,
 };
 use posthaste_config::TomlConfigRepository;
+use posthaste_config::{ConfigRepository, SecretStore};
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, MailQueryGroup,
     MailQueryGroupOperator, MailQueryRule, MessageSortField, SecretKind, SecretRef,
     SecretStoreError, SortDirection,
 };
-use posthaste_domain_service::{ConfigRepository, SecretStore};
 use posthaste_kernel::UserEvent;
 use posthaste_port::Content;
 use posthaste_vocab::LocalId;

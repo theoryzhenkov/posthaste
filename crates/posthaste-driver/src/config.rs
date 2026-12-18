@@ -99,6 +99,8 @@ pub struct DriverSnapshot {
     pub state: DriverState,
     /// Monotonically increasing store generation counter for this run.
     pub generation: u64,
+    /// Monotonically increasing count of completed pull chunks for this run.
+    pub pull_count: u64,
     /// Wall timestamp of the last completed pull chunk, if any.
     pub last_pull: Option<Timestamp>,
     /// Last connection error observed, cleared once connected.
@@ -110,6 +112,7 @@ impl Default for DriverSnapshot {
         Self {
             state: DriverState::Starting,
             generation: 0,
+            pull_count: 0,
             last_pull: None,
             last_error: None,
         }

@@ -1,118 +1,97 @@
-//! Focused reproduction: `Identity/get` must return the account's identities
-//! over BOTH transports. The live app routes interactive calls (identity, send,
-//! draft) over the shared WebSocket once push connects, while the provider
-//! parity test only ever uses HTTP — so a WS-only identity regression slips
-//! through. This isolates the two transports against real Stalwart.
+//! Live-Stalwart verification of JMAP session discovery, off-pipeline body/blob
+//! round-trip, and deterministic `Message-ID` send round-trip through
+//! [`JmapAdapter`] and [`JmapReader`].
 //!
-//! Gated behind `POSTHASTE_STALWART_INTEGRATION=1` like the parity suite.
+//! Gated behind `POSTHASTE_STALWART_INTEGRATION=1`.
 
-use posthaste_domain_model::{AccountId, Recipient, SendMessageRequest};
-use posthaste_domain_service::MailGateway;
-use posthaste_engine::LiveJmapGateway;
+use posthaste_jmap::{JmapAdapter, JmapAuth, JmapConfig};
+use posthaste_port::{Command, Content, ContentHeaders, Outcome, Port, SendOutcome};
 use posthaste_testkit::StalwartFixture;
+use posthaste_vocab::{LocalId, MessageIdHeader};
 
-/// End-to-end proof of the stable draft identity: a draft saved with a
-/// `draft_id` stamps `X-Posthaste-Draft-Id`, and a sync reads it back onto the
-/// message record — so a resumed edit keys by it instead of the rotating
-/// provider id.
 #[tokio::test]
-async fn draft_id_header_round_trips_through_save_and_sync() {
+async fn jmap_session_body_and_send_message_id_round_trip_against_stalwart() {
     if std::env::var("POSTHASTE_STALWART_INTEGRATION").as_deref() != Ok("1") {
         eprintln!("skipping Stalwart integration; set POSTHASTE_STALWART_INTEGRATION=1");
         return;
     }
 
     let stalwart = StalwartFixture::start();
-    let account = AccountId::test("jmap-stalwart");
-    let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
-        .await
-        .expect("JMAP gateway should connect");
-
-    let request = SendMessageRequest {
-        from: Some(Recipient {
-            name: Some("Dev".to_string()),
-            email: stalwart.email(),
-        }),
-        subject: "Draft identity round-trip".to_string(),
-        body: "work in progress".to_string(),
-        draft_id: Some("draft-local-roundtrip".to_string()),
-        ..Default::default()
-    };
-    let provider_id = gateway
-        .save_draft(&account, &request, None, false, "draft-op-roundtrip")
-        .await
-        .expect("draft should save");
-
-    let batch = gateway
-        .sync(&account, &[], None)
-        .await
-        .expect("sync should succeed");
-    let draft = batch
-        .messages
-        .iter()
-        .find(|message| message.id == provider_id)
-        .expect("saved draft should appear in the sync");
-    assert_eq!(
-        draft.draft_id.as_deref(),
-        Some("draft-local-roundtrip"),
-        "the X-Posthaste-Draft-Id header must round-trip onto the record"
+    let mut cfg = JmapConfig::new(
+        &stalwart.http_url,
+        JmapAuth::Basic {
+            username: "dev".to_string(),
+            password: stalwart.password.clone(),
+        },
     );
-}
+    cfg.sender_email = Some(stalwart.email());
+    cfg.sender_name = Some("Dev".to_string());
 
-#[tokio::test]
-async fn identity_get_resolves_over_http_and_websocket() {
-    if std::env::var("POSTHASTE_STALWART_INTEGRATION").as_deref() != Ok("1") {
-        eprintln!("skipping Stalwart integration; set POSTHASTE_STALWART_INTEGRATION=1");
-        return;
-    }
-
-    let stalwart = StalwartFixture::start();
-    let account = AccountId::test("jmap-stalwart");
-    let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
+    let mut adapter = JmapAdapter::connect(cfg)
         .await
-        .expect("JMAP gateway should connect");
+        .expect("JMAP adapter should connect");
 
-    // 1. HTTP transport (no WS connected yet): identity resolves.
-    let http_identity = gateway
-        .fetch_identity(&account)
+    // 1. Off-pipeline JmapReader shares the discovered JMAP session and can
+    //    upload/download immutable blobs cleanly.
+    let reader = adapter.reader();
+    assert!(!reader.session().account_id.is_empty());
+    let uploaded = reader
+        .upload_blob("text/plain", b"round-trip blob".to_vec())
         .await
-        .expect("Identity/get over HTTP should resolve an identity");
-    eprintln!(
-        "HTTP identity: id={:?} name={:?} email={:?}",
-        http_identity.id, http_identity.name, http_identity.email
-    );
+        .expect("blob upload should succeed");
+    let downloaded = reader
+        .download_blob(&uploaded)
+        .await
+        .expect("blob download should succeed");
+    assert_eq!(downloaded, b"round-trip blob");
+
+    // 2. Sending a message stamps the deterministic Message-ID header, which
+    //    round-trips on the pulled Sent copy so the kernel can retire the
+    //    authored row by exact Message-ID match (L2-authored-mail).
+    let local = LocalId::new("stalwart-id-roundtrip").expect("local id");
+    let message_id = MessageIdHeader::from_local(&local);
+    let outcome = adapter
+        .execute(Command::Send {
+            local,
+            message_id: message_id.clone(),
+            content: Content {
+                to: vec![format!("Dev <{}>", stalwart.email())],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                subject: "Identity and Message-ID round-trip".to_string(),
+                body: "round-trip body".to_string(),
+                attachments: Vec::new(),
+                headers: Box::new(ContentHeaders {
+                    from: Some(format!("Dev <{}>", stalwart.email())),
+                    in_reply_to: None,
+                    references: None,
+                }),
+            },
+        })
+        .await
+        .expect("JMAP send should execute");
+    assert_eq!(outcome, Outcome::Send(SendOutcome::Accepted));
+
+    let chunk = adapter.pull(None).await.expect("pull should succeed");
+    let expected_norm = message_id.normalized();
+    let sent = chunk.metas.iter().find(|(_, meta)| {
+        meta.message_id.as_deref() == Some(expected_norm)
+            && meta.subject == "Identity and Message-ID round-trip"
+    });
+    let (sent_pid, sent_meta) = sent.unwrap_or_else(|| {
+        panic!("pulled Sent copy must carry the stamped Message-ID header ({expected_norm})")
+    });
+
+    // 3. Off-pipeline JmapReader fetches the sent message's body cleanly.
+    let fetched = reader
+        .fetch_body(sent_pid, &sent_meta.blob_id)
+        .await
+        .expect("JmapReader::fetch_body should succeed");
     assert!(
-        !http_identity.email.is_empty(),
-        "HTTP identity should carry an email"
-    );
-
-    // 2. Connect the shared WebSocket (as the live app does when push starts),
-    //    so subsequent interactive calls route over WS.
-    let transports = gateway.push_transports();
-    let mut connected_ws = false;
-    for transport in transports {
-        if transport.name() == "ws" {
-            transport
-                .open(&account, None)
-                .await
-                .expect("WS push open should connect the shared socket");
-            connected_ws = true;
-        }
-    }
-    eprintln!("server advertised WS push: {connected_ws}");
-
-    // 3. WS transport: identity must resolve identically. This is the path the
-    //    live app uses for send/draft, where the regression appears.
-    let ws_identity = gateway
-        .fetch_identity(&account)
-        .await
-        .expect("Identity/get over WebSocket should resolve an identity");
-    eprintln!(
-        "WS identity:   id={:?} name={:?} email={:?}",
-        ws_identity.id, ws_identity.name, ws_identity.email
-    );
-    assert_eq!(
-        ws_identity.email, http_identity.email,
-        "WS identity must match the HTTP identity"
+        fetched
+            .body_text
+            .as_deref()
+            .is_some_and(|t| t.contains("round-trip body")),
+        "fetched body should contain sent text: {fetched:?}"
     );
 }

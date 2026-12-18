@@ -2,8 +2,8 @@
 title: "Algebra (L2)"
 scope: L2
 summary: "The instruction set of the mail core: MessageState (a message's mailboxes and keywords), Delta and Patch, the operations apply, compose, residual, and diff, versioned facts, and the join that merges them into base. Covers the types, the operations, the merge rules, and the laws, which are proven by exhaustive enumeration."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/kernel/L1-kernel
@@ -14,8 +14,6 @@ dependents:
 ---
 
 # Algebra
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K1]
 
 The crate `posthaste-algebra` defines the data every other unit passes
 around and the few operations on it. It has no I/O, no clock, and no

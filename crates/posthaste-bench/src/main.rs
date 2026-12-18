@@ -1,4 +1,4 @@
-//! `posthaste-profile`: run each offline store workload under a CPU sampler
+//! `posthaste-profile`: run each offline kernel-store workload under a CPU sampler
 //! (pprof -> flamegraph SVG + pprof protobuf) and a heap profiler (dhat ->
 //! `dhat-heap.json`), writing artifacts and emitting lab artifact markers.
 //!
@@ -35,29 +35,30 @@ fn main() -> Result<()> {
     let seeded = workloads::open_seeded(count);
 
     profile("ingest", &out, &mut || workloads::ingest(count))?;
-    profile("list_inbox", &out, &mut || {
-        let _ = workloads::list_inbox(&seeded);
+    profile("view_all", &out, &mut || {
+        let _ = workloads::view_all(&seeded);
     })?;
-    profile("search", &out, &mut || {
-        let _ = workloads::search(&seeded);
+    profile("view_window", &out, &mut || {
+        let _ = workloads::view_window(&seeded, 0);
     })?;
-    profile("fts_search", &out, &mut || {
-        let _ = workloads::fts_search(&seeded);
+    profile("mailbox_overview", &out, &mut || {
+        let _ = workloads::mailbox_overview(&seeded);
     })?;
-    profile("mutate", &out, &mut || workloads::mutate(&seeded, 1))?;
 
-    // Mutation path as the domain service runs it (a full detail read precedes
-    // every state assertion). Seed a fixture where attachment-bearing messages
-    // carry large inline bodies, then profile the same op on an attachment
-    // message (index 7: i%7==0) vs a plain one (index 1) — the iteration counts
-    // and flamegraphs isolate the body-materialization cost archive/delete pay.
-    let heavy = workloads::open_seeded_heavy(count);
-    profile("mutate_attachment", &out, &mut || {
-        workloads::mutate_full_detail(&heavy, 7);
+    // Mutations get their own fixture so the read profiles above stay on a
+    // pristine base. `mutate` is the optimistic half alone (patch compose; the
+    // row for message 1 is recomposed in place each iteration), `mutate_and_push`
+    // adds claim + settle with write-through and patch retirement.
+    let mutated = workloads::open_seeded(count);
+    profile("mutate", &out, &mut || workloads::mutate(&mutated, 1))?;
+    profile("mutate_and_push", &out, &mut || {
+        workloads::mutate_and_push(&mutated, 2);
     })?;
-    profile("mutate_plain", &out, &mut || {
-        workloads::mutate_full_detail(&heavy, 1);
-    })?;
+
+    // Authored-mail lifecycle: compose -> send -> settle -> adopt the Sent
+    // copy. Each iteration adds one Sent message to this fixture's base.
+    let authored = workloads::open_seeded(count);
+    profile("send_cycle", &out, &mut || workloads::send_cycle(&authored))?;
 
     let session = workloads::open_seeded(count);
     profile("session_loop", &out, &mut || {

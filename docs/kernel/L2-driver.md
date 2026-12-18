@@ -2,8 +2,8 @@
 title: "Driver (L2)"
 scope: L2
 summary: "The one sequential loop per account that moves the mail core: waking, pulling, claiming one command, executing it, and settling its outcome, each step a single transaction. Covers the loop, user transactions, offline periods and restarts, the journal, push and the body cache (the only concurrent paths, both read-only), and what a crash at each point leaves behind."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/kernel/L1-kernel
@@ -16,8 +16,6 @@ dependents:
 ---
 
 # Driver
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K3]
 
 The driver is the only part of the core that runs over time. It is a short,
 fixed, sequential program per account in the crate `posthaste-driver`: it

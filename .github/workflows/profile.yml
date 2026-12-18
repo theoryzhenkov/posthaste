@@ -8,14 +8,14 @@ name: Profile
 on:
   pull_request:
     paths:
-      - "crates/posthaste-store/**"
+      - "crates/posthaste-kernel-store/**"
       - "crates/posthaste-domain-model/**"
       - "crates/posthaste-bench/**"
       - ".github/workflows/profile.yml"
   push:
     branches: [main]
     paths:
-      - "crates/posthaste-store/**"
+      - "crates/posthaste-kernel-store/**"
       - "crates/posthaste-domain-model/**"
       - "crates/posthaste-bench/**"
       - ".github/workflows/profile.yml"

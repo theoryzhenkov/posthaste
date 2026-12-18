@@ -2,11 +2,20 @@
 //! OS keyring for `os` secret refs and environment variables for `env` refs.
 //! Provider credentials never live in config files or the database.
 
+use std::fmt;
 use std::sync::Mutex;
 
+use async_trait::async_trait;
 use keyring::{Entry, Error as KeyringError};
-use posthaste_domain_model::{SecretKind, SecretRef, SecretStoreError};
-use posthaste_domain_service::{SecretCasOutcome, SecretStore};
+pub use posthaste_config::{SecretCasOutcome, SecretStore};
+use posthaste_domain_model::{GatewayError, SecretKind, SecretRef, SecretStoreError};
+
+/// Resolve the current account secret immediately before a provider operation.
+#[async_trait]
+pub trait SecretResolver: Send + Sync + fmt::Debug {
+    /// Return the current secret, refreshing it first if necessary.
+    async fn resolve_secret(&self) -> Result<String, GatewayError>;
+}
 
 /// Keyring service name used for all OS-managed provider secrets.
 ///

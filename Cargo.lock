@@ -35,7 +35,6 @@ dependencies = [
  "cfg-if",
  "getrandom 0.3.4",
  "once_cell",
- "serde",
  "version_check",
  "zerocopy",
 ]
@@ -390,12 +389,6 @@ name = "base16ct"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf"
-
-[[package]]
-name = "base64"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e1b586273c5702936fe7b7d6896644d8be71e6314cfe09d3167c95f712589e8"
 
 [[package]]
 name = "base64"
@@ -1073,12 +1066,6 @@ dependencies = [
  "once_cell",
  "parking_lot_core",
 ]
-
-[[package]]
-name = "data-encoding"
-version = "2.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4ae5f15dda3c708c0ade84bfee31ccab44a3da4f88015ed22f63732abe300c8"
 
 [[package]]
 name = "dbus"
@@ -2266,7 +2253,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots 1.0.8",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -2478,22 +2465,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "imap-client"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "472fece8f6e2cb8cef25b33fc7d6e6b0c746ab4d6c77c1d9f166f2b459efce34"
-dependencies = [
- "imap-next",
- "rip-starttls",
- "rustls-platform-verifier 0.6.2",
- "sha2",
- "thiserror 2.0.18",
- "tokio",
- "tokio-rustls",
- "tracing",
-]
-
-[[package]]
 name = "imap-codec"
 version = "2.0.0-alpha.7"
 source = "git+https://github.com/theoryzhenkov/imap-codec.git?rev=31a9501d2628200763ee0b31befde0b8a2061c90#31a9501d2628200763ee0b31befde0b8a2061c90"
@@ -2507,20 +2478,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "imap-next"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d88dafacf7bec8e7f4baad4518232144beadfa9b4ea3de4911f879ce74b7316a"
-dependencies = [
- "bytes",
- "imap-codec",
- "thiserror 2.0.18",
- "tokio",
- "tokio-rustls",
- "tracing",
-]
-
-[[package]]
 name = "imap-types"
 version = "2.0.0-alpha.6"
 source = "git+https://github.com/theoryzhenkov/imap-codec.git?rev=31a9501d2628200763ee0b31befde0b8a2061c90#31a9501d2628200763ee0b31befde0b8a2061c90"
@@ -2529,7 +2486,6 @@ dependencies = [
  "bounded-static",
  "bounded-static-derive",
  "chrono",
- "rand 0.8.6",
  "thiserror 2.0.18",
 ]
 
@@ -2655,27 +2611,6 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
-]
-
-[[package]]
-name = "jmap-client"
-version = "0.4.0"
-source = "git+https://github.com/theoryzhenkov/jmap-client.git?branch=feat%2Fws-correlation#26414bbdab94133e75d41f46d0c27533857584bf"
-dependencies = [
- "ahash",
- "async-stream",
- "base64 0.13.1",
- "chrono",
- "futures-util",
- "maybe-async",
- "parking_lot",
- "reqwest 0.12.28",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -2865,7 +2800,7 @@ dependencies = [
  "percent-encoding",
  "quoted_printable",
  "rustls",
- "rustls-platform-verifier 0.7.0",
+ "rustls-platform-verifier",
  "socket2",
  "tokio",
  "tokio-rustls",
@@ -3044,17 +2979,6 @@ name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
-
-[[package]]
-name = "maybe-async"
-version = "0.2.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "746873a384ad60adc5db74471dfaba74bd278afbdcfd81db93fafcdfc8b5ca0c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.118",
-]
 
 [[package]]
 name = "memchr"
@@ -3943,19 +3867,15 @@ dependencies = [
  "criterion",
  "dhat",
  "iai-callgrind",
- "posthaste-domain-model",
- "posthaste-domain-service",
- "posthaste-query-grammar",
- "posthaste-store",
+ "posthaste-algebra",
+ "posthaste-kernel",
+ "posthaste-kernel-store",
+ "posthaste-planner",
+ "posthaste-port",
+ "posthaste-send",
+ "posthaste-vocab",
  "pprof",
  "tempfile",
-]
-
-[[package]]
-name = "posthaste-call-policy"
-version = "0.1.0"
-dependencies = [
- "posthaste-domain-model",
 ]
 
 [[package]]
@@ -3974,11 +3894,8 @@ dependencies = [
  "posthaste-client-models",
  "posthaste-config",
  "posthaste-domain-model",
- "posthaste-domain-service",
  "posthaste-driver",
- "posthaste-engine",
  "posthaste-gmail",
- "posthaste-imap",
  "posthaste-jmap",
  "posthaste-kernel",
  "posthaste-kernel-store",
@@ -3987,7 +3904,6 @@ dependencies = [
  "posthaste-port",
  "posthaste-query-grammar",
  "posthaste-send",
- "posthaste-store",
  "posthaste-testkit",
  "posthaste-vocab",
  "regex",
@@ -4048,7 +3964,6 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "posthaste-domain-model",
- "posthaste-domain-service",
  "posthaste-observability",
  "serde",
  "tempfile",
@@ -4068,26 +3983,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "time",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "posthaste-domain-service"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures-util",
- "mail-parser",
- "posthaste-call-policy",
- "posthaste-domain-model",
- "posthaste-observability",
- "posthaste-replica-core",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "time",
- "tokio",
  "utoipa",
  "uuid",
 ]
@@ -4113,29 +4008,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "posthaste-engine"
-version = "0.1.0"
-dependencies = [
- "async-stream",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "futures-util",
- "jmap-client",
- "posthaste-domain-model",
- "posthaste-domain-service",
- "posthaste-observability",
- "posthaste-provider-call",
- "pulldown-cmark",
- "reqwest 0.12.28",
- "serde_json",
- "time",
- "tokio",
- "tokio-tungstenite",
- "url",
-]
-
-[[package]]
 name = "posthaste-gmail"
 version = "0.1.0"
 dependencies = [
@@ -4154,28 +4026,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tokio-rustls",
- "webpki-roots 1.0.8",
-]
-
-[[package]]
-name = "posthaste-imap"
-version = "0.1.0"
-dependencies = [
- "async-stream",
- "async-trait",
- "base64 0.22.1",
- "hex",
- "imap-client",
- "imap-codec",
- "lettre",
- "mail-parser",
- "posthaste-call-policy",
- "posthaste-domain-model",
- "posthaste-domain-service",
- "posthaste-observability",
- "pulldown-cmark",
- "thiserror 2.0.18",
- "tokio",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -4283,33 +4134,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "posthaste-provider-call"
-version = "0.1.0"
-dependencies = [
- "async-stream",
- "futures-util",
- "posthaste-call-policy",
- "posthaste-domain-model",
- "reqwest 0.12.28",
- "thiserror 2.0.18",
- "time",
- "tokio",
-]
-
-[[package]]
 name = "posthaste-query-grammar"
 version = "0.1.0"
 dependencies = [
  "posthaste-domain-model",
  "time",
-]
-
-[[package]]
-name = "posthaste-replica-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4322,34 +4151,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "posthaste-store"
-version = "0.1.0"
-dependencies = [
- "hex",
- "posthaste-domain-model",
- "posthaste-domain-service",
- "posthaste-observability",
- "posthaste-query-grammar",
- "proptest",
- "regex",
- "rusqlite",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "posthaste-testkit"
 version = "0.1.0"
 dependencies = [
  "imap-codec",
+ "lettre",
+ "posthaste-algebra",
  "posthaste-config",
  "posthaste-domain-model",
- "posthaste-domain-service",
- "posthaste-imap",
- "posthaste-store",
+ "posthaste-driver",
+ "posthaste-gmail",
+ "posthaste-kernel",
+ "posthaste-kernel-store",
+ "posthaste-planner",
+ "posthaste-port",
+ "posthaste-send",
+ "posthaste-vocab",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
@@ -4516,25 +4334,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proptest"
-version = "1.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b45fcc2344c680f5025fe57779faef368840d0bd1f42f216291f0dc4ace4744"
-dependencies = [
- "bit-set",
- "bit-vec",
- "bitflags 2.13.0",
- "num-traits",
- "rand 0.9.4",
- "rand_chacha 0.9.0",
- "rand_xorshift",
- "regex-syntax",
- "rusty-fork",
- "tempfile",
- "unarray",
-]
-
-[[package]]
 name = "protobuf"
 version = "3.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4603,12 +4402,6 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
-
-[[package]]
-name = "quick-error"
-version = "1.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quick-xml"
@@ -4770,15 +4563,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rand_xorshift"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "513962919efc330f829edb2535844d1b912b0fbe2ca165d613e4e8788bb05a5a"
-dependencies = [
- "rand_core 0.9.5",
-]
-
-[[package]]
 name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4882,7 +4666,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-core",
- "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -4902,16 +4685,14 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
- "tokio-util",
  "tower",
  "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "wasm-streams 0.4.2",
  "web-sys",
- "webpki-roots 1.0.8",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -4936,7 +4717,7 @@ dependencies = [
  "pin-project-lite",
  "rustls",
  "rustls-pki-types",
- "rustls-platform-verifier 0.7.0",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sync_wrapper",
@@ -4949,7 +4730,7 @@ dependencies = [
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "wasm-streams 0.5.0",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -5008,16 +4789,6 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "rip-starttls"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edf1f62c7965137bde00221c63e20e511bb4d576e2ddf9bdf57e1d03042ba112"
-dependencies = [
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -5146,27 +4917,6 @@ dependencies = [
 
 [[package]]
 name = "rustls-platform-verifier"
-version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d99feebc72bae7ab76ba994bb5e121b8d83d910ca40b36e0921f53becc41784"
-dependencies = [
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "jni 0.21.1",
- "log",
- "once_cell",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier-android",
- "rustls-webpki",
- "security-framework 3.7.0",
- "security-framework-sys",
- "webpki-root-certs",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rustls-platform-verifier"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26d1e2536ce4f35f4846aa13bff16bd0ff40157cdb14cc056c7b14ba41233ba0"
@@ -5208,18 +4958,6 @@ name = "rustversion"
 version = "1.0.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
-
-[[package]]
-name = "rusty-fork"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc6bf79ff24e648f6da1f8d1f011e9cac26491b619e6b9280f2b47f1774e6ee2"
-dependencies = [
- "fnv",
- "quick-error",
- "tempfile",
- "wait-timeout",
-]
 
 [[package]]
 name = "ryu"
@@ -5559,17 +5297,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "170fb83ab34de17dc69aa7c67482b22218ddb85da56546f9bd6b929e32a05930"
 dependencies = [
  "stable_deref_trait",
-]
-
-[[package]]
-name = "sha1"
-version = "0.10.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3bf829a2d51ab4a5ddf1352d8470c140cadc8301b2ae1789db023f01cedd6ba"
-dependencies = [
- "cfg-if",
- "cpufeatures",
- "digest",
 ]
 
 [[package]]
@@ -6580,22 +6307,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-tungstenite"
-version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d25a406cddcc431a75d3d9afc6a7c0f7428d4891dd973e4d54c56b46127bf857"
-dependencies = [
- "futures-util",
- "log",
- "rustls",
- "rustls-pki-types",
- "tokio",
- "tokio-rustls",
- "tungstenite",
- "webpki-roots 0.26.11",
-]
-
-[[package]]
 name = "tokio-util"
 version = "0.7.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6943,25 +6654,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tungstenite"
-version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8628dcc84e5a09eb3d8423d6cb682965dea9133204e8fb3efee74c2a0c259442"
-dependencies = [
- "bytes",
- "data-encoding",
- "http",
- "httparse",
- "log",
- "rand 0.9.4",
- "rustls",
- "rustls-pki-types",
- "sha1",
- "thiserror 2.0.18",
- "utf-8",
-]
-
-[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6983,12 +6675,6 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "unarray"
-version = "0.1.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "unic-char-property"
@@ -7179,15 +6865,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wait-timeout"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11"
-dependencies = [
- "libc",
-]
-
-[[package]]
 name = "walkdir"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7274,19 +6951,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39129a682a6d2d841b6c429d0c51e5cb0ed1a03829d8b3d1e69a011e62cb3d3b"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "wasm-streams"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15053d8d85c7eccdbefef60f06769760a563c7f0a9d6902a13d35c7800b0ad65"
-dependencies = [
- "futures-util",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]
@@ -7385,15 +7049,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d46a5a140e6f7afeccd8eae97eff335163939eac8b929834875168b29b3d267"
 dependencies = [
  "rustls-pki-types",
-]
-
-[[package]]
-name = "webpki-roots"
-version = "0.26.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
-dependencies = [
- "webpki-roots 1.0.8",
 ]
 
 [[package]]

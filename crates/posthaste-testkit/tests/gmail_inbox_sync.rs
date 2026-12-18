@@ -1,244 +1,249 @@
-//! End-to-end Gmail IMAP scenarios against the mock Gmail IMAP server: an
-//! initial full-snapshot sync lands the baseline INBOX message in the store and
-//! projection, and a second sync after a fixture mutation exercises the real
-//! CONDSTORE/QRESYNC delta path (`CHANGEDSINCE` + `VANISHED`). The IMAP
-//! counterpart to the JMAP live-convergence coverage, but self-contained (no
-//! real server, so it runs unconditionally). Drives `MailService` + the real
-//! `LiveImapSmtpGateway` directly.
+//! End-to-end Gmail pull scenarios against the mock Gmail IMAP server: an
+//! initial full pull lands the baseline INBOX message in the kernel store and
+//! its view, and later pulls after a fixture mutation exercise the real
+//! CONDSTORE delta path (`CHANGEDSINCE`) plus the complete-listing expunge
+//! reconciliation. Self-contained (no real server, so it runs
+//! unconditionally). Drives a `posthaste-driver` loop over the real
+//! `posthaste-gmail` adapter into a `KernelStore`.
 //!
-//! Messages are read by the inbox's actual `MailboxId` (resolved via
-//! `list_mailboxes`), matching the app: a live-synced Gmail mailbox's id is
-//! namespaced (`imap:mailbox:<hex>`), never the bare "inbox" the mock seed path
-//! uses.
+//! The Gmail adapter scans All Mail (plus Trash and Spam) once and projects
+//! `X-GM-LABELS` onto mailboxes, so a message is fetched once however many
+//! labels it carries, and its identity is its `X-GM-MSGID`.
 //!
 // spec: docs/testing/L1#provider-observation-matrix
 
 #[path = "common/mod.rs"]
 mod common;
 
-use posthaste_domain_model::AccountId;
-use posthaste_testkit::{GmailImapFixture, Harness, MAILBOX_INBOX, SEEDED_SUBJECT};
+use posthaste_testkit::{
+    GmailImapFixture, Harness, MAILBOX_INBOX, MAILBOX_PROJECT_ALPHA, MAILBOX_STARRED,
+    SEEDED_GMAIL_MSGID, SEEDED_SUBJECT,
+};
+use posthaste_vocab::AccountId;
 
-use common::{connect_account, mailbox_id_by_name, messages_in, sync};
-
-/// The subjects currently projected into the inbox, joined for assertions.
-fn inbox_subjects(harness: &Harness, account: &AccountId) -> Vec<String> {
-    let inbox = mailbox_id_by_name(harness, account, MAILBOX_INBOX);
-    messages_in(harness, account, &inbox)
-        .into_iter()
-        .map(|m| m.subject.unwrap_or_default())
-        .collect()
-}
+use common::{connect_account, connect_account_with, mailbox_id, messages_in, subjects_in};
 
 #[tokio::test]
-async fn gmail_imap_sync_lands_inbox_message_in_the_projection() {
+async fn gmail_pull_lands_inbox_message_in_the_view() {
+    // The QRESYNC-advertising personality: the adapter is CONDSTORE-only and
+    // must work unchanged against a server that also offers QRESYNC.
     let gmail = GmailImapFixture::start().await;
     let harness = Harness::new();
     let account = AccountId::test("gmail-imap");
 
-    // Save + connect + initial sync (full-snapshot fetch).
-    let _gateway = connect_account(&harness, &gmail, "gmail-imap").await;
+    // Save + connect + initial full pull.
+    let _driver = connect_account(&harness, &gmail, "gmail-imap").await;
 
-    let inbox = mailbox_id_by_name(&harness, &account, MAILBOX_INBOX);
-    let rows = messages_in(&harness, &account, &inbox);
+    let rows = messages_in(&harness, &account, MAILBOX_INBOX);
     assert_eq!(
         rows.len(),
         1,
-        "exactly the one seeded Gmail INBOX message should surface in the projection"
+        "exactly the one seeded Gmail INBOX message should surface in the view"
     );
     // Prove it is the seeded Gmail message that round-tripped through the IMAP
-    // FETCH parse, not an artifact: its projection carries the subject.
+    // FETCH parse, not an artifact: its meta carries the subject, and its
+    // provider id is the stable `X-GM-MSGID`.
+    assert_eq!(rows[0].meta.subject, SEEDED_SUBJECT);
+    assert_eq!(rows[0].id.as_str(), SEEDED_GMAIL_MSGID.to_string());
+    // Labels are projected onto mailboxes: the seeded message carries
+    // `\Inbox`, `\Starred`, and one custom label.
     assert_eq!(
-        rows[0].subject.as_deref(),
-        Some(SEEDED_SUBJECT),
-        "the projection should carry the seeded subject"
+        rows[0].state.mailboxes,
+        [MAILBOX_INBOX, MAILBOX_STARRED, MAILBOX_PROJECT_ALPHA]
+            .iter()
+            .map(|name| mailbox_id(&harness, &account, name))
+            .collect(),
     );
-    // The per-message authority version (flicker Bug-1b guard input) is stamped
-    // from the real IMAP per-message modseq end-to-end: sync -> store ->
-    // projection. The mock serves the baseline message at modseq 100, so the
-    // summary's `version` is 100 — exactly the value the client replica's
-    // strict-`<` staleness guard compares.
+    // The base version is the real IMAP per-message MODSEQ end to end (the
+    // versioned tier): the mock serves the baseline message at modseq 100.
     assert_eq!(
-        rows[0].version,
-        Some(100),
-        "the projection should carry version=max(modseq); got: {:?}",
+        rows[0].version, 100,
+        "the view row should carry version = MODSEQ; got: {:?}",
         rows[0]
+    );
+    // One message, one header fetch — however many labels it carries.
+    assert_eq!(gmail.header_fetch_count(), 1);
+    assert!(
+        gmail
+            .commands()
+            .iter()
+            .all(|line| !line.contains("VANISHED")),
+        "the adapter never uses the QRESYNC VANISHED modifier"
     );
 }
 
+/// A delivery arrives through the `CHANGEDSINCE` delta at once; an expunge is
+/// only reconciled by the next complete listing (`listing_interval`). With an
+/// interval of 2, the first pull after the mutation shows the new message
+/// beside the not-yet-reconciled old one, and the second (a listing) removes
+/// the expunged message — fetching no header beyond the one new message.
 #[tokio::test]
-async fn gmail_imap_qresync_delta_replaces_vanished_message_in_the_projection() {
+async fn gmail_delta_delivers_at_once_and_listing_reconciles_the_expunge() {
     const NEW_SUBJECT: &str = "Board deck (final)";
 
-    let gmail = GmailImapFixture::start().await;
+    let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
     let account = AccountId::test("gmail-imap-delta");
 
-    // Baseline: the seeded message is synced and visible.
-    let gateway = connect_account(&harness, &gmail, "gmail-imap-delta").await;
-    let baseline = inbox_subjects(&harness, &account);
-    assert_eq!(baseline.len(), 1, "baseline should hold one message");
+    // Baseline: the seeded message is pulled and visible.
+    let driver = connect_account_with(&harness, &gmail, "gmail-imap-delta", 2).await;
     assert_eq!(
-        baseline[0], SEEDED_SUBJECT,
-        "baseline projection should show the seeded subject"
+        subjects_in(&harness, &account, MAILBOX_INBOX),
+        vec![SEEDED_SUBJECT.to_string()],
+        "baseline view should show the seeded subject"
     );
-
     let baseline_headers = gmail.header_fetch_count();
 
     // Mutate the mailbox: expunge the seeded message and deliver a new one,
-    // advancing HIGHESTMODSEQ. The next sync must take the QRESYNC delta path
-    // (the gateway's STATUS preflight sees a changed MODSEQ, then issues
-    // `ENABLE QRESYNC` + `UID FETCH ... (CHANGEDSINCE <modseq> VANISHED)`).
+    // advancing HIGHESTMODSEQ.
     gmail.vanish_inbox_and_deliver(NEW_SUBJECT);
-    sync(&harness, &account, &gateway).await;
+    driver.sync().await;
 
-    // The re-sync must have taken the QRESYNC delta path, not a full snapshot:
-    // the mock counts the `CHANGEDSINCE` fetches it answered.
+    // The re-pull took the CONDSTORE delta path, not a full snapshot: the
+    // mock counts the `CHANGEDSINCE` fetches it answered, and exactly the one
+    // replacement message's header was fetched.
     assert!(
         gmail.changedsince_fetch_count() >= 1,
-        "the re-sync should have issued a CHANGEDSINCE (QRESYNC delta) fetch"
+        "the re-pull should have issued a CHANGEDSINCE (CONDSTORE delta) fetch"
     );
-    // Incrementality proof: the delta fetched exactly the one replacement
-    // message's header, once per mailbox view it appears in (the label-model
-    // mock serves an `\Inbox`-labeled message from INBOX and All Mail) —
-    // nothing else was re-fetched.
     assert_eq!(
         gmail.header_fetch_count(),
-        baseline_headers + 2,
-        "the QRESYNC delta should fetch exactly the replacement message's header (INBOX + All Mail)"
+        baseline_headers + 1,
+        "the delta should fetch exactly the replacement message's header"
+    );
+    let mut after_delta = subjects_in(&harness, &account, MAILBOX_INBOX);
+    after_delta.sort();
+    assert_eq!(
+        after_delta,
+        vec![NEW_SUBJECT.to_string(), SEEDED_SUBJECT.to_string()],
+        "a delta pull delivers the new message; the expunge waits for the listing"
     );
 
-    let after = inbox_subjects(&harness, &account);
+    // The next pull is a complete listing: the expunged message leaves the
+    // view, and no header is fetched for it.
+    driver.sync().await;
     assert_eq!(
-        after.len(),
-        1,
-        "after the delta the projection should hold exactly the replacement message, got: {after:?}"
+        subjects_in(&harness, &account, MAILBOX_INBOX),
+        vec![NEW_SUBJECT.to_string()],
+        "after the listing the view should hold exactly the replacement message"
     );
-    assert!(
-        after.contains(&NEW_SUBJECT.to_string()),
-        "the delivered replacement {NEW_SUBJECT:?} should appear after the delta, got: {after:?}"
-    );
-    assert!(
-        !after.contains(&SEEDED_SUBJECT.to_string()),
-        "the vanished seeded message should be gone after the delta, got: {after:?}"
+    assert_eq!(
+        gmail.header_fetch_count(),
+        baseline_headers + 1,
+        "the listing reconciles by id; it must not fetch headers"
     );
 }
 
-/// The M35a zero-refetch gate, against the Gmail-faithful CONDSTORE-only
-/// server (real Gmail advertises CONDSTORE but never QRESYNC): a second sync
-/// with no mailbox changes must not re-fetch a single header. Before the fix
-/// the executor's CondstoreDelta arm ran a full header snapshot, re-fetching
-/// every message on every sync.
+/// The zero-refetch gate, against the Gmail-faithful CONDSTORE-only server: a
+/// second pull with no mailbox changes must not re-fetch a single header —
+/// even when it is a complete listing.
 #[tokio::test]
-async fn condstore_only_second_sync_with_no_changes_fetches_zero_headers() {
+async fn second_pull_with_no_changes_fetches_zero_headers() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
     let account = AccountId::test("gmail-condstore-nochange");
 
-    let gateway = connect_account(&harness, &gmail, "gmail-condstore-nochange").await;
+    let driver = connect_account(&harness, &gmail, "gmail-condstore-nochange").await;
     let baseline_headers = gmail.header_fetch_count();
     assert!(
         baseline_headers >= 1,
-        "the initial full-snapshot sync should have fetched the seeded header"
+        "the initial full pull should have fetched the seeded header"
     );
 
-    sync(&harness, &account, &gateway).await;
+    driver.sync().await;
 
     assert_eq!(
         gmail.header_fetch_count(),
         baseline_headers,
-        "a no-change CONDSTORE-only re-sync must fetch zero headers"
+        "a no-change re-pull must fetch zero headers"
     );
-    let after = inbox_subjects(&harness, &account);
     assert_eq!(
-        after.len(),
+        gmail.changedsince_fetch_count(),
+        0,
+        "an unchanged HIGHESTMODSEQ needs no CHANGEDSINCE fetch at all"
+    );
+    assert_eq!(
+        subjects_in(&harness, &account, MAILBOX_INBOX).len(),
         1,
-        "the seeded message should still be projected after the no-op re-sync"
+        "the seeded message should still be in the view after the no-op re-pull"
     );
 }
 
-/// CONDSTORE-only incrementality: delivering one message into a two-message
+/// CONDSTORE incrementality: delivering one message into a two-message
 /// mailbox must fetch exactly the one new header — the two unchanged messages
-/// are not re-fetched (the pre-fix executor re-fetched all three).
+/// are not re-fetched.
 #[tokio::test]
-async fn condstore_only_delta_fetches_only_the_changed_messages() {
+async fn delta_fetches_only_the_changed_messages() {
     const SECOND_SUBJECT: &str = "Roadmap review";
     const NEW_SUBJECT: &str = "Standup notes";
 
     let gmail = GmailImapFixture::start_condstore_only().await;
-    // Two messages in INBOX before the account exists, so the initial snapshot
+    // Two messages in INBOX before the account exists, so the initial pull
     // lands both and the later delta has unchanged messages to NOT re-fetch.
     gmail.deliver_additional(SECOND_SUBJECT);
     let harness = Harness::new();
     let account = AccountId::test("gmail-condstore-delta");
 
-    let gateway = connect_account(&harness, &gmail, "gmail-condstore-delta").await;
+    let driver = connect_account(&harness, &gmail, "gmail-condstore-delta").await;
     let baseline_headers = gmail.header_fetch_count();
-    // The label-model mock serves each message once per mailbox view it
-    // appears in: the seeded message (labels \Inbox + \Starred) from INBOX,
-    // All Mail, and [Gmail]/Starred, the second (\Inbox) from INBOX and
-    // All Mail.
     assert_eq!(
-        baseline_headers, 5,
-        "the initial snapshot should have fetched both seeded headers across their mailbox views"
+        baseline_headers, 2,
+        "the initial pull should fetch each seeded message's header exactly once"
     );
 
     gmail.deliver_additional(NEW_SUBJECT);
-    sync(&harness, &account, &gateway).await;
+    driver.sync().await;
 
     assert!(
         gmail.changedsince_fetch_count() >= 1,
-        "the re-sync should have issued a CHANGEDSINCE (CONDSTORE delta) fetch"
+        "the re-pull should have issued a CHANGEDSINCE (CONDSTORE delta) fetch"
     );
     assert_eq!(
         gmail.header_fetch_count(),
-        baseline_headers + 2,
-        "the CONDSTORE delta should fetch exactly the one delivered message's header (INBOX + All Mail)"
+        baseline_headers + 1,
+        "the CONDSTORE delta should fetch exactly the one delivered message's header"
     );
 
-    let after = inbox_subjects(&harness, &account);
+    let mut after = subjects_in(&harness, &account, MAILBOX_INBOX);
+    after.sort();
     assert_eq!(
-        after.len(),
-        3,
-        "all three messages should be projected after the delta, got: {after:?}"
-    );
-    assert!(
-        after.contains(&NEW_SUBJECT.to_string()),
-        "the delivered {NEW_SUBJECT:?} should appear after the delta, got: {after:?}"
-    );
-    assert!(
-        after.contains(&SEEDED_SUBJECT.to_string()) && after.contains(&SECOND_SUBJECT.to_string()),
-        "the unchanged messages should survive the partial-delta batch, got: {after:?}"
+        after,
+        vec![
+            SEEDED_SUBJECT.to_string(),
+            SECOND_SUBJECT.to_string(),
+            NEW_SUBJECT.to_string(),
+        ],
+        "the delivered message joins the two unchanged ones"
     );
 }
 
-/// CONDSTORE-only deletion detection: CHANGEDSINCE cannot report expunges
-/// without QRESYNC, so the delta reconciles a header-free `UID SEARCH
-/// UNDELETED` against known local locations — the expunged message leaves the
-/// projection while zero headers are fetched.
+/// Deletion detection without QRESYNC: `CHANGEDSINCE` cannot report expunges,
+/// so the complete listing reconciles the ids the server still holds against
+/// base — the expunged message leaves the view while zero headers are fetched.
 #[tokio::test]
-async fn condstore_only_delta_detects_an_expunged_message_as_deleted() {
+async fn listing_detects_an_expunged_message_as_gone() {
     let gmail = GmailImapFixture::start_condstore_only().await;
     let harness = Harness::new();
     let account = AccountId::test("gmail-condstore-expunge");
 
-    let gateway = connect_account(&harness, &gmail, "gmail-condstore-expunge").await;
-    let baseline = inbox_subjects(&harness, &account);
-    assert_eq!(baseline.len(), 1, "baseline should hold one message");
+    let driver = connect_account(&harness, &gmail, "gmail-condstore-expunge").await;
+    assert_eq!(
+        subjects_in(&harness, &account, MAILBOX_INBOX).len(),
+        1,
+        "baseline should hold one message"
+    );
     let baseline_headers = gmail.header_fetch_count();
 
     gmail.expunge_inbox();
-    sync(&harness, &account, &gateway).await;
+    driver.sync().await;
 
     assert_eq!(
         gmail.header_fetch_count(),
         baseline_headers,
-        "a pure-expunge CONDSTORE-only re-sync must fetch zero headers"
+        "a pure-expunge re-pull must fetch zero headers"
     );
-    let after = inbox_subjects(&harness, &account);
-    assert_eq!(
-        after.len(),
-        0,
-        "the expunged message should be removed from the projection, got: {after:?}"
+    assert!(
+        harness.messages(&account).is_empty(),
+        "the expunged message should be removed from the view"
     );
 }
