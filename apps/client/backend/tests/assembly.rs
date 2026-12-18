@@ -2,17 +2,17 @@
 //! directory, runs a mock account's runtime to a healthy status, serves and
 //! publishes its connection info, and tears down cleanly.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use posthaste_client_backend::store::BackfillStatus;
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildOptions, ConnectionInfo};
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountStatus, AccountTransportSettings,
-    AutomationAction, AutomationBackfillJobStatus, AutomationRule, AutomationTrigger,
-    MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
-    MailQueryRule, MailQueryRuleNode, MailQueryValue, MessageSortField, SecretRef,
-    SecretStoreError, SortDirection,
+    AutomationAction, AutomationRule, AutomationTrigger, MailQueryCondition, MailQueryField,
+    MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
+    MailQueryValue, MessageSortField, SecretRef, SecretStoreError, SortDirection,
 };
 use posthaste_domain_service::SecretStore;
 
@@ -108,7 +108,6 @@ async fn mock_account_runtime_syncs_to_ready_and_publishes_events() {
 
     let account = mock_account("primary");
     state.config.save_source(&account).expect("save account");
-    state.service.sync_source_projections().expect("projects");
     state.supervisor.start_account(&account).await;
     assert_eq!(state.supervisor.account_count(), 1);
 
@@ -169,12 +168,11 @@ async fn automation_backfill_job_drains_through_the_account_runtime() {
 
     let account = mock_account("primary");
     state.config.save_source(&account).expect("save account");
-    state.service.sync_source_projections().expect("projects");
 
     // A backfill-enabled rule matching the mock gateway's sample senders,
     // written the same way updateSettings writes it: settings document +
     // durable job ensure.
-    let mut settings = state.service.get_app_settings().expect("settings read");
+    let mut settings = state.config.get_app_settings().expect("settings read");
     settings.automation_rules = vec![AutomationRule {
         id: "rule-assembly-backfill".to_string(),
         name: "Tag existing example.com mail".to_string(),
@@ -198,15 +196,23 @@ async fn automation_backfill_job_drains_through_the_account_runtime() {
         backfill: true,
     }];
     state
-        .service
+        .config
         .put_app_settings(&settings)
         .expect("settings save");
+    state
+        .app_store
+        .ensure_backfill_job(
+            &account.id,
+            "rule-assembly-backfill",
+            posthaste_domain_model::timestamp_now(),
+        )
+        .expect("job ensured");
     let jobs = state
-        .service
-        .ensure_automation_backfills_for_current_rules()
-        .expect("jobs ensured");
+        .app_store
+        .list_backfill_jobs(&account.id)
+        .expect("jobs readable");
     assert_eq!(jobs.len(), 1);
-    assert_eq!(jobs[0].status, AutomationBackfillJobStatus::Pending);
+    assert_eq!(jobs[0].status, BackfillStatus::Pending);
 
     state.supervisor.start_account(&account).await;
 
@@ -215,12 +221,14 @@ async fn automation_backfill_job_drains_through_the_account_runtime() {
     let account_id = AccountId::test("primary");
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
-        let job = state
-            .service
-            .automation_backfill_job_for_current_rules(&account_id)
-            .expect("job readable")
-            .expect("job exists");
-        if job.status == AutomationBackfillJobStatus::Completed {
+        let jobs = state
+            .app_store
+            .list_backfill_jobs(&account_id)
+            .expect("job readable");
+        if jobs
+            .iter()
+            .any(|j| j.rule_id == "rule-assembly-backfill" && j.status == BackfillStatus::Completed)
+        {
             break;
         }
         assert!(
@@ -232,10 +240,12 @@ async fn automation_backfill_job_drains_through_the_account_runtime() {
 
     // The rule's effect is queryable through the effective views, and the
     // progress events bumped the store generation for connected clients.
+    let names = BTreeMap::from([(account_id.clone(), account.name.clone())]);
     let page = state
-        .service
-        .query_message_page_by_rule(
+        .app_store
+        .query_mail_list(
             &keyword_query(tag),
+            &names,
             100,
             None,
             MessageSortField::Date,

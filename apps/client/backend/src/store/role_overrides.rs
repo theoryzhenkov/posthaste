@@ -64,3 +64,12 @@ pub(super) fn clear(
         .execute(params![account.as_str(), mailbox.as_str()])?;
     Ok(removed > 0)
 }
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_mailbox_role_override WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}

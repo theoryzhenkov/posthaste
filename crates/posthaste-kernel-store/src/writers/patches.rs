@@ -116,3 +116,17 @@ fn delete(
     .execute(params![account.as_str(), kind, id])?;
     Ok(())
 }
+
+pub(crate) fn delete_account(tx: &Transaction<'_>, account: &AccountId) -> Result<(), StoreError> {
+    let a = account.as_str();
+    tx.execute(
+        "DELETE FROM patch_mailboxes WHERE account_id = ?1",
+        params![a],
+    )?;
+    tx.execute(
+        "DELETE FROM patch_keywords WHERE account_id = ?1",
+        params![a],
+    )?;
+    tx.execute("DELETE FROM patch_rows WHERE account_id = ?1", params![a])?;
+    Ok(())
+}

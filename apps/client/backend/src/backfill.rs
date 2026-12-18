@@ -1,547 +1,383 @@
-//! Automation backfill driver: drains the durable, store-backed backfill
-//! jobs that settings/rule writes create, one bounded batch per supervisor
-//! tick, so backfill-enabled rules apply to existing mail. Each batch runs
-//! through the domain service (store work on the blocking pool, provider
-//! flush through the account's gateway) and publishes its domain events so
-//! the UI refreshes as the backfill progresses. Jobs are rows in the store,
-//! keyed by account and rule fingerprint, so an interrupted backfill resumes
-//! where it stopped after a restart, and a failed batch leaves the job
-//! pending (attempts + last error recorded) for a later tick.
+//! Automation rule evaluation and durable backfill draining on top of
+//! [`AppStore`] and the mail kernel.
+//!
+//! Every rule action compiles to a net [`Delta`] submitted through the account
+//! driver — never a whole-set write and never a direct store mutation.
 
-use std::time::Duration;
+use std::collections::{BTreeMap, BTreeSet};
 
-use posthaste_domain_model::{AccountId, DomainEvent};
-use posthaste_domain_service::{MailGateway, MailService};
-use posthaste_observability::{events, ph_info, ph_warn};
+use posthaste_algebra::{Delta, MessageState};
+use posthaste_domain_model::{
+    AccountId, AutomationAction, AutomationRule, AutomationTrigger, DomainEvent, Keyword,
+    MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
+    MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId, MessageSortField, SortDirection,
+    EVENT_TOPIC_MESSAGE_UPDATED,
+};
+use posthaste_domain_service::ConfigRepository;
+use posthaste_kernel::UserEvent;
+use posthaste_planner::UserChange;
+use posthaste_vocab::{MessageRef, ProviderId};
 
-/// Messages processed per backfill batch: small enough that one batch never
-/// monopolizes the account loop between sync/push/command arms.
-pub(crate) const AUTOMATION_BACKFILL_BATCH_SIZE: usize = 10;
+use crate::event_bus::EventBus;
+use crate::store::{AppStore, BackfillProgress, BackfillStatus};
+use crate::supervisor::AccountSupervisor;
 
-/// First tick waits out the startup sync so backfill never competes with the
-/// initial mail pull.
-pub(crate) const AUTOMATION_BACKFILL_INITIAL_DELAY: Duration = Duration::from_secs(10);
+/// Messages processed per backfill batch so large mailboxes drain incrementally
+/// without starving sync or user commands.
+pub(crate) const AUTOMATION_BACKFILL_BATCH_SIZE: usize = 25;
 
-/// Idle cadence: how often an account checks for pending backfill work.
-pub(crate) const AUTOMATION_BACKFILL_INTERVAL: Duration = Duration::from_secs(15);
-
-/// Follow-up delay while a job reports more work: short enough that a large
-/// mailbox drains steadily, long enough that every batch yields the account
-/// loop to sync, push, and commands in between.
-pub(crate) const AUTOMATION_BACKFILL_DRAIN_DELAY: Duration = Duration::from_secs(1);
-
-/// Process one bounded batch of the account's pending automation backfill
-/// job and publish the resulting domain events (each publish bumps the store
-/// generation, so connected clients refetch live). Returns whether the job
-/// still has work queued, so the caller can shorten its next delay.
-///
-/// A batch failure is recorded on the job by the service (the job stays
-/// pending with its attempt count and error) and reported here as "no more
-/// work now": the queue never wedges, and the next regular tick retries.
-pub(crate) async fn process_backfill_batch(
-    service: &MailService,
-    account_id: &AccountId,
-    gateway: &dyn MailGateway,
-    batch_size: usize,
-    publish: &mut (dyn FnMut(&[DomainEvent]) + Send),
-) -> bool {
-    match service
-        .process_automation_backfill_job_batch(account_id, gateway, batch_size)
-        .await
-    {
-        Ok(outcome) => {
-            if !outcome.events.is_empty() {
-                ph_info!(
-                    events::SUPERVISOR_AUTOMATION_BACKFILL_COMPLETED,
-                    account_id = %account_id,
-                    event_count = outcome.events.len(),
-                    has_more = outcome.has_more,
-                    "automation backfill batch completed"
-                );
-                publish(&outcome.events);
-            }
-            outcome.ran && outcome.has_more
+/// Ensures every enabled account holds a durable backfill job for every
+/// enabled backfill-eligible automation rule.
+pub(crate) fn ensure_backfill_jobs(
+    config: &dyn ConfigRepository,
+    app_store: &AppStore,
+) -> Result<(), String> {
+    let settings = config.get_app_settings().map_err(|e| e.to_string())?;
+    let rules: Vec<&AutomationRule> = settings
+        .automation_rules
+        .iter()
+        .filter(|r| r.enabled && r.backfill)
+        .collect();
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let sources = config.list_sources().map_err(|e| e.to_string())?;
+    let now = posthaste_domain_model::timestamp_now();
+    for source in sources.into_iter().filter(|s| s.enabled) {
+        for rule in &rules {
+            app_store
+                .ensure_backfill_job(&source.id, &rule.id, now)
+                .map_err(|e| e.to_string())?;
         }
-        Err(error) => {
-            ph_warn!(
-                events::SUPERVISOR_AUTOMATION_BACKFILL_FAILED,
-                account_id = %account_id,
-                error = %error,
-                "automation backfill batch failed; the job stays pending for a later tick"
-            );
-            false
+    }
+    Ok(())
+}
+
+/// Drops all existing backfill jobs for enabled accounts and re-seeds them for
+/// the current ruleset (`forceBackfill`).
+pub(crate) fn reset_backfill_jobs(
+    config: &dyn ConfigRepository,
+    app_store: &AppStore,
+) -> Result<(), String> {
+    let sources = config.list_sources().map_err(|e| e.to_string())?;
+    for source in sources.into_iter().filter(|s| s.enabled) {
+        app_store
+            .reset_backfill_jobs(&source.id)
+            .map_err(|e| e.to_string())?;
+    }
+    ensure_backfill_jobs(config, app_store)
+}
+
+/// Evaluates all enabled `OnReceive` rules against newly arrived messages on
+/// `account_id`.
+pub(crate) async fn run_arrival_rules(
+    account_id: &AccountId,
+    account_name: &str,
+    new_ids: &BTreeSet<ProviderId>,
+    rules: &[AutomationRule],
+    app_store: &AppStore,
+    handle: &posthaste_driver::DriverHandle,
+    events: &EventBus,
+) {
+    if new_ids.is_empty() {
+        return;
+    }
+    let arrival_rules: Vec<&AutomationRule> = rules
+        .iter()
+        .filter(|r| r.enabled && r.triggers.contains(&AutomationTrigger::MessageArrived))
+        .collect();
+    if arrival_rules.is_empty() {
+        return;
+    }
+    let mut names = BTreeMap::new();
+    names.insert(account_id.clone(), account_name.to_string());
+    for rule in arrival_rules {
+        let scoped = scope_rule_to_account(&rule.condition, account_id);
+        let Ok(page) = app_store.query_mail_list(
+            &scoped,
+            &names,
+            200,
+            None,
+            MessageSortField::Date,
+            SortDirection::Desc,
+        ) else {
+            continue;
+        };
+        for item in page.items {
+            let Ok(pid) = ProviderId::new(item.id.as_str()) else {
+                continue;
+            };
+            if !new_ids.contains(&pid) {
+                continue;
+            }
+            let current_boxes: BTreeSet<MailboxId> = item.mailbox_ids.iter().cloned().collect();
+            let Some(delta) =
+                actions_to_effective_delta(&rule.actions, &current_boxes, &item.keywords)
+            else {
+                continue;
+            };
+            if handle
+                .submit_user_async(UserEvent::Change(UserChange::Change {
+                    targets: vec![MessageRef::Remote(pid)],
+                    delta,
+                }))
+                .await
+                .is_ok()
+            {
+                events.publish(&[DomainEvent {
+                    seq: 0,
+                    account_id: account_id.clone(),
+                    topic: EVENT_TOPIC_MESSAGE_UPDATED.to_string(),
+                    occurred_at: posthaste_domain_model::timestamp_now(),
+                    mailbox_id: None,
+                    message_id: Some(item.id),
+                    payload: serde_json::json!({ "source": "automation" }),
+                }]);
+            }
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::sync::{Arc, Mutex};
-
-    use async_trait::async_trait;
-    use posthaste_config::TomlConfigRepository;
-    use posthaste_domain_model::{
-        AccountDriver, AccountId, AccountSettings, AccountTransportSettings, AppSettings,
-        AutomationAction, AutomationBackfillJobStatus, AutomationRule, AutomationTrigger, BlobId,
-        DomainEvent, FetchedBody, GatewayError, Identity, MailQueryCondition, MailQueryField,
-        MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule,
-        MailQueryRuleNode, MailQueryValue, MailboxId, MailboxRecord, MailboxRole, MessageId,
-        MessageRecord, MessageSortField, MutationOutcome, ReplyContext, SendFiling,
-        SendMessageRequest, SetKeywordsCommand, SortDirection, SyncBatch, SyncCursor, SyncObject,
-        SyncTrigger, ThreadId, Timestamp, EVENT_TOPIC_MESSAGE_UPDATED,
+/// Processes one bounded batch of pending automation backfill jobs for
+/// `account_id`. Returns `true` if any work was performed.
+pub(crate) async fn process_account_backfill(
+    account_id: &AccountId,
+    account_name: &str,
+    rules: &[AutomationRule],
+    app_store: &AppStore,
+    supervisor: &AccountSupervisor,
+    events: &EventBus,
+) -> bool {
+    let Ok(jobs) = app_store.list_backfill_jobs(account_id) else {
+        return false;
     };
-    use posthaste_domain_service::{
-        ConfigRepository, MailGateway, MailService, PushTransport, SyncProgressReporter,
+    let Some(job) = jobs.into_iter().find(|j| !j.status.is_finished()) else {
+        return false;
     };
-    use posthaste_store::DatabaseStore;
-
-    use super::process_backfill_batch;
-
-    const TAG: &str = "backfilled";
-
-    /// Minimal gateway for driver tests: hands out one seed batch on the
-    /// first sync (empty afterwards), accepts message mutations blindly, and
-    /// can fail the next sync to exercise the batch-failure path.
-    struct TestGateway {
-        seed: Mutex<Option<SyncBatch>>,
-        revision: AtomicU64,
-        fail_next_sync: AtomicBool,
-    }
-
-    impl TestGateway {
-        fn seeded(batch: SyncBatch) -> Self {
-            Self {
-                seed: Mutex::new(Some(batch)),
-                revision: AtomicU64::new(0),
-                fail_next_sync: AtomicBool::new(false),
-            }
-        }
-
-        fn empty() -> Self {
-            Self::seeded(SyncBatch::default())
-        }
-
-        fn fail_next_sync(&self) {
-            self.fail_next_sync.store(true, Ordering::SeqCst);
-        }
-
-        fn mutation_outcome(&self) -> MutationOutcome {
-            let revision = self.revision.fetch_add(1, Ordering::SeqCst) + 1;
-            MutationOutcome {
-                cursor: Some(SyncCursor {
-                    object_type: SyncObject::Message,
-                    state: format!("state-{revision}"),
-                    updated_at: Timestamp::UNIX_EPOCH,
-                }),
-                message: None,
-            }
-        }
-    }
-
-    #[async_trait]
-    impl MailGateway for TestGateway {
-        async fn sync(
-            &self,
-            _account_id: &AccountId,
-            _cursors: &[SyncCursor],
-            _progress: Option<SyncProgressReporter>,
-        ) -> Result<SyncBatch, GatewayError> {
-            if self.fail_next_sync.swap(false, Ordering::SeqCst) {
-                return Err(GatewayError::Network("injected sync failure".to_string()));
-            }
-            Ok(self
-                .seed
-                .lock()
-                .expect("seed lock poisoned")
-                .take()
-                .unwrap_or_default())
-        }
-
-        async fn fetch_message_body(
-            &self,
-            _account_id: &AccountId,
-            _message_id: &MessageId,
-        ) -> Result<FetchedBody, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn download_blob(
-            &self,
-            _account_id: &AccountId,
-            _blob_id: &BlobId,
-        ) -> Result<Vec<u8>, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn set_keywords(
-            &self,
-            _account_id: &AccountId,
-            _message_id: &MessageId,
-            _expected_state: Option<&str>,
-            _command: &SetKeywordsCommand,
-        ) -> Result<MutationOutcome, GatewayError> {
-            Ok(self.mutation_outcome())
-        }
-
-        async fn replace_mailboxes(
-            &self,
-            _account_id: &AccountId,
-            _message_id: &MessageId,
-            _expected_state: Option<&str>,
-            _mailbox_ids: &[MailboxId],
-        ) -> Result<MutationOutcome, GatewayError> {
-            Ok(self.mutation_outcome())
-        }
-
-        async fn destroy_message(
-            &self,
-            _account_id: &AccountId,
-            _message_id: &MessageId,
-            _expected_state: Option<&str>,
-        ) -> Result<MutationOutcome, GatewayError> {
-            Ok(self.mutation_outcome())
-        }
-
-        async fn set_mailbox_role(
-            &self,
-            _account_id: &AccountId,
-            _mailbox_id: &MailboxId,
-            _expected_state: Option<&str>,
-            _role: Option<MailboxRole>,
-            _clear_role_from: Option<&MailboxId>,
-        ) -> Result<MutationOutcome, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn create_mailbox(
-            &self,
-            _account_id: &AccountId,
-            _name: &str,
-        ) -> Result<MailboxId, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn destroy_mailbox(
-            &self,
-            _account_id: &AccountId,
-            _mailbox_id: &MailboxId,
-            _remove_emails: bool,
-        ) -> Result<(), GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn fetch_identity(&self, _account_id: &AccountId) -> Result<Identity, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn fetch_reply_context(
-            &self,
-            _account_id: &AccountId,
-            _message_id: &MessageId,
-        ) -> Result<ReplyContext, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        async fn send_message(
-            &self,
-            _account_id: &AccountId,
-            _request: &SendMessageRequest,
-            _consume_draft: Option<&MessageId>,
-            _idempotency_key: &str,
-        ) -> Result<SendFiling, GatewayError> {
-            Err(GatewayError::Rejected("unused".to_string()))
-        }
-
-        fn push_transports(&self) -> Vec<Box<dyn PushTransport>> {
-            Vec::new()
-        }
-    }
-
-    fn account(account_id: &AccountId) -> AccountSettings {
-        let now = posthaste_domain_model::timestamp_now();
-        AccountSettings {
-            id: account_id.clone(),
-            name: "Primary".to_string(),
-            full_name: None,
-            signature: None,
-            email_patterns: Vec::new(),
-            driver: AccountDriver::Mock,
-            enabled: true,
-            appearance: None,
-            transport: AccountTransportSettings::default(),
-            created_at: now,
-            updated_at: now,
-        }
-    }
-
-    fn seed_batch(message_count: usize) -> SyncBatch {
-        SyncBatch {
-            mailboxes: vec![MailboxRecord {
-                id: MailboxId::test("mb-inbox"),
-                name: "Inbox".to_string(),
-                role: Some(MailboxRole::Inbox),
-                unread_emails: 0,
-                total_emails: message_count as i64,
-            }],
-            messages: (0..message_count)
-                .map(|index| MessageRecord {
-                    subject: Some(format!("Bulk offer {index}")),
-                    from_name: Some("Bulk Sender".to_string()),
-                    from_email: Some("offers@bulk.example.com".to_string()),
-                    received_at: Timestamp::test(&format!("2026-01-01T00:00:{:02}Z", index % 60)),
-                    mailbox_ids: vec![MailboxId::test("mb-inbox")],
-                    ..MessageRecord::blank(
-                        MessageId::test(format!("bulk-{index}").as_str()),
-                        ThreadId::test(format!("th-bulk-{index}").as_str()),
-                    )
-                })
-                .collect(),
-            ..Default::default()
-        }
-    }
-
-    fn backfill_rule() -> AutomationRule {
-        AutomationRule {
-            id: "rule-backfill".to_string(),
-            name: "Tag existing bulk mail".to_string(),
-            enabled: true,
-            triggers: vec![AutomationTrigger::Manual],
-            condition: MailQueryRule {
-                root: MailQueryGroup {
-                    operator: MailQueryGroupOperator::All,
-                    negated: false,
-                    nodes: vec![MailQueryRuleNode::Condition(MailQueryCondition {
-                        field: MailQueryField::FromEmail,
-                        operator: MailQueryOperator::Contains,
-                        negated: false,
-                        value: MailQueryValue::String("bulk.example.com".to_string()),
-                    })],
-                },
+    let now = posthaste_domain_model::timestamp_now();
+    let Some(rule) = rules
+        .iter()
+        .find(|r| r.id == job.rule_id && r.enabled && r.backfill)
+    else {
+        let _ = app_store.update_backfill_job(
+            job.id,
+            &BackfillProgress {
+                status: BackfillStatus::Completed,
+                matched: job.matched,
+                applied: job.applied,
+                last_error: None,
             },
-            actions: vec![AutomationAction::ApplyTag {
-                tag: TAG.to_string(),
-            }],
-            backfill: true,
+            now,
+        );
+        return false;
+    };
+
+    let mut names = BTreeMap::new();
+    names.insert(account_id.clone(), account_name.to_string());
+    let scoped = scope_rule_to_account(&rule.condition, account_id);
+    let page = match app_store.query_mail_list(
+        &scoped,
+        &names,
+        200,
+        None,
+        MessageSortField::Date,
+        SortDirection::Desc,
+    ) {
+        Ok(page) => page,
+        Err(err) => {
+            let _ = app_store.update_backfill_job(
+                job.id,
+                &BackfillProgress {
+                    status: BackfillStatus::Failed,
+                    matched: job.matched,
+                    applied: job.applied,
+                    last_error: Some(err.to_string()),
+                },
+                now,
+            );
+            return false;
+        }
+    };
+
+    let total_matched = page.items.len() as u64;
+    let mut newly_applied = 0u64;
+    let mut pending_remaining = false;
+    let mut published = Vec::new();
+
+    for item in page.items {
+        let Ok(pid) = ProviderId::new(item.id.as_str()) else {
+            continue;
+        };
+        let current_boxes: BTreeSet<MailboxId> = item.mailbox_ids.iter().cloned().collect();
+        let Some(delta) = actions_to_effective_delta(&rule.actions, &current_boxes, &item.keywords)
+        else {
+            continue;
+        };
+        if newly_applied as usize >= AUTOMATION_BACKFILL_BATCH_SIZE {
+            pending_remaining = true;
+            break;
+        }
+        match supervisor
+            .submit_user(
+                account_id,
+                UserEvent::Change(UserChange::Change {
+                    targets: vec![MessageRef::Remote(pid)],
+                    delta,
+                }),
+            )
+            .await
+        {
+            Ok(_) => {
+                newly_applied += 1;
+                published.push(DomainEvent {
+                    seq: 0,
+                    account_id: account_id.clone(),
+                    topic: EVENT_TOPIC_MESSAGE_UPDATED.to_string(),
+                    occurred_at: posthaste_domain_model::timestamp_now(),
+                    mailbox_id: None,
+                    message_id: Some(item.id),
+                    payload: serde_json::json!({ "source": "automation_backfill" }),
+                });
+            }
+            Err(err) => {
+                let _ = app_store.update_backfill_job(
+                    job.id,
+                    &BackfillProgress {
+                        status: BackfillStatus::Pending,
+                        matched: job.matched.max(total_matched),
+                        applied: job.applied + newly_applied,
+                        last_error: Some(err.to_string()),
+                    },
+                    now,
+                );
+                if !published.is_empty() {
+                    events.publish(&published);
+                }
+                return newly_applied > 0;
+            }
         }
     }
 
-    fn tagged_rule() -> MailQueryRule {
-        MailQueryRule {
-            root: MailQueryGroup {
-                operator: MailQueryGroupOperator::All,
-                negated: false,
-                nodes: vec![MailQueryRuleNode::Condition(MailQueryCondition {
-                    field: MailQueryField::Keyword,
+    if !published.is_empty() {
+        events.publish(&published);
+    }
+
+    let status = if pending_remaining {
+        BackfillStatus::Running
+    } else {
+        BackfillStatus::Completed
+    };
+    let _ = app_store.update_backfill_job(
+        job.id,
+        &BackfillProgress {
+            status,
+            matched: job.matched.max(total_matched),
+            applied: job.applied + newly_applied,
+            last_error: None,
+        },
+        now,
+    );
+    newly_applied > 0 || pending_remaining
+}
+
+fn scope_rule_to_account(rule: &MailQueryRule, account_id: &AccountId) -> MailQueryRule {
+    MailQueryRule {
+        root: MailQueryGroup {
+            operator: MailQueryGroupOperator::All,
+            negated: false,
+            nodes: vec![
+                MailQueryRuleNode::Condition(MailQueryCondition {
+                    field: MailQueryField::SourceId,
                     operator: MailQueryOperator::Equals,
                     negated: false,
-                    value: MailQueryValue::String(TAG.to_string()),
-                })],
-            },
-        }
+                    value: MailQueryValue::String(account_id.to_string()),
+                }),
+                MailQueryRuleNode::Group(rule.root.clone()),
+            ],
+        },
     }
+}
 
-    fn open_service(root: &Path) -> (Arc<MailService>, Arc<DatabaseStore>) {
-        let config: Arc<dyn ConfigRepository> =
-            Arc::new(TomlConfigRepository::open(root.join("config")).expect("config repo opens"));
-        let store = Arc::new(
-            DatabaseStore::open(root.join("state/mail.sqlite"), root.join("state"))
-                .expect("store opens"),
-        );
-        let service = Arc::new(MailService::new(store.clone(), config));
-        (service, store)
-    }
+/// Compiles `actions` into a minimal net [`Delta`] relative to the message's
+/// current effective mailboxes and keywords. Returns `None` if every action is
+/// already satisfied (making repeated backfill ticks idempotent).
+pub(crate) fn actions_to_effective_delta(
+    actions: &[AutomationAction],
+    current_mailboxes: &BTreeSet<MailboxId>,
+    current_keywords: &BTreeSet<Keyword>,
+) -> Option<Delta> {
+    let mut add_boxes = BTreeSet::new();
+    let mut rem_boxes = BTreeSet::new();
+    let mut add_kws = BTreeSet::new();
+    let mut rem_kws = BTreeSet::new();
 
-    /// Fresh store + config with `message_count` rule-matching messages in
-    /// base, the backfill rule in settings, and the durable job created the
-    /// same way `updateSettings` creates it.
-    async fn seeded(
-        root: &Path,
-        message_count: usize,
-    ) -> (Arc<MailService>, Arc<DatabaseStore>, AccountId, TestGateway) {
-        let account_id = AccountId::test("primary");
-        let (service, store) = open_service(root);
-        service.save_source(&account(&account_id)).expect("saves");
-        service.sync_source_projections().expect("projects");
-
-        let gateway = TestGateway::seeded(seed_batch(message_count));
-        service
-            .sync_account(&account_id, SyncTrigger::Manual, &gateway, None)
-            .await
-            .expect("seed sync applies");
-
-        let settings = AppSettings {
-            automation_rules: vec![backfill_rule()],
-            ..Default::default()
-        };
-        service.put_app_settings(&settings).expect("settings save");
-        let jobs = service
-            .ensure_automation_backfills_for_current_rules()
-            .expect("jobs ensured");
-        assert_eq!(jobs.len(), 1);
-        assert_eq!(jobs[0].status, AutomationBackfillJobStatus::Pending);
-
-        (service, store, account_id, gateway)
-    }
-
-    async fn tick(
-        service: &MailService,
-        account_id: &AccountId,
-        gateway: &TestGateway,
-        batch_size: usize,
-        sink: &mut Vec<DomainEvent>,
-    ) -> bool {
-        let mut published = Vec::new();
-        let mut publish = |batch: &[DomainEvent]| published.extend_from_slice(batch);
-        let has_more =
-            process_backfill_batch(service, account_id, gateway, batch_size, &mut publish).await;
-        sink.append(&mut published);
-        has_more
-    }
-
-    fn tagged_count(service: &MailService) -> usize {
-        service
-            .query_message_page_by_rule(
-                &tagged_rule(),
-                100,
-                None,
-                MessageSortField::Date,
-                SortDirection::Desc,
-            )
-            .expect("tag query evaluates")
-            .items
-            .len()
-    }
-
-    #[tokio::test]
-    async fn backfill_job_processes_to_completion_in_bounded_batches() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let (service, _store, account_id, gateway) = seeded(dir.path(), 5).await;
-
-        let mut events = Vec::new();
-        let mut ticks = 0;
-        loop {
-            let has_more = tick(&service, &account_id, &gateway, 2, &mut events).await;
-            ticks += 1;
-            assert!(ticks <= 10, "a 5-message job must converge");
-            if !has_more {
-                break;
+    for action in actions {
+        match action {
+            AutomationAction::ApplyTag { tag } => {
+                if let Ok(kw) = Keyword::new(tag.as_str()) {
+                    rem_kws.remove(&kw);
+                    if !current_keywords.contains(&kw) {
+                        add_kws.insert(kw);
+                    }
+                }
+            }
+            AutomationAction::RemoveTag { tag } => {
+                if let Ok(kw) = Keyword::new(tag.as_str()) {
+                    add_kws.remove(&kw);
+                    if current_keywords.contains(&kw) {
+                        rem_kws.insert(kw);
+                    }
+                }
+            }
+            AutomationAction::MarkRead => {
+                rem_kws.remove(&Keyword::SEEN);
+                if !current_keywords.contains(&Keyword::SEEN) {
+                    add_kws.insert(Keyword::SEEN);
+                }
+            }
+            AutomationAction::MarkUnread => {
+                add_kws.remove(&Keyword::SEEN);
+                if current_keywords.contains(&Keyword::SEEN) {
+                    rem_kws.insert(Keyword::SEEN);
+                }
+            }
+            AutomationAction::Flag => {
+                rem_kws.remove(&Keyword::FLAGGED);
+                if !current_keywords.contains(&Keyword::FLAGGED) {
+                    add_kws.insert(Keyword::FLAGGED);
+                }
+            }
+            AutomationAction::Unflag => {
+                add_kws.remove(&Keyword::FLAGGED);
+                if current_keywords.contains(&Keyword::FLAGGED) {
+                    rem_kws.insert(Keyword::FLAGGED);
+                }
+            }
+            AutomationAction::MoveToMailbox { mailbox_id } => {
+                rem_boxes.remove(mailbox_id);
+                if !current_mailboxes.contains(mailbox_id) {
+                    add_boxes.insert(mailbox_id.clone());
+                }
+                for existing in current_mailboxes {
+                    if existing != mailbox_id {
+                        add_boxes.remove(existing);
+                        rem_boxes.insert(existing.clone());
+                    }
+                }
             }
         }
-        assert_eq!(
-            ticks, 3,
-            "5 matches at batch size 2 drain in exactly 3 bounded batches"
-        );
-        assert_eq!(tagged_count(&service), 5, "every matching message tagged");
-        assert!(
-            events
-                .iter()
-                .filter(|event| event.topic == EVENT_TOPIC_MESSAGE_UPDATED)
-                .count()
-                >= 5,
-            "each applied action surfaced a message.updated progress event"
-        );
-
-        let job = service
-            .automation_backfill_job_for_current_rules(&account_id)
-            .expect("job readable")
-            .expect("job exists");
-        assert_eq!(job.status, AutomationBackfillJobStatus::Completed);
-
-        // A completed job suppresses further work and further events.
-        let mut post = Vec::new();
-        assert!(!tick(&service, &account_id, &gateway, 2, &mut post).await);
-        assert!(post.is_empty(), "a completed job publishes nothing");
     }
 
-    #[tokio::test]
-    async fn backfill_job_resumes_across_restart() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        {
-            let (service, store, account_id, gateway) = seeded(dir.path(), 5).await;
-            let mut events = Vec::new();
-            assert!(
-                tick(&service, &account_id, &gateway, 2, &mut events).await,
-                "first batch leaves work queued"
-            );
-            assert_eq!(tagged_count(&service), 2);
-            drop(service);
-            store.close();
-        }
-
-        // "Restart": a fresh service over the same store and config resumes
-        // the same durable job where it stopped.
-        let account_id = AccountId::test("primary");
-        let (service, _store) = open_service(dir.path());
-        let gateway = TestGateway::empty();
-        let job = service
-            .automation_backfill_job_for_current_rules(&account_id)
-            .expect("job readable")
-            .expect("job survives restart");
-        assert_eq!(job.status, AutomationBackfillJobStatus::Pending);
-
-        let mut events = Vec::new();
-        let mut ticks = 0;
-        loop {
-            let has_more = tick(&service, &account_id, &gateway, 2, &mut events).await;
-            ticks += 1;
-            assert!(ticks <= 10, "the resumed job must converge");
-            if !has_more {
-                break;
-            }
-        }
-        assert_eq!(
-            tagged_count(&service),
-            5,
-            "the resumed job finishes the remaining messages without redoing done ones"
-        );
-        let job = service
-            .automation_backfill_job_for_current_rules(&account_id)
-            .expect("job readable")
-            .expect("job exists");
-        assert_eq!(job.status, AutomationBackfillJobStatus::Completed);
-    }
-
-    #[tokio::test]
-    async fn failing_batch_records_the_error_and_the_job_recovers() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let (service, _store, account_id, gateway) = seeded(dir.path(), 3).await;
-
-        gateway.fail_next_sync();
-        let mut events = Vec::new();
-        assert!(
-            !tick(&service, &account_id, &gateway, 2, &mut events).await,
-            "a failed batch reports no more work now (retry waits for the next tick)"
-        );
-        let job = service
-            .automation_backfill_job_for_current_rules(&account_id)
-            .expect("job readable")
-            .expect("job exists");
-        assert_eq!(
-            job.status,
-            AutomationBackfillJobStatus::Pending,
-            "a failed batch leaves the job pending, not wedged"
-        );
-        assert_eq!(job.attempts, 1);
-        assert!(job.last_error.is_some());
-
-        // The next tick picks the job back up and completes it.
-        let mut ticks = 0;
-        loop {
-            let has_more = tick(&service, &account_id, &gateway, 2, &mut events).await;
-            ticks += 1;
-            assert!(ticks <= 10, "the retried job must converge");
-            if !has_more && {
-                let job = service
-                    .automation_backfill_job_for_current_rules(&account_id)
-                    .expect("job readable")
-                    .expect("job exists");
-                job.status == AutomationBackfillJobStatus::Completed
-            } {
-                break;
-            }
-        }
-        assert_eq!(tagged_count(&service), 3, "all matches tagged exactly once");
-    }
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: add_boxes,
+            keywords: add_kws,
+        },
+        MessageState {
+            mailboxes: rem_boxes,
+            keywords: rem_kws,
+        },
+    )
+    .ok()?;
+    (!delta.is_empty()).then_some(delta)
 }

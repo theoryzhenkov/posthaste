@@ -61,7 +61,7 @@ async fn main() {
         updated_at: now,
     };
     state
-        .service
+        .config
         .insert_source(&settings)
         .expect("insert account settings");
     state.supervisor.start_account(&settings).await;
@@ -71,8 +71,8 @@ async fn main() {
     // whose sync cycles sleep for that long, so `Syncing` (and its steps)
     // stay observable in the frontend.
     if let Ok(delay) = std::env::var("POSTHASTE_DEV_MOCK_SYNC_DELAY_MS") {
-        if let Ok(millis) = delay.parse::<usize>() {
-            posthaste_engine::MockJmapGateway::set_sync_delay_for_tests(millis);
+        if let Ok(millis) = delay.parse::<u64>() {
+            posthaste_client_backend::set_sync_delay_for_tests(millis);
             let now = posthaste_domain_model::timestamp_now();
             let mock = AccountSettings {
                 id: AccountId::test("mockdev"),
@@ -88,7 +88,7 @@ async fn main() {
                 updated_at: now,
             };
             state
-                .service
+                .config
                 .insert_source(&mock)
                 .expect("insert mock account settings");
             state.supervisor.start_account(&mock).await;

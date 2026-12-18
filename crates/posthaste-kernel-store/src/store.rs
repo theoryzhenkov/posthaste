@@ -10,9 +10,13 @@ use posthaste_algebra::{MessageState, Version};
 use posthaste_kernel::{
     claim, ingest, restart, settle, user, Config, JournalWrite, UserEvent, Writes,
 };
-use posthaste_port::{Checkpoint, Chunk, Command, Outcome, Promises, Unsent};
+use posthaste_planner::mailbox::MailboxRequest;
+use posthaste_planner::PatchRow;
+use posthaste_port::{Checkpoint, Chunk, Command, MailboxRequestId, Outcome, Promises, Unsent};
 use posthaste_send::Authored;
-use posthaste_vocab::{AccountId, Clocks, Instant, LocalId, MailboxId, ProviderId};
+use posthaste_vocab::{
+    AccountId, BlobId, Clocks, Instant, LocalId, MailboxId, MessageRef, ProviderId,
+};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::view::{StoredNotice, ViewMailbox};
@@ -312,6 +316,66 @@ impl KernelStore {
     pub fn journal(&self, account: &AccountId) -> Result<Option<Command>, StoreError> {
         let conn = self.lock_read()?;
         load::load_journal(&conn, account)
+    }
+
+    /// Pending patch rows for `account`, keyed by message target.
+    pub fn pending_patches(
+        &self,
+        account: &AccountId,
+    ) -> Result<BTreeMap<MessageRef, PatchRow>, StoreError> {
+        let conn = self.lock_read()?;
+        load::load_all_patch_rows(&conn, account)
+    }
+
+    /// Pending mailbox requests for `account`, keyed by request id.
+    pub fn pending_mailbox_requests(
+        &self,
+        account: &AccountId,
+    ) -> Result<BTreeMap<MailboxRequestId, MailboxRequest>, StoreError> {
+        let conn = self.lock_read()?;
+        load::load_all_mailbox_requests(&conn, account)
+    }
+
+    /// Stored provider blob id for a base message, if present.
+    pub fn message_blob_id(
+        &self,
+        account: &AccountId,
+        id: &ProviderId,
+    ) -> Result<Option<BlobId>, StoreError> {
+        let conn = self.lock_read()?;
+        load::load_message_blob_id(&conn, account, id)
+    }
+
+    /// Every present (non-gone) base message id for `account`.
+    pub fn base_message_ids(&self, account: &AccountId) -> Result<Vec<ProviderId>, StoreError> {
+        let conn = self.lock_read()?;
+        load::load_present_message_ids(&conn, account)
+    }
+
+    /// Best-effort read-only salvage of local work (`authored_messages`,
+    /// `patch_rows`, `mailbox_requests`) from a quarantined database file so
+    /// it can be re-applied into a freshly opened store via [`Self::apply_writes`].
+    pub fn salvage_local_planes(path: &Path) -> Result<Vec<(AccountId, Writes)>, StoreError> {
+        let conn = schema::open_read_only(path)?;
+        load::salvage_local_planes(&conn)
+    }
+
+    /// Removes all kernel-plane rows belonging to `account` in one transaction.
+    pub fn delete_account(&self, account: &AccountId) -> Result<(), StoreError> {
+        let mut conn = self.lock_write()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        writers::patches::delete_account(&tx, account)?;
+        writers::authored::delete_account(&tx, account)?;
+        writers::mailbox_requests::delete_account(&tx, account)?;
+        writers::journal::delete_account(&tx, account)?;
+        writers::notices::delete_account(&tx, account)?;
+        writers::base_metas::delete_account(&tx, account)?;
+        writers::base_messages::delete_account(&tx, account)?;
+        writers::base_mailboxes::delete_account(&tx, account)?;
+        writers::base_checkpoints::delete_account(&tx, account)?;
+        writers::counters::delete_account(&tx, account)?;
+        tx.commit()?;
+        Ok(())
     }
 }
 

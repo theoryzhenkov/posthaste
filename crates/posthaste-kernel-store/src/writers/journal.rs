@@ -28,3 +28,11 @@ pub(crate) fn write(
         }
     }
 }
+
+pub(crate) fn delete_account(tx: &Transaction<'_>, account: &AccountId) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM journal WHERE account_id = ?1",
+        params![account.as_str()],
+    )?;
+    Ok(())
+}

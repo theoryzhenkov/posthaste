@@ -144,6 +144,43 @@ pub(super) fn list(
     Ok(jobs)
 }
 
+pub(super) fn ensure_for_rule(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+    rule_id: &str,
+    now: Timestamp,
+) -> Result<BackfillJob, AppStoreError> {
+    let existing = {
+        let mut statement = tx.prepare_cached(&format!(
+            "SELECT {JOB_COLUMNS} FROM app_automation_backfill_job
+             WHERE account_id = ?1 AND rule_id = ?2
+             ORDER BY id DESC LIMIT 1"
+        ))?;
+        let mut rows = statement.query(params![account.as_str(), rule_id])?;
+        rows.next()?.map(job_from_row).transpose()?
+    };
+    if let Some(job) = existing {
+        return Ok(job);
+    }
+    create(tx, account, rule_id, now)
+}
+
+pub(super) fn reset_for_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_automation_backfill_job WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    reset_for_account(tx, account)
+}
+
 fn job_from_row(row: &Row<'_>) -> Result<BackfillJob, AppStoreError> {
     let account_id: String = row.get(1)?;
     let status: String = row.get(3)?;

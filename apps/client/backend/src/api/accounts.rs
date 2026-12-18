@@ -22,7 +22,7 @@ use posthaste_domain_model::{
 };
 
 use super::{oauth, offload_read, ApiFailure, ApiState};
-use crate::gateway::build_connection;
+use crate::gateway::verify_account_connection;
 use crate::AppState;
 
 /// Upper bound on an uploaded account logo (decoded bytes).
@@ -37,10 +37,10 @@ const ACCOUNT_LOGO_MIME_TYPES: &[(&str, &str)] = &[
 ];
 
 pub(crate) async fn evaluate_accounts(app: &AppState) -> Result<AccountsResult, ApiFailure> {
-    let service = app.service.clone();
+    let config = app.config.clone();
     let (sources, default_account_id) = offload_read(move || {
-        let sources = service.list_sources()?;
-        let default_account_id = service.get_app_settings()?.default_account_id;
+        let sources = config.list_sources()?;
+        let default_account_id = config.get_app_settings()?.default_account_id;
         Ok((sources, default_account_id))
     })
     .await?;
@@ -97,20 +97,12 @@ pub(crate) async fn evaluate_verify_account(
     app: &AppState,
     query: VerifyAccountQuery,
 ) -> Result<VerifyAccountResult, ApiFailure> {
-    let settings = load_account(app, &query.account_id)?;
-    let connection = build_connection(&settings, &app.secret_store, &app.store).await?;
-    let identity_email = connection
-        .gateway
-        .fetch_identity(&settings.id)
-        .await
-        .ok()
-        .map(|identity| identity.email);
+    let settings = load_account_offloaded(app, query.account_id).await?;
+    let probe = verify_account_connection(&settings, &app.secret_store).await?;
     Ok(VerifyAccountResult {
         ok: true,
-        identity_email,
-        // The live probe's answer, not the driver table's: an IMAP account
-        // with IDLE support counts as push-capable.
-        push_supported: !connection.push_unsupported,
+        identity_email: probe.identity_email,
+        push_supported: probe.push_supported,
     })
 }
 
@@ -276,7 +268,7 @@ pub(crate) async fn set_account_secret(
             }
         }
         settings.updated_at = updated_at;
-        app_cloned.service.save_source(&settings)?;
+        app_cloned.config.save_source(&settings)?;
         Ok(settings)
     })
     .await?;
@@ -298,8 +290,8 @@ pub(crate) async fn delete_account(
     intent: DeleteAccountIntent,
 ) -> Result<u64, ApiFailure> {
     let settings = load_account_offloaded(app, intent.account_id.clone()).await?;
-    app.supervisor.remove_account(&settings.id).await;
-    // The keyring delete, logo removal, and config delete are synchronous
+    app.supervisor.stop_account(&settings.id).await;
+    // The keyring delete, logo removal, and config/store delete are synchronous
     // blocking IPC + filesystem I/O; run them off the async worker.
     let app_cloned = app.clone();
     let settings = offload_read(move || {
@@ -316,7 +308,9 @@ pub(crate) async fn delete_account(
         if let Some(image_id) = appearance_image_id(&settings) {
             remove_logo_files(&app_cloned, &image_id);
         }
-        app_cloned.service.delete_source(&settings.id)?;
+        app_cloned.config.delete_source(&settings.id)?;
+        app_cloned.app_store.delete_account(&settings.id)?;
+        app_cloned.kernel_store.delete_account(&settings.id)?;
         Ok(settings)
     })
     .await?;
@@ -365,10 +359,10 @@ pub(crate) async fn set_account_logo(
         color_hue,
     });
     settings.updated_at = posthaste_domain_model::timestamp_now();
-    let service = app.service.clone();
+    let config = app.config.clone();
     let save_settings = settings.clone();
     offload_read(move || {
-        if let Err(error) = service.save_source(&save_settings) {
+        if let Err(error) = config.save_source(&save_settings) {
             let _ = std::fs::remove_file(&path);
             return Err(error.into());
         }
@@ -484,7 +478,7 @@ pub(crate) async fn handle_logo_download(
 /// Synchronous config-store read — call from an already-offloaded context;
 /// the async handlers use [`load_account_offloaded`].
 fn load_account(app: &AppState, account_id: &AccountId) -> Result<AccountSettings, ApiFailure> {
-    app.service
+    app.config
         .get_source(account_id)?
         .ok_or_else(|| ApiFailure::unknown_id(format!("account {}", account_id.as_str())))
 }
@@ -502,17 +496,17 @@ async fn load_account_offloaded(
 /// Persist a new account document off the async worker (synchronous config
 /// filesystem write).
 async fn insert_source(app: &AppState, settings: &AccountSettings) -> Result<(), ApiFailure> {
-    let service = app.service.clone();
+    let config = app.config.clone();
     let settings = settings.clone();
-    offload_read(move || Ok(service.insert_source(&settings)?)).await
+    offload_read(move || Ok(config.insert_source(&settings)?)).await
 }
 
 /// Persist an existing account document off the async worker (synchronous
 /// config filesystem write).
 async fn save_source(app: &AppState, settings: &AccountSettings) -> Result<(), ApiFailure> {
-    let service = app.service.clone();
+    let config = app.config.clone();
     let settings = settings.clone();
-    offload_read(move || Ok(service.save_source(&settings)?)).await
+    offload_read(move || Ok(config.save_source(&settings)?)).await
 }
 
 /// The secrets-safe transport projection: the stored credential surfaces

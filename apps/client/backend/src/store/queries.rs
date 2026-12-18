@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use posthaste_domain_model::{
     MailQueryRule, MailboxSummary, MessageAttachment, MessageCursor, MessageDetail, MessagePage,
-    MessageSortField, MessageSummary, SortDirection, ThreadView,
+    MessageSortField, MessageSummary, SortDirection, TagSummary, ThreadView,
 };
 use posthaste_port::Content;
 use posthaste_vocab::{
@@ -342,4 +342,97 @@ pub(super) fn tags(conn: &Connection, account: &AccountId) -> Result<Vec<String>
         tags.push(row.get(0)?);
     }
     Ok(tags)
+}
+
+/// Counts `(unread_messages, total_messages)` matching `rule` over the live
+/// effective app views.
+pub(super) fn count_by_rule(
+    conn: &Connection,
+    rule: &MailQueryRule,
+    account_names: &BTreeMap<AccountId, String>,
+) -> Result<(i64, i64), AppStoreError> {
+    let mut params = SqlParams::default();
+    let names: serde_json::Map<String, serde_json::Value> = account_names
+        .iter()
+        .map(|(id, name)| (id.to_string(), name.clone().into()))
+        .collect();
+    let names = params.bind(serde_json::Value::Object(names).to_string());
+    let compiled = rule_sql::compile_rule(rule, &names, &mut params)?;
+    let seen = rule_sql::has_keyword_sql("$seen", compiled.account.as_deref());
+    let sql = format!(
+        "SELECT
+             COALESCE(SUM(CASE WHEN {seen} = 0 THEN 1 ELSE 0 END), 0),
+             COUNT(*)
+         FROM app_view_messages m
+         WHERE ({}) AND ({names} IS NOT NULL)",
+        compiled.condition
+    );
+    let mut statement = conn.prepare_cached(&sql)?;
+    let (unread, total) = statement.query_row(params_from_iter(params.into_values()), |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    Ok((unread, total))
+}
+
+/// Non-system keywords for `account` with live unread and total counts.
+pub(super) fn tags_with_counts(
+    conn: &Connection,
+    account: &AccountId,
+) -> Result<Vec<TagSummary>, AppStoreError> {
+    let mut statement = conn.prepare_cached(
+        "SELECT
+             kw.keyword,
+             SUM(CASE WHEN NOT EXISTS (
+                 SELECT 1 FROM app_view_message_keywords seen
+                 WHERE seen.account_id = kw.account_id
+                   AND seen.message_id = kw.message_id
+                   AND seen.kind = kw.kind
+                   AND seen.keyword = '$seen'
+             ) THEN 1 ELSE 0 END) AS unread_count,
+             COUNT(*) AS total_count
+         FROM app_view_message_keywords kw
+         WHERE kw.account_id = ?1 AND kw.keyword NOT LIKE '$%'
+         GROUP BY kw.keyword
+         ORDER BY LOWER(kw.keyword) ASC, kw.keyword ASC",
+    )?;
+    let mut rows = statement.query(params![account.as_str()])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        out.push(TagSummary {
+            name: row.get(0)?,
+            unread_messages: row.get(1)?,
+            total_messages: row.get(2)?,
+        });
+    }
+    Ok(out)
+}
+
+/// Merged non-system tags across `accounts`, summing counts for shared names.
+pub(super) fn merged_tags(
+    conn: &Connection,
+    accounts: &[AccountId],
+) -> Result<Vec<TagSummary>, AppStoreError> {
+    let mut by_name: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+    for account in accounts {
+        for tag in tags_with_counts(conn, account)? {
+            let entry = by_name.entry(tag.name).or_insert((0, 0));
+            entry.0 += tag.unread_messages;
+            entry.1 += tag.total_messages;
+        }
+    }
+    let mut out: Vec<TagSummary> = by_name
+        .into_iter()
+        .map(|(name, (unread_messages, total_messages))| TagSummary {
+            name,
+            unread_messages,
+            total_messages,
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(out)
 }

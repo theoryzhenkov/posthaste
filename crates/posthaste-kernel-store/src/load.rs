@@ -4,15 +4,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use posthaste_algebra::{Delta, Entry, Fact, MessageState, Origin, Patch, Version};
-use posthaste_kernel::{ClaimInput, IngestInput, RestartInput, SettleInput, UserEvent, UserInput};
-use posthaste_planner::mailbox::{MailboxOp, MailboxRequest};
-use posthaste_planner::{PatchRow, UserChange};
+use posthaste_kernel::{
+    ClaimInput, IngestInput, RestartInput, SettleInput, UserEvent, UserInput, Writes,
+};
+use posthaste_planner::mailbox::{MailboxOp, MailboxRequest, MailboxWrite};
+use posthaste_planner::{PatchRow, PatchWrite, UserChange};
 use posthaste_port::{
     Checkpoint, Chunk, Command, Content, MailboxMeta, MailboxRequestId, Opaque, Reason,
 };
-use posthaste_send::{Authored, Entity, FailReason, Hold, Rev, SendState};
+use posthaste_send::{Authored, Entity, FailReason, Hold, Rev, SendState, Write as SendWrite};
 use posthaste_vocab::{
-    AccountId, Instant, Keyword, LocalId, MailboxId, MailboxRole, MessageRef, ProviderId, Timestamp,
+    AccountId, BlobId, Instant, Keyword, LocalId, MailboxId, MailboxRole, MessageRef, ProviderId,
+    Timestamp,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -574,7 +577,7 @@ fn load_patch_row(
     }))
 }
 
-fn load_all_patch_rows(
+pub(crate) fn load_all_patch_rows(
     conn: &Connection,
     account: &AccountId,
 ) -> Result<BTreeMap<MessageRef, PatchRow>, StoreError> {
@@ -792,7 +795,7 @@ fn load_mailbox_request(
     rows.next()?.map(decode_mailbox_request).transpose()
 }
 
-fn load_all_mailbox_requests(
+pub(crate) fn load_all_mailbox_requests(
     conn: &Connection,
     account: &AccountId,
 ) -> Result<BTreeMap<MailboxRequestId, MailboxRequest>, StoreError> {
@@ -881,4 +884,87 @@ pub(crate) fn parse_keyword(s: &str) -> Result<Keyword, StoreError> {
 
 pub(crate) fn parse_role(s: &str) -> Result<MailboxRole, StoreError> {
     MailboxRole::parse(s).ok_or_else(|| StoreError::Corrupt(format!("unknown mailbox role {s:?}")))
+}
+
+pub(crate) fn load_message_blob_id(
+    conn: &Connection,
+    account: &AccountId,
+    id: &ProviderId,
+) -> Result<Option<BlobId>, StoreError> {
+    let raw: Option<String> = conn
+        .prepare_cached(
+            "SELECT blob_id FROM base_message_metas WHERE account_id = ?1 AND provider_id = ?2",
+        )?
+        .query_row(params![account.as_str(), id.as_str()], |row| row.get(0))
+        .optional()?;
+    raw.map(|s| BlobId::new(s).map_err(|e| StoreError::Corrupt(format!("invalid blob_id: {e}"))))
+        .transpose()
+}
+
+pub(crate) fn load_present_message_ids(
+    conn: &Connection,
+    account: &AccountId,
+) -> Result<Vec<ProviderId>, StoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT provider_id FROM base_messages WHERE account_id = ?1 AND gone = 0",
+    )?;
+    let mut rows = stmt.query(params![account.as_str()])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        let raw: String = row.get(0)?;
+        out.push(parse_provider_id(&raw)?);
+    }
+    Ok(out)
+}
+
+pub(crate) fn salvage_local_planes(
+    conn: &Connection,
+) -> Result<Vec<(AccountId, Writes)>, StoreError> {
+    let accounts = salvage_account_ids(conn);
+    let mut salvaged = Vec::new();
+    for account in accounts {
+        let writes = salvage_account_writes(conn, &account);
+        if !writes.authored.is_empty() || !writes.patches.is_empty() || !writes.requests.is_empty()
+        {
+            salvaged.push((account, writes));
+        }
+    }
+    Ok(salvaged)
+}
+
+fn salvage_account_ids(conn: &Connection) -> BTreeSet<AccountId> {
+    let mut accounts = BTreeSet::new();
+    for table in ["authored_messages", "patch_rows", "mailbox_requests"] {
+        let sql = format!("SELECT DISTINCT account_id FROM {table}");
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            continue;
+        };
+        let Ok(mut rows) = stmt.query([]) else {
+            continue;
+        };
+        while let Ok(Some(row)) = rows.next() {
+            if let Some(account) = row
+                .get::<_, String>(0)
+                .ok()
+                .and_then(|raw| AccountId::new(raw).ok())
+            {
+                accounts.insert(account);
+            }
+        }
+    }
+    accounts
+}
+
+fn salvage_account_writes(conn: &Connection, account: &AccountId) -> Writes {
+    let mut writes = Writes::default();
+    if let Ok(authored) = load_all_authored(conn, account) {
+        writes.authored = authored.into_iter().map(SendWrite::Upsert).collect();
+    }
+    if let Ok(patches) = load_all_patch_rows(conn, account) {
+        writes.patches = patches.into_values().map(PatchWrite::Upsert).collect();
+    }
+    if let Ok(requests) = load_all_mailbox_requests(conn, account) {
+        writes.requests = requests.into_values().map(MailboxWrite::Upsert).collect();
+    }
+    writes
 }

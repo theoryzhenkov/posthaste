@@ -9,7 +9,7 @@ use posthaste_domain_model::{
 };
 use posthaste_query_grammar::parse_query;
 
-use super::{ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
+use super::{account_names_map, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
 use crate::AppState;
 
 pub(crate) fn evaluate_mail_list(
@@ -50,7 +50,15 @@ pub(crate) fn evaluate_mail_list(
             }
             // The saved rule scopes the list; the remaining filters AND on
             // top of it.
-            let smart_mailbox = app.service.get_smart_mailbox(smart_mailbox_id)?;
+            let smart_mailbox =
+                app.config
+                    .get_smart_mailbox(smart_mailbox_id)?
+                    .ok_or_else(|| {
+                        ApiFailure::unknown_id(format!(
+                            "smart mailbox {}",
+                            smart_mailbox_id.as_str()
+                        ))
+                    })?;
             let mut root = mail_list_rule(&query)?.root;
             root.nodes
                 .insert(0, MailQueryRuleNode::Group(smart_mailbox.rule.root));
@@ -58,8 +66,10 @@ pub(crate) fn evaluate_mail_list(
         }
         None => mail_list_rule(&query)?,
     };
-    let page = app.service.query_message_page_by_rule(
+    let account_names = account_names_map(app)?;
+    let page = app.app_store.query_mail_list(
         &rule,
+        &account_names,
         limit,
         cursor.as_ref(),
         sort.field,

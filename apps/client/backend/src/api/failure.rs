@@ -80,6 +80,79 @@ impl From<posthaste_domain_model::StoreError> for ApiFailure {
     }
 }
 
+impl From<posthaste_domain_model::ConfigError> for ApiFailure {
+    fn from(error: posthaste_domain_model::ConfigError) -> Self {
+        Self::from(ServiceError::from(error))
+    }
+}
+
+impl From<posthaste_domain_model::GatewayError> for ApiFailure {
+    fn from(error: posthaste_domain_model::GatewayError) -> Self {
+        Self::from(ServiceError::from(error))
+    }
+}
+
+impl From<posthaste_kernel_store::StoreError> for ApiFailure {
+    fn from(error: posthaste_kernel_store::StoreError) -> Self {
+        let message = error.to_string();
+        match error {
+            posthaste_kernel_store::StoreError::Corrupt(_)
+            | posthaste_kernel_store::StoreError::NewerSchema { .. } => Self::internal(message),
+            _ => Self::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ApiErrorKind::Internal,
+                message,
+                true,
+            ),
+        }
+    }
+}
+
+impl From<crate::store::AppStoreError> for ApiFailure {
+    fn from(error: crate::store::AppStoreError) -> Self {
+        match error {
+            crate::store::AppStoreError::InvalidQuery(message) => Self::malformed(message),
+            crate::store::AppStoreError::Kernel(err) => Self::from(err),
+            other => Self::internal(other.to_string()),
+        }
+    }
+}
+
+impl From<posthaste_kernel_store::UserError> for ApiFailure {
+    fn from(error: posthaste_kernel_store::UserError) -> Self {
+        use posthaste_kernel::UserRejection;
+        use posthaste_planner::mailbox::MailboxRejection;
+        use posthaste_planner::Rejection as PatchRejection;
+        match error {
+            posthaste_kernel_store::UserError::Store(err) => Self::from(err),
+            posthaste_kernel_store::UserError::Rejected(rej) => {
+                let message = format!("{rej:?}");
+                match rej {
+                    UserRejection::NoSuchMessage
+                    | UserRejection::Change(
+                        PatchRejection::InvisibleTarget(_) | PatchRejection::MailboxAbsent(_),
+                    )
+                    | UserRejection::Mailbox(MailboxRejection::UnknownMailbox(_)) => {
+                        Self::unknown_id(message)
+                    }
+                    UserRejection::Change(PatchRejection::NoTargets)
+                    | UserRejection::Mailbox(MailboxRejection::EmptyName) => {
+                        Self::malformed(message)
+                    }
+                    UserRejection::AlreadyComposed
+                    | UserRejection::Change(
+                        PatchRejection::TargetDestroyed(_) | PatchRejection::MailboxDeleting(_),
+                    )
+                    | UserRejection::Mailbox(MailboxRejection::MailboxDeleting(_))
+                    | UserRejection::Send(_) => {
+                        Self::new(StatusCode::CONFLICT, ApiErrorKind::Conflict, message, false)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// An empty id supplied through the API is a malformed request.
 impl From<posthaste_domain_model::EmptyId> for ApiFailure {
     fn from(error: posthaste_domain_model::EmptyId) -> Self {
