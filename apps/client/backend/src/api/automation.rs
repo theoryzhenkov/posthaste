@@ -12,7 +12,10 @@ use posthaste_domain_model::{
 };
 use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
-use super::{app_event_account_id, offload_read, ApiFailure, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
+use super::{
+    account_names_map, app_event_account_id, offload_read, ApiFailure, DEFAULT_LIST_LIMIT,
+    MAX_LIST_LIMIT,
+};
 use crate::AppState;
 
 pub(crate) fn evaluate_rule_preview(
@@ -24,9 +27,13 @@ pub(crate) fn evaluate_rule_preview(
         .map(|limit| limit as usize)
         .unwrap_or(DEFAULT_LIST_LIMIT)
         .min(MAX_LIST_LIMIT);
-    let (_, total) = app.service.count_messages_by_rule(&query.condition)?;
-    let page = app.service.query_message_page_by_rule(
+    let names = account_names_map(app)?;
+    let (_, total) = app
+        .app_store
+        .count_messages_by_rule(&query.condition, &names)?;
+    let page = app.app_store.query_mail_list(
         &query.condition,
+        &names,
         limit,
         None,
         MessageSortField::Date,
@@ -91,28 +98,19 @@ pub(crate) async fn delete_rule(
         settings
             .automation_rules
             .retain(|existing| existing.id != intent.rule_id);
-        // A no-op delete leaves the document untouched: the rule is already
-        // gone, which is the requested state.
         Ok(settings.automation_rules.len() != before)
     })
     .await
 }
 
-/// Read the settings document, apply `transform`, then — when it reports a
-/// change — validate and persist the whole document and refresh the durable
-/// backfill jobs, all off the async worker (the config store is synchronous
-/// filesystem I/O). On change the settings-updated event is published on the
-/// async side. One shared finish path so every rule mutation behaves alike.
-///
-/// `transform` returns `Ok(true)` when it changed the document (persist +
-/// announce), `Ok(false)` for an idempotent no-op.
 async fn mutate_rules<F>(app: &AppState, transform: F) -> Result<u64, ApiFailure>
 where
     F: FnOnce(&mut AppSettings) -> Result<bool, ApiFailure> + Send + 'static,
 {
-    let service = app.service.clone();
+    let config = app.config.clone();
+    let app_store = app.app_store.clone();
     let changed = offload_read(move || {
-        let mut settings = service.get_app_settings()?;
+        let mut settings = config.get_app_settings()?;
         if !transform(&mut settings)? {
             return Ok(false);
         }
@@ -120,11 +118,9 @@ where
             .map_err(|error| ApiFailure::malformed(error.to_string()))?;
         validate_automation_drafts(&settings.automation_rules, &settings.automation_drafts)
             .map_err(|error| ApiFailure::malformed(error.to_string()))?;
-        service.put_app_settings(&settings)?;
-        // Backfill-eligible rules also apply to existing mail: make sure every
-        // enabled account holds a durable job for the current ruleset (cheap
-        // when the fingerprint is unchanged).
-        service.ensure_automation_backfills_for_current_rules()?;
+        config.put_app_settings(&settings)?;
+        crate::backfill::ensure_backfill_jobs(config.as_ref(), &app_store)
+            .map_err(ApiFailure::internal)?;
         Ok(true)
     })
     .await?;

@@ -11,20 +11,20 @@ use posthaste_domain_model::{
     EVENT_TOPIC_SMART_MAILBOX_RESET, EVENT_TOPIC_SMART_MAILBOX_UPDATED,
 };
 
-use super::{app_event_account_id, offload_read, ApiFailure};
+use super::{account_names_map, app_event_account_id, offload_read, ApiFailure};
 use crate::AppState;
 
 pub(crate) fn evaluate_smart_mailboxes(
     app: &AppState,
     _query: SmartMailboxesQuery,
 ) -> Result<SmartMailboxesResult, ApiFailure> {
-    // The config list is already in display order (the user's explicit order,
-    // then the canonical fallback) — the client renders the rows verbatim.
-    let mailboxes = app.service.list_smart_mailboxes_config()?;
+    let mailboxes = app.config.list_smart_mailboxes()?;
+    let names = account_names_map(app)?;
     let mut rows = Vec::with_capacity(mailboxes.len());
     for mailbox in mailboxes {
-        let (unread_messages, total_messages) =
-            app.service.count_messages_by_rule(&mailbox.rule)?;
+        let (unread_messages, total_messages) = app
+            .app_store
+            .count_messages_by_rule(&mailbox.rule, &names)?;
         rows.push(SmartMailboxRow {
             id: mailbox.id,
             name: mailbox.name,
@@ -65,11 +65,9 @@ pub(crate) async fn create_smart_mailbox(
         created_at: now,
         updated_at: now,
     };
-    // The config save is a synchronous filesystem write; offload it off the
-    // async worker (matching the read-path discipline).
     let saved_id = smart_mailbox.id.clone();
-    let service = app.service.clone();
-    offload_read(move || Ok(service.save_smart_mailbox(&smart_mailbox)?)).await?;
+    let config = app.config.clone();
+    offload_read(move || Ok(config.save_smart_mailbox(&smart_mailbox)?)).await?;
     Ok(publish_smart_mailbox_event(
         app,
         EVENT_TOPIC_SMART_MAILBOX_CREATED,
@@ -81,7 +79,6 @@ pub(crate) async fn update_smart_mailbox(
     app: &AppState,
     intent: UpdateSmartMailboxIntent,
 ) -> Result<u64, ApiFailure> {
-    // Validate the request shape before touching the config store.
     if let Some(name) = &intent.name {
         if name.trim().is_empty() {
             return Err(ApiFailure::malformed(
@@ -89,7 +86,6 @@ pub(crate) async fn update_smart_mailbox(
             ));
         }
     }
-    // `Some(None)` clears the role, `None` leaves it untouched.
     let role_update = match intent.role {
         FieldPatch::Keep => None,
         FieldPatch::Set { value } => Some(assignable_view_role(Some(value))?),
@@ -98,12 +94,17 @@ pub(crate) async fn update_smart_mailbox(
     if let Some(rule) = &intent.rule {
         validate_rule(rule)?;
     }
-    // The config read-modify-write is a synchronous filesystem round-trip;
-    // offload it off the async worker (matching the read-path discipline).
-    let service = app.service.clone();
+    let config = app.config.clone();
     let updated_at = posthaste_domain_model::timestamp_now();
     let saved_id = offload_read(move || {
-        let mut smart_mailbox = service.get_smart_mailbox(&intent.smart_mailbox_id)?;
+        let mut smart_mailbox = config
+            .get_smart_mailbox(&intent.smart_mailbox_id)?
+            .ok_or_else(|| {
+                ApiFailure::unknown_id(format!(
+                    "smart mailbox {}",
+                    intent.smart_mailbox_id.as_str()
+                ))
+            })?;
         if let Some(name) = intent.name {
             smart_mailbox.name = name.trim().to_string();
         }
@@ -114,7 +115,7 @@ pub(crate) async fn update_smart_mailbox(
             smart_mailbox.rule = rule;
         }
         smart_mailbox.updated_at = updated_at;
-        service.save_smart_mailbox(&smart_mailbox)?;
+        config.save_smart_mailbox(&smart_mailbox)?;
         Ok(smart_mailbox.id)
     })
     .await?;
@@ -129,14 +130,17 @@ pub(crate) async fn delete_smart_mailbox(
     app: &AppState,
     intent: DeleteSmartMailboxIntent,
 ) -> Result<u64, ApiFailure> {
-    // The config resolve + delete is a synchronous filesystem round-trip;
-    // offload it off the async worker. Resolve the id first so an unknown
-    // target is an unknown-id failure, not a phantom success (the delete is
-    // otherwise silently idempotent).
-    let service = app.service.clone();
+    let config = app.config.clone();
     let saved_id = offload_read(move || {
-        let smart_mailbox = service.get_smart_mailbox(&intent.smart_mailbox_id)?;
-        service.delete_smart_mailbox(&smart_mailbox.id)?;
+        let smart_mailbox = config
+            .get_smart_mailbox(&intent.smart_mailbox_id)?
+            .ok_or_else(|| {
+                ApiFailure::unknown_id(format!(
+                    "smart mailbox {}",
+                    intent.smart_mailbox_id.as_str()
+                ))
+            })?;
+        config.delete_smart_mailbox(&smart_mailbox.id)?;
         Ok(smart_mailbox.id)
     })
     .await?;
@@ -151,10 +155,8 @@ pub(crate) async fn reset_smart_mailboxes(
     app: &AppState,
     _intent: ResetSmartMailboxesIntent,
 ) -> Result<u64, ApiFailure> {
-    // The config reset rewrites the document — a synchronous filesystem write;
-    // offload it off the async worker.
-    let service = app.service.clone();
-    offload_read(move || Ok(service.reset_default_smart_mailboxes().map(|_| ())?)).await?;
+    let config = app.config.clone();
+    offload_read(move || Ok(config.reset_default_smart_mailboxes().map(|_| ())?)).await?;
     Ok(publish_smart_mailbox_event(
         app,
         EVENT_TOPIC_SMART_MAILBOX_RESET,
@@ -162,16 +164,11 @@ pub(crate) async fn reset_smart_mailboxes(
     ))
 }
 
-/// Reject a rule the store's compiler would refuse (unknown field/operator
-/// pairing, malformed regex) at the write boundary, before it is saved.
 fn validate_rule(rule: &MailQueryRule) -> Result<(), ApiFailure> {
     validate_query(rule)
         .map_err(|error| ApiFailure::malformed(format!("invalid smart-mailbox rule: {error}")))
 }
 
-/// Gate an optional view role to the user-assignable set: everything the
-/// vocabulary knows except the system-managed `snooze`. An unknown role string
-/// never gets here; it fails when the command body is decoded.
 fn assignable_view_role(role: Option<MailboxRole>) -> Result<Option<MailboxRole>, ApiFailure> {
     match role {
         Some(MailboxRole::Snooze) => Err(ApiFailure::malformed(format!(
@@ -182,9 +179,6 @@ fn assignable_view_role(role: Option<MailboxRole>) -> Result<Option<MailboxRole>
     }
 }
 
-/// Publish one smart-mailbox configuration event (bumping the generation) so
-/// every connected client observes the change on the stream, and return the
-/// resulting generation.
 fn publish_smart_mailbox_event(
     app: &AppState,
     topic: &str,

@@ -183,3 +183,14 @@ fn step_from_row(row: &Row<'_>) -> Result<RevLogStep, AppStoreError> {
 fn seq_to_u32(seq: i64) -> Result<u32, AppStoreError> {
     u32::try_from(seq).map_err(|error| corrupt("app_rev_log.seq", error))
 }
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_rev_log WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    tx.prepare_cached("DELETE FROM app_rev_cursor WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}

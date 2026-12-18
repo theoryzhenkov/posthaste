@@ -159,7 +159,7 @@ fn scoped_accounts(
 ) -> Result<Vec<AccountId>, ApiFailure> {
     match account_id {
         Some(account_id) => {
-            if app.service.get_source(account_id)?.is_none() {
+            if app.config.get_source(account_id)?.is_none() {
                 return Err(ApiFailure::unknown_id(format!(
                     "account {}",
                     account_id.as_str()
@@ -168,10 +168,22 @@ fn scoped_accounts(
             Ok(vec![account_id.clone()])
         }
         None => Ok(app
-            .service
+            .config
             .list_sources()?
             .into_iter()
             .map(|source| source.id)
             .collect()),
     }
+}
+
+/// Map of configured account ids to their display names.
+fn account_names_map(
+    app: &AppState,
+) -> Result<std::collections::BTreeMap<AccountId, String>, ApiFailure> {
+    Ok(app
+        .config
+        .list_sources()?
+        .into_iter()
+        .map(|source| (source.id, source.name))
+        .collect())
 }

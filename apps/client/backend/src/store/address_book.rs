@@ -78,3 +78,70 @@ pub(super) fn list(
     }
     Ok(entries)
 }
+
+pub(super) fn list_for_accounts(
+    conn: &Connection,
+    accounts: &[AccountId],
+    limit: usize,
+) -> Result<Vec<(AccountId, AddressBookEntry)>, AppStoreError> {
+    let mut out = Vec::new();
+    for account in accounts {
+        for entry in list(conn, account, limit)? {
+            out.push((account.clone(), entry));
+        }
+    }
+    out.sort_by(|a, b| {
+        b.1.last_used_at
+            .cmp(&a.1.last_used_at)
+            .then_with(|| a.1.email.cmp(&b.1.email))
+    });
+    out.truncate(limit.min(MAX_LIST_LIMIT));
+    Ok(out)
+}
+
+/// Populates `app_address_book` from `base_message_metas` for `account`.
+pub(super) fn sync_from_base(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    let mut rows_to_record: Vec<(Vec<Recipient>, Timestamp)> = Vec::new();
+    {
+        let mut stmt = tx.prepare_cached(
+            "SELECT from_json, to_json, cc_json, date
+             FROM base_message_metas
+             WHERE account_id = ?1",
+        )?;
+        let mut rows = stmt.query(params![account.as_str()])?;
+        while let Some(row) = rows.next()? {
+            let from_json: String = row.get(0)?;
+            let to_json: String = row.get(1)?;
+            let cc_json: String = row.get(2)?;
+            let date_raw: String = row.get(3)?;
+            let Ok(date) = date_raw.parse::<Timestamp>() else {
+                continue;
+            };
+            let mut addrs = Vec::new();
+            for raw in [&from_json, &to_json, &cc_json] {
+                if let Ok(parsed) = super::address::parse_address_list(raw) {
+                    addrs.extend(parsed);
+                }
+            }
+            if !addrs.is_empty() {
+                rows_to_record.push((addrs, date));
+            }
+        }
+    }
+    for (addrs, date) in rows_to_record {
+        record(tx, account, &addrs, date)?;
+    }
+    Ok(())
+}
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_address_book WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}

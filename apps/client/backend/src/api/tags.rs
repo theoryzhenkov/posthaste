@@ -10,17 +10,17 @@ use crate::AppState;
 pub(crate) fn evaluate_tags(app: &AppState, query: TagsQuery) -> Result<TagsResult, ApiFailure> {
     let rows = match &query.account_id {
         Some(account_id) => {
-            if app.service.get_source(account_id)?.is_none() {
+            if app.config.get_source(account_id)?.is_none() {
                 return Err(ApiFailure::unknown_id(format!(
                     "account {}",
                     account_id.as_str()
                 )));
             }
-            app.service.list_tags(account_id)?
+            app.app_store.query_tags_with_counts(account_id)?
         }
         None => {
             let account_ids = scoped_accounts(app, None)?;
-            app.service.list_merged_tags(&account_ids)?
+            app.app_store.query_merged_tags(&account_ids)?
         }
     };
     Ok(TagsResult { rows })

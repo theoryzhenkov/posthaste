@@ -13,10 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use posthaste_client_backend::{serve, AppPaths, AppState, ServerHandle};
-use posthaste_domain_model::{
-    AccountDriver, AccountId, AccountSettings, AutomationBackfillJobStatus, OperationId,
-    OperationState,
-};
+use posthaste_domain_model::{AccountDriver, AccountId, AccountSettings};
 use posthaste_testkit::{StalwartFixture, TestSecretStore};
 
 /// Poll interval for the account runtime: short, so the test converges via
@@ -222,7 +219,7 @@ async fn create_jmap_account(server: &LiveServer, stalwart: &StalwartFixture) ->
     };
     server
         .state
-        .service
+        .config
         .insert_source(&settings)
         .expect("insert account settings");
     server.state.supervisor.start_account(&settings).await;
@@ -782,11 +779,8 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
         "a clean sync leaves no lastSyncError"
     );
 
-    // --- Retry: a failed operation re-arms and settles. --------------------
-    // The failure itself is injected at the store (the runtime is stopped so
-    // no flusher races the injection); everything around it — the enqueue,
-    // the failed-state read, the retry command, the flush after restart — is
-    // the real path.
+    // --- Offline enqueue + Retry: a queued patch flushes on restart, and a
+    // failed send re-arms via `retryOperation` and delivers cleanly. ---------
     let (_, inbox_rows) = server.mail_list(account_id, &inbox_id).await;
     let flag_target = inbox_rows
         .iter()
@@ -806,28 +800,66 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
             } }
         }))
         .await;
-    let operation_id = server
-        .pending_rows(account_id)
-        .await
-        .iter()
-        .find(|row| {
-            row["entityId"].as_str() == Some(flag_target.as_str())
-                && row["state"].as_str() == Some("pending")
-        })
-        .expect("the queued keyword operation")["id"]
-        .as_str()
-        .expect("operation id")
-        .to_string();
+
+    // Also enqueue a send while stopped, settle it as Rejected through the
+    // kernel so `pendingOperations` surfaces `failed`, then retry after restart.
+    let retry_subject = "Live retry send test";
+    server
+        .command(&serde_json::json!({
+            "id": "cmd-live-send-retry",
+            "command": { "send": {
+                "accountId": account_id,
+                "request": {
+                    "from": null,
+                    "to": [{ "name": null, "email": stalwart.email() }],
+                    "cc": [],
+                    "bcc": [],
+                    "subject": retry_subject,
+                    "body": "Retried after simulated rejection.",
+                    "inReplyTo": null,
+                    "references": null,
+                }
+            } }
+        }))
+        .await;
+    let operation_id = "cmd-live-send-retry".to_string();
+    let dcfg = posthaste_driver::DriverConfig::default();
+    let cfg = posthaste_kernel::Config {
+        planner: dcfg.planner,
+        send: dcfg.send,
+        tier: posthaste_port::Tier::Linearizable,
+    };
+    let now = posthaste_vocab::Clocks {
+        mono: posthaste_vocab::Instant::from_nanos(1_000_000_000),
+        wall: posthaste_domain_model::timestamp_now(),
+    };
+    // Claim the send (sends have priority over patches in claim order) and
+    // settle it as rejected.
+    let claim = server
+        .state
+        .kernel_store
+        .run_claim(&account.id, &cfg, &now)
+        .expect("claim send");
+    let cmd = claim.command.expect("send should be claimable");
+    assert!(
+        matches!(cmd, posthaste_port::Command::Send { .. }),
+        "expected send to be claimed first, got {cmd:?}",
+    );
     server
         .state
-        .store
-        .update_operation_state(
-            &OperationId::test(operation_id.as_str()),
-            OperationState::Failed,
-            1,
-            Some("connection lost mid-flush"),
+        .kernel_store
+        .run_settle(
+            &account.id,
+            &cmd,
+            Ok(posthaste_port::Outcome::Send(
+                posthaste_port::SendOutcome::Rejected(posthaste_port::Reason(
+                    "connection lost mid-flush".to_string(),
+                )),
+            )),
+            &cfg,
+            &now,
         )
-        .expect("inject the failure");
+        .expect("settle rejected");
     let failed_row = server
         .pending_rows(account_id)
         .await
@@ -836,9 +868,12 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
         .expect("the failed operation row")
         .clone();
     assert_eq!(failed_row["state"].as_str(), Some("failed"));
-    assert_eq!(
-        failed_row["lastError"].as_str(),
-        Some("connection lost mid-flush")
+    assert!(
+        failed_row["lastError"]
+            .as_str()
+            .is_some_and(|s| s.contains("connection lost mid-flush")),
+        "expected rejection reason in lastError, got {:?}",
+        failed_row["lastError"]
     );
 
     server.state.supervisor.start_account(&account).await;
@@ -857,12 +892,8 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
     );
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let outstanding = server
-            .pending_rows(account_id)
-            .await
-            .iter()
-            .any(|row| row["id"].as_str() == Some(operation_id.as_str()));
-        if !outstanding {
+        let outstanding = server.pending_rows(account_id).await;
+        if outstanding.is_empty() {
             break;
         }
         seen_generation = stream.generation_past(seen_generation, deadline).await;
@@ -991,13 +1022,16 @@ async fn live_backend_backfills_an_automation_rule_over_seeded_mail() {
     // instead of the stream.
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let job = server
+        let jobs = server
             .state
-            .service
-            .automation_backfill_job_for_current_rules(&account.id)
-            .expect("job readable")
+            .app_store
+            .list_backfill_jobs(&account.id)
+            .expect("job readable");
+        let job = jobs
+            .into_iter()
+            .next()
             .expect("the rule write created a durable job");
-        if job.status == AutomationBackfillJobStatus::Completed {
+        if job.status == posthaste_client_backend::store::BackfillStatus::Completed {
             assert!(job.last_error.is_none(), "a clean drain records no error");
             break;
         }

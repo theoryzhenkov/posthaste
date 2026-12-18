@@ -1,71 +1,136 @@
 //! The snooze family: park a message in the snooze-role mailbox with a
-//! return time, or bring it back to the inbox now. The due-time auto-return
-//! runs server-side (the supervisor's scheduler), so a snoozed message comes
-//! back without any client involvement.
+//! return time, or bring it back to the inbox now. Both commands emit net
+//! [`Delta`]s through the account's kernel driver.
+
+use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
+use posthaste_algebra::{Delta, MessageState};
 use posthaste_client_models::{ApiErrorKind, SnoozeIntent, UnsnoozeIntent};
-use posthaste_domain_model::{AccountId, MailboxId, MailboxRole, ReplaceMailboxesCommand};
+use posthaste_domain_model::{AccountId, MailboxId, MailboxRole};
+use posthaste_kernel::UserEvent;
+use posthaste_planner::UserChange;
+use posthaste_vocab::{MessageRef, ProviderId};
 
-use super::command::finish_mail_command;
 use super::{offload_read, scoped_accounts, ApiFailure};
 use crate::AppState;
 
 pub(crate) async fn snooze(app: &AppState, intent: SnoozeIntent) -> Result<u64, ApiFailure> {
-    // The store keeps whole unix seconds; the timestamp was validated when the
-    // request body decoded (an unparseable `until` is a 400 there).
     let until = intent.until.unix_timestamp();
-    let target = mailbox_with_role(app, &intent.account_id, MailboxRole::Snooze)?;
-    // The move first: the mailbox replace clears any prior snooze row (the
-    // store invariant), then the new return time is recorded.
-    let ack = app
-        .service
-        .replace_mailboxes(
+    let snooze_box = mailbox_with_role(app, &intent.account_id, MailboxRole::Snooze).await?;
+    let inbox_box = find_mailbox_with_role(app, &intent.account_id, MailboxRole::Inbox).await?;
+    let pid = ProviderId::new(intent.message_id.as_str())?;
+
+    let add_boxes = BTreeSet::from([snooze_box.clone()]);
+    let mut rem_boxes = BTreeSet::new();
+    if let Some(inbox) = inbox_box {
+        if inbox != snooze_box {
+            rem_boxes.insert(inbox);
+        }
+    }
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: add_boxes,
+            keywords: BTreeSet::new(),
+        },
+        MessageState {
+            mailboxes: rem_boxes,
+            keywords: BTreeSet::new(),
+        },
+    )
+    .map_err(|err| ApiFailure::malformed(format!("invalid snooze delta: {err:?}")))?;
+
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.message_id,
-            &ReplaceMailboxesCommand {
-                mailbox_ids: vec![target],
-            },
+            UserEvent::Change(UserChange::Change {
+                targets: vec![MessageRef::Remote(pid.clone())],
+                delta,
+            }),
         )
         .await?;
-    let store = app.store.clone();
-    let account_id = intent.account_id.clone();
-    let message_id = intent.message_id.clone();
-    offload_read(move || Ok(store.insert_snooze(&account_id, &message_id, until)?)).await?;
-    Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
+
+    let store = app.app_store.clone();
+    let aid = intent.account_id.clone();
+    offload_read(move || {
+        store.snooze(&aid, &pid, until)?;
+        Ok(())
+    })
+    .await?;
+    Ok(generation)
 }
 
 pub(crate) async fn unsnooze(app: &AppState, intent: UnsnoozeIntent) -> Result<u64, ApiFailure> {
-    let target = mailbox_with_role(app, &intent.account_id, MailboxRole::Inbox)?;
-    // The replace clears the snooze row in the same stroke (store invariant:
-    // leaving the snoozed mailbox deletes the row).
-    let ack = app
-        .service
-        .replace_mailboxes(
+    let inbox_box = mailbox_with_role(app, &intent.account_id, MailboxRole::Inbox).await?;
+    let snooze_box = find_mailbox_with_role(app, &intent.account_id, MailboxRole::Snooze).await?;
+    let pid = ProviderId::new(intent.message_id.as_str())?;
+
+    let add_boxes = BTreeSet::from([inbox_box.clone()]);
+    let mut rem_boxes = BTreeSet::new();
+    if let Some(snooze) = snooze_box {
+        if snooze != inbox_box {
+            rem_boxes.insert(snooze);
+        }
+    }
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: add_boxes,
+            keywords: BTreeSet::new(),
+        },
+        MessageState {
+            mailboxes: rem_boxes,
+            keywords: BTreeSet::new(),
+        },
+    )
+    .map_err(|err| ApiFailure::malformed(format!("invalid unsnooze delta: {err:?}")))?;
+
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.message_id,
-            &ReplaceMailboxesCommand {
-                mailbox_ids: vec![target],
-            },
+            UserEvent::Change(UserChange::Change {
+                targets: vec![MessageRef::Remote(pid.clone())],
+                delta,
+            }),
         )
         .await?;
-    Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
+
+    let store = app.app_store.clone();
+    let aid = intent.account_id.clone();
+    offload_read(move || {
+        store.clear_snooze(&aid, &pid)?;
+        Ok(())
+    })
+    .await?;
+    Ok(generation)
 }
 
-/// The account's mailbox carrying `role`, or a conflict: snoozing needs a
-/// designated snooze mailbox (assigned through `setMailboxRole`), and
-/// unsnoozing needs an inbox to return to.
-fn mailbox_with_role(
+async fn find_mailbox_with_role(
+    app: &AppState,
+    account_id: &AccountId,
+    role: MailboxRole,
+) -> Result<Option<MailboxId>, ApiFailure> {
+    scoped_accounts(app, Some(account_id))?;
+    let store = app.app_store.clone();
+    let aid = account_id.clone();
+    offload_read(move || {
+        Ok(store
+            .query_mailbox_counts(&aid)?
+            .into_iter()
+            .find(|mailbox| mailbox.role == Some(role))
+            .map(|mailbox| mailbox.id))
+    })
+    .await
+}
+
+async fn mailbox_with_role(
     app: &AppState,
     account_id: &AccountId,
     role: MailboxRole,
 ) -> Result<MailboxId, ApiFailure> {
-    scoped_accounts(app, Some(account_id))?;
-    app.service
-        .list_mailboxes(account_id)?
-        .into_iter()
-        .find(|mailbox| mailbox.role == Some(role))
-        .map(|mailbox| mailbox.id)
+    find_mailbox_with_role(app, account_id, role)
+        .await?
         .ok_or_else(|| {
             ApiFailure::new(
                 StatusCode::CONFLICT,

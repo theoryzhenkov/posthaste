@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::Json;
 use posthaste_client_models::{Command, CommandAccepted, CommandEnvelope};
-use posthaste_domain_model::{AccountId, DomainEvent, OperationId, SyncTrigger};
+use posthaste_vocab::LocalId;
 
 use super::{
     accounts, automation, compose, decode_json, mail_mutations, mailboxes, maintenance,
@@ -57,22 +57,25 @@ fn command_outcome_cell(state: &ApiState, id: &str) -> CommandOutcome {
     outcomes.entry(id.to_string()).or_default().clone()
 }
 
-/// Durable replay detection for a send: its outbox operation id is the
-/// command id, so a replayed id whose operation the outbox still holds is
-/// answered from the stored intent without enqueuing a second send. The
-/// current generation is at or past the original acceptance, which is all
-/// the reply promises.
+/// Durable replay detection for a send: when a send has no prior draft, its
+/// `LocalId` is the command id, so a replayed id whose authored row still
+/// exists in the kernel store is answered without enqueuing a second send.
 async fn replay_durable_outcome(
     state: &ApiState,
     envelope: &CommandEnvelope,
 ) -> Result<Option<u64>, ApiFailure> {
-    if !matches!(envelope.command, Command::Send(_)) {
+    let Command::Send(intent) = &envelope.command else {
         return Ok(None);
-    }
-    let service = state.app.service.clone();
-    let operation_id = OperationId::new(envelope.id.as_str())?;
-    let existing = offload_read(move || Ok(service.get_operation(&operation_id)?)).await?;
-    Ok(existing.map(|_| state.app.events.generation()))
+    };
+    let account_id = intent.account_id.clone();
+    let local_id = LocalId::new(envelope.id.as_str())?;
+    let kstore = state.app.kernel_store.clone();
+    let existing = offload_read(move || {
+        let rows = kstore.authored_messages(&account_id)?;
+        Ok(rows.into_iter().any(|row| row.local == local_id))
+    })
+    .await?;
+    Ok(existing.then(|| state.app.events.generation()))
 }
 
 /// One arm per family; every arm delegates to its family module.
@@ -130,26 +133,4 @@ async fn apply_command(
             maintenance::rederive_message_metadata(app, intent).await
         }
     }
-}
-
-/// Publish a mail command's committed-write events (bumping the generation;
-/// an event-less commit still bumps) and nudge the account runtime so the
-/// queued operation flushes promptly. A missing runtime is fine — the op is
-/// durable and flushes on the next sync window.
-pub(crate) async fn finish_mail_command(
-    app: &AppState,
-    account_id: &AccountId,
-    events: Vec<DomainEvent>,
-) -> u64 {
-    let generation = if events.is_empty() {
-        app.events.bump()
-    } else {
-        app.events.publish(&events);
-        app.events.generation()
-    };
-    let _ = app
-        .supervisor
-        .trigger_account_sync(account_id, SyncTrigger::Manual)
-        .await;
-    generation
 }

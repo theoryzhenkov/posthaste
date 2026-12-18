@@ -8,7 +8,7 @@
 //! - the store — an older-schema `mail.sqlite` is reset and re-syncs;
 //! - the config repository — existing TOML loads unchanged.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -19,10 +19,13 @@ use posthaste_client_backend::{
 use posthaste_config::TomlConfigRepository;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountTransportSettings, MailQueryGroup,
-    MailQueryGroupOperator, MailQueryRule, MessageId, MessageSortField, SecretKind, SecretRef,
-    SecretStoreError, SendMessageRequest, SortDirection,
+    MailQueryGroupOperator, MailQueryRule, MessageSortField, SecretKind, SecretRef,
+    SecretStoreError, SortDirection,
 };
 use posthaste_domain_service::{ConfigRepository, SecretStore};
+use posthaste_kernel::UserEvent;
+use posthaste_port::Content;
+use posthaste_vocab::LocalId;
 
 // -- Environment control ---------------------------------------------------
 
@@ -207,9 +210,10 @@ fn all_mail_rule() -> MailQueryRule {
 
 fn message_count(state: &AppState) -> usize {
     state
-        .service
-        .query_message_page_by_rule(
+        .app_store
+        .query_mail_list(
             &all_mail_rule(),
+            &BTreeMap::new(),
             100,
             None,
             MessageSortField::Date,
@@ -289,11 +293,11 @@ async fn older_schema_database_is_reset_through_assemble() {
     let current_version = user_version(&paths.db_path());
     assert!(current_version > 0, "a fresh store stamps its version");
 
-    // Stamp the database at the last retired schema version and reopen through
+    // Stamp the database at an older schema version and reopen through
     // the backend's assemble path.
     rusqlite::Connection::open(paths.db_path())
         .expect("raw sqlite open")
-        .pragma_update(None, "user_version", 9)
+        .pragma_update(None, "user_version", current_version - 1)
         .expect("stamp old version");
 
     let state = assemble(&paths).await;
@@ -301,10 +305,10 @@ async fn older_schema_database_is_reset_through_assemble() {
         state.repair.is_none(),
         "a schema reset is not a quarantine-and-rebuild"
     );
-    let sources = state.service.list_sources().expect("accounts readable");
+    let sources = state.config.list_sources().expect("accounts readable");
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].id.as_str(), "primary");
-    state.service.get_app_settings().expect("settings readable");
+    state.config.get_app_settings().expect("settings readable");
     // The reset store is repopulated by the account's sync.
     wait_for_messages(&state).await;
     state.shutdown().await;
@@ -318,23 +322,21 @@ async fn older_schema_database_is_reset_through_assemble() {
 
 // -- 4. Config continuity ----------------------------------------------------
 
-/// Count the overlay rows for any account — the derived plane's size.
-fn overlay_row_count(db_path: &Path) -> i64 {
+/// Count the authored rows for any account — local work that must survive
+/// quarantine-and-rebuild.
+fn authored_row_count(db_path: &Path) -> i64 {
     rusqlite::Connection::open(db_path)
         .expect("raw sqlite open")
-        .query_row("SELECT COUNT(*) FROM message_overlay", [], |row| row.get(0))
-        .expect("overlay count")
+        .query_row("SELECT COUNT(*) FROM authored_messages", [], |row| {
+            row.get(0)
+        })
+        .expect("authored count")
 }
 
-/// A quarantined-and-rebuilt store salvages the op log (and the `draft_alias`
-/// map) but starts with an EMPTY overlay. The post-repair wiring replays each
-/// account's overrides from the salvaged log, so parked content — here an
-/// unsent draft — reappears without waiting for the first completed sync's
-/// sweep.
-///
-/// Uses a DISABLED account so the supervisor skips it (no sync/flush): the
-/// overlay is touched only by `save_draft` and the post-repair replay,
-/// isolating the wiring from the supervisor's non-deterministic settle.
+/// A quarantined-and-rebuilt store salvages local planes (`authored_messages`,
+/// `patch_rows`, `mailbox_requests`) into the fresh store immediately at
+/// startup, so parked content — here an unsent draft — reappears without
+/// waiting for a sync.
 #[tokio::test]
 async fn repaired_store_rebuilds_the_overlay_from_the_salvaged_log() {
     let dir = tempfile::tempdir().unwrap();
@@ -347,30 +349,31 @@ async fn repaired_store_rebuilds_the_overlay_from_the_salvaged_log() {
 
     let account_id = AccountId::test("primary");
 
-    // Enqueue a parked draft (a DraftCreate op + its derived overlay row).
+    // Create a parked draft in the authored plane.
     let state = assemble(&paths).await;
     state
-        .service
-        .save_draft(
+        .supervisor
+        .submit_user(
             &account_id,
-            Some(MessageId::test("draft-recover")),
-            SendMessageRequest {
-                subject: "Recovered".to_string(),
-                body: "parked draft body".to_string(),
-                ..Default::default()
+            UserEvent::Compose {
+                local: LocalId::new("draft-recover").unwrap(),
+                content: Content {
+                    subject: "Recovered".to_string(),
+                    body: "parked draft body".to_string(),
+                    ..Default::default()
+                },
             },
         )
         .await
-        .expect("save draft");
+        .expect("compose draft");
     assert!(
-        overlay_row_count(&paths.db_path()) > 0,
-        "the parked draft's overlay row is visible before shutdown"
+        authored_row_count(&paths.db_path()) > 0,
+        "the parked draft is stored before shutdown"
     );
     state.shutdown().await;
 
-    // Force a quarantine-and-rebuild: the marker makes open_with_repair move
-    // the file aside and recreate it. The op log is salvaged; the overlay
-    // starts EMPTY.
+    // Force a quarantine-and-rebuild: the marker makes assemble move the file
+    // aside, recreate it, and salvage local planes.
     std::fs::write(paths.state_root.join(REPAIR_MARKER_FILE), "").expect("write repair marker");
 
     let state = assemble(&paths).await;
@@ -378,13 +381,17 @@ async fn repaired_store_rebuilds_the_overlay_from_the_salvaged_log() {
         state.repair.is_some(),
         "the marker forced a quarantine rebuild"
     );
-    // The post-repair replay re-derived the salvaged draft's overlay row —
-    // without the wiring the overlay would stay empty until the first
-    // completed sync's sweep (and a disabled account never syncs).
     assert!(
-        overlay_row_count(&paths.db_path()) > 0,
-        "the salvaged parked draft is re-derived by the post-repair replay, \
-         without a sync"
+        authored_row_count(&paths.db_path()) > 0,
+        "the salvaged parked draft is restored into the fresh store without a sync"
+    );
+    assert_eq!(
+        state
+            .kernel_store
+            .authored_messages(&account_id)
+            .expect("authored readable")
+            .len(),
+        1
     );
     state.shutdown().await;
 }
@@ -504,7 +511,7 @@ async fn existing_config_toml_loads_unchanged_through_assemble() {
 
     let state = assemble(&paths).await;
 
-    let sources = state.service.list_sources().expect("accounts load");
+    let sources = state.config.list_sources().expect("accounts load");
     assert_eq!(sources.len(), 2);
     let primary = sources
         .iter()
@@ -537,7 +544,7 @@ async fn existing_config_toml_loads_unchanged_through_assemble() {
         })
     );
 
-    let settings = state.service.get_app_settings().expect("settings load");
+    let settings = state.config.get_app_settings().expect("settings load");
     assert_eq!(
         settings.default_account_id.as_ref().map(AccountId::as_str),
         Some("primary")

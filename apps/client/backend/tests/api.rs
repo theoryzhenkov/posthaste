@@ -110,11 +110,6 @@ async fn spawn_mock_account(server: &TestServer, id: &str) {
         .config
         .save_source(&account)
         .expect("save account");
-    server
-        .state
-        .service
-        .sync_source_projections()
-        .expect("project sources");
     server.state.supervisor.start_account(&account).await;
     let account_id = AccountId::test(id);
     for _ in 0..200 {
@@ -463,7 +458,8 @@ async fn a_draft_command_is_visible_through_queries_at_the_returned_generation()
     .await;
     let draft_generation = accepted["generation"].as_u64().expect("generation");
 
-    // The queued intent is queryable state (the outbox with verdicts).
+    // In the mail kernel, drafts stay local in the authored plane (never
+    // queued as a provider sync op) and are visible immediately in `mailList`.
     let pending = json_body(
         server
             .post_json(
@@ -475,9 +471,10 @@ async fn a_draft_command_is_visible_through_queries_at_the_returned_generation()
     .await;
     assert!(pending["generation"].as_u64().expect("generation") >= draft_generation);
     let rows = pending["data"]["rows"].as_array().expect("rows");
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["kind"], "draftCreate");
-    assert_eq!(rows[0]["state"], "pending");
+    assert!(
+        rows.is_empty(),
+        "local composing drafts do not queue provider ops: {rows:?}"
+    );
 
     // The draft's local effect is visible in the mail list (instant drafts).
     let list = json_body(
@@ -2047,11 +2044,6 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
         .config
         .save_source(&account)
         .expect("save account");
-    server
-        .state
-        .service
-        .sync_source_projections()
-        .expect("project sources");
     server.state.supervisor.start_account(&account).await;
 
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -2094,10 +2086,9 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
 // ---------------------------------------------------------------------------
 
 use posthaste_domain_model::{
-    ListUnsubscribe, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, OperationId,
-    OperationState, Recipient, SyncBatch, ThreadId,
+    ListUnsubscribe, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, Recipient,
+    ThreadId,
 };
-use posthaste_domain_service::BaseWrite;
 
 /// Create a plain (disabled) account over HTTP and hand back its id.
 async fn create_plain_account(server: &TestServer, command_id: &str, name: &str) -> AccountId {
@@ -2126,11 +2117,6 @@ async fn create_plain_account(server: &TestServer, command_id: &str, name: &str)
         .as_str()
         .expect("account id")
         .to_string();
-    server
-        .state
-        .service
-        .sync_source_projections()
-        .expect("project sources");
     AccountId::test(id.as_str())
 }
 
@@ -2154,7 +2140,7 @@ fn message_record(id: &str, from_email: &str, received_at: &str, mailbox: &str) 
     }
 }
 
-/// Seed provider truth directly through the store's sync-apply path: these
+/// Seed provider truth directly through the kernel store's ingest path: these
 /// tests exercise the API handlers, not the provider sync.
 fn seed_mail(
     server: &TestServer,
@@ -2162,20 +2148,151 @@ fn seed_mail(
     mailboxes: Vec<MailboxRecord>,
     messages: Vec<MessageRecord>,
 ) {
-    let batch = SyncBatch {
-        mailboxes,
-        messages,
-        ..SyncBatch::default()
+    use std::collections::BTreeSet;
+
+    use posthaste_algebra::{Fact, MessageState, Version};
+    use posthaste_port::{
+        Checkpoint, Chunk, FetchedBody, MailboxMeta, MessageMeta, Promises, Tier,
+    };
+    use posthaste_vocab::{BlobId, ProviderId};
+
+    let chunk_mailboxes: Vec<Fact<MailboxId, MailboxMeta>> = mailboxes
+        .into_iter()
+        .map(|mb| Fact::Present {
+            id: mb.id,
+            value: MailboxMeta {
+                name: mb.name,
+                role: mb.role,
+                parent: None,
+            },
+            version: Version(1),
+        })
+        .collect();
+
+    let mut chunk_messages = Vec::new();
+    let mut chunk_metas = Vec::new();
+    let mut bodies: Vec<(ProviderId, FetchedBody)> = Vec::new();
+    let fmt_rec = |r: &Recipient| -> String {
+        match r.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => format!("{name} <{}>", r.email),
+            None => r.email.clone(),
+        }
+    };
+    for msg in messages {
+        let pid = ProviderId::new(msg.id.as_str()).expect("valid provider id");
+        let state = MessageState {
+            mailboxes: msg.mailbox_ids.into_iter().collect::<BTreeSet<_>>(),
+            keywords: msg.keywords,
+        };
+        chunk_messages.push(Fact::Present {
+            id: pid.clone(),
+            value: state,
+            version: Version(1),
+        });
+        let from = msg
+            .from_email
+            .map(|email| {
+                vec![fmt_rec(&Recipient {
+                    name: msg.from_name,
+                    email,
+                })]
+            })
+            .unwrap_or_default();
+        chunk_metas.push((
+            pid.clone(),
+            MessageMeta {
+                subject: msg.subject.unwrap_or_default(),
+                from,
+                to: msg.to.iter().map(fmt_rec).collect(),
+                cc: msg.cc.iter().map(fmt_rec).collect(),
+                bcc: msg.bcc.iter().map(fmt_rec).collect(),
+                reply_to: msg.reply_to.iter().map(fmt_rec).collect(),
+                in_reply_to: msg.in_reply_to,
+                date: msg.received_at,
+                thread_id: msg.source_thread_id,
+                preview: msg.preview.unwrap_or_default(),
+                size: msg.size.max(0) as u64,
+                has_attachment: msg.has_attachment,
+                message_id: msg.rfc_message_id,
+                blob_id: msg
+                    .remote_blob_id
+                    .unwrap_or_else(|| BlobId::new(format!("blob-{}", pid.as_str())).unwrap()),
+                authored_local_id: None,
+            },
+        ));
+        if msg.body_html.is_some()
+            || msg.body_text.is_some()
+            || msg.raw_mime.is_some()
+            || msg.list_unsubscribe.is_some()
+        {
+            let (lu_hdr, lu_post) = match msg.list_unsubscribe {
+                Some(lu) => {
+                    let mut parts = Vec::new();
+                    if let Some(h) = lu.https {
+                        parts.push(format!("<{h}>"));
+                    }
+                    if let Some(m) = lu.mailto {
+                        parts.push(format!("<{m}>"));
+                    }
+                    let post = lu
+                        .one_click
+                        .then(|| "List-Unsubscribe=One-Click".to_string());
+                    (Some(parts.join(", ")), post)
+                }
+                None => (None, None),
+            };
+            bodies.push((
+                pid,
+                FetchedBody {
+                    body_text: msg.body_text,
+                    body_html: msg.body_html,
+                    raw_mime: msg.raw_mime.map(|s| s.into_bytes()),
+                    attachments: Vec::new(),
+                    list_unsubscribe: lu_hdr,
+                    list_unsubscribe_post: lu_post,
+                },
+            ));
+        }
+    }
+
+    let chunk = Chunk {
+        messages: chunk_messages,
+        mailboxes: chunk_mailboxes,
+        metas: chunk_metas,
+        listing: None,
+        checkpoint: Checkpoint {
+            provider: posthaste_port::Opaque(String::new()),
+            seq: 1,
+        },
+        more: false,
+    };
+    let promises = Promises {
+        tier: Tier::Linearizable,
+        max_batch: 64,
     };
     server
         .state
-        .store
-        .apply_sync_batch(
-            &BaseWrite::legacy("api tests seed provider truth"),
-            account_id,
-            &batch,
-        )
-        .expect("seed sync batch");
+        .kernel_store
+        .run_ingest(account_id, &chunk, &promises)
+        .expect("seed ingest");
+    let now = posthaste_domain_model::timestamp_now();
+    for (pid, body) in bodies {
+        server
+            .state
+            .app_store
+            .store_body(account_id, &pid, &body, now)
+            .expect("seed body");
+    }
+    server
+        .state
+        .app_store
+        .sync_fts(account_id)
+        .expect("sync fts");
+    server
+        .state
+        .app_store
+        .sync_addresses_from_base(account_id)
+        .expect("sync addresses");
 }
 
 /// One-condition rule tree matching `fromEmail contains value`.
@@ -2276,7 +2393,7 @@ async fn automation_rule_crud_edits_the_settings_document_and_preview_matches_ma
     assert_eq!(response.status(), 200);
     let rules = server
         .state
-        .service
+        .config
         .get_app_settings()
         .expect("settings")
         .automation_rules;
@@ -2310,7 +2427,7 @@ async fn automation_rule_crud_edits_the_settings_document_and_preview_matches_ma
     assert_eq!(response.status(), 200);
     let rules = server
         .state
-        .service
+        .config
         .get_app_settings()
         .expect("settings")
         .automation_rules;
@@ -2345,7 +2462,7 @@ async fn automation_rule_crud_edits_the_settings_document_and_preview_matches_ma
     }
     let rules = server
         .state
-        .service
+        .config
         .get_app_settings()
         .expect("settings")
         .automation_rules;
@@ -2392,8 +2509,8 @@ async fn snooze_parks_the_message_in_the_snooze_mailbox_and_unsnooze_returns_it(
     assert_eq!(summary["mailboxIds"], serde_json::json!(["later"]));
     let due = server
         .state
-        .store
-        .list_due_snoozes(&account, 4_102_444_800)
+        .app_store
+        .list_due_snoozes_for_account(&account, 4_102_444_800)
         .expect("list due snoozes");
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].0.as_str(), "m-1");
@@ -2420,8 +2537,8 @@ async fn snooze_parks_the_message_in_the_snooze_mailbox_and_unsnooze_returns_it(
     assert_eq!(summary["mailboxIds"], serde_json::json!(["inbox"]));
     let due = server
         .state
-        .store
-        .list_due_snoozes(&account, 4_102_444_800)
+        .app_store
+        .list_due_snoozes_for_account(&account, 4_102_444_800)
         .expect("list due snoozes");
     assert!(due.is_empty(), "the mailbox replace cleared the snooze row");
 
@@ -2497,23 +2614,19 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
         "keywords": { "added": ["$flagged"], "removed": [] },
         "mailboxes": { "added": ["archive"], "removed": ["inbox"] },
     });
-    server
+    let step = server
         .state
-        .store
-        .append_rev_log_step(
+        .app_store
+        .append_rev_step(
             &account,
-            "step-1",
-            "m-1",
-            account.as_str(),
-            &diff,
+            &posthaste_client_backend::store::NewRevStep {
+                message_id: "m-1",
+                source_id: account.as_str(),
+                diff: &diff,
+            },
             Timestamp::test("2026-07-01T00:00:01Z"),
         )
         .expect("append rev-log step");
-    server
-        .state
-        .store
-        .set_rev_cursor(&account, Some("step-1"), &[])
-        .expect("set cursor");
 
     // The query serves the log with its cursor.
     let log = json_body(
@@ -2526,7 +2639,7 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
     )
     .await;
     assert_eq!(log["data"]["steps"].as_array().expect("steps").len(), 1);
-    assert_eq!(log["data"]["cursor"]["cursorStepId"], "step-1");
+    assert_eq!(log["data"]["cursor"]["cursorStepId"], step.step_id);
 
     // Undo reverts the step and moves the cursor down.
     let response = server
@@ -2557,7 +2670,7 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
     );
     assert_eq!(
         log["data"]["cursor"]["redoTail"],
-        serde_json::json!(["step-1"])
+        serde_json::json!([step.step_id])
     );
 
     // A second undo has nothing to move.
@@ -2595,7 +2708,7 @@ async fn undo_reverts_the_cursor_step_and_redo_reapplies_it() {
             .await,
     )
     .await;
-    assert_eq!(log["data"]["cursor"]["cursorStepId"], "step-1");
+    assert_eq!(log["data"]["cursor"]["cursorStepId"], step.step_id);
     assert_eq!(log["data"]["cursor"]["redoTail"], serde_json::json!([]));
 
     // With an empty redo tail there is nothing to re-apply.
@@ -2761,7 +2874,7 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
     let server = TestServer::spawn().await;
     let account = create_plain_account(&server, "cmd-outbox-account", "Outbox").await;
 
-    let draft = serde_json::json!({
+    let request = serde_json::json!({
         "from": null,
         "to": [{ "name": null, "email": "to@example.com" }],
         "cc": [],
@@ -2775,8 +2888,8 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         .post_json(
             "/command",
             serde_json::json!({
-                "id": "cmd-outbox-draft-1",
-                "command": { "createDraft": { "accountId": account.as_str(), "draft": draft } }
+                "id": "cmd-outbox-send-1",
+                "command": { "send": { "accountId": account.as_str(), "request": request } }
             }),
         )
         .await;
@@ -2810,17 +2923,39 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         .await;
     assert_eq!(response.status(), 409);
 
-    // ...but a failed one can: it re-arms to pending with the error cleared.
+    // ...but a failed one can: claim and settle as rejected through the kernel,
+    // then retry to re-arm to pending with the error cleared.
+    let dcfg = posthaste_driver::DriverConfig::default();
+    let cfg = posthaste_kernel::Config {
+        planner: dcfg.planner,
+        send: dcfg.send,
+        tier: posthaste_port::Tier::Linearizable,
+    };
+    let now = posthaste_vocab::Clocks {
+        mono: posthaste_vocab::Instant::from_nanos(1_000_000_000),
+        wall: posthaste_domain_model::timestamp_now(),
+    };
+    let claim = server
+        .state
+        .kernel_store
+        .run_claim(&account, &cfg, &now)
+        .expect("claim send");
+    let cmd = claim.command.expect("send should be claimable");
     server
         .state
-        .store
-        .update_operation_state(
-            &OperationId::test(operation_id.as_str()),
-            OperationState::Failed,
-            1,
-            Some("provider said no"),
+        .kernel_store
+        .run_settle(
+            &account,
+            &cmd,
+            Ok(posthaste_port::Outcome::Send(
+                posthaste_port::SendOutcome::Rejected(posthaste_port::Reason(
+                    "provider said no".to_string(),
+                )),
+            )),
+            &cfg,
+            &now,
         )
-        .expect("fail the operation");
+        .expect("settle rejected");
     let response = server
         .post_json(
             "/command",
@@ -2897,26 +3032,29 @@ async fn sender_addresses_serve_the_cached_corpus_scoped_by_account() {
     let server = TestServer::spawn().await;
     let first = create_plain_account(&server, "cmd-sender-account-1", "First").await;
     let second = create_plain_account(&server, "cmd-sender-account-2", "Second").await;
+    let now = posthaste_domain_model::timestamp_now();
     server
         .state
-        .store
-        .remember_sender_address(
+        .app_store
+        .record_addresses(
             &first,
-            &Recipient {
+            &[Recipient {
                 name: Some("Ada".to_string()),
                 email: "ada@example.com".to_string(),
-            },
+            }],
+            now,
         )
         .expect("remember first sender");
     server
         .state
-        .store
-        .remember_sender_address(
+        .app_store
+        .record_addresses(
             &second,
-            &Recipient {
+            &[Recipient {
                 name: None,
                 email: "grace@example.com".to_string(),
-            },
+            }],
+            now,
         )
         .expect("remember second sender");
 
@@ -3419,9 +3557,8 @@ async fn held_send_rotation_retires_the_compose_key_row() {
         list_rows().await
     );
 
-    // Leg 2 — undone send: long hold, wait for the ensure rotation (a $draft
-    // row under a provider id), cancel, then the restored draft must be
-    // listed exactly once and never under the compose key.
+    // Leg 2 — undone send: long hold, cancel inside the hold window, and the
+    // authored row returns to ONE local `$draft` readable via `messageDetail`.
     let response = server
         .post_json(
             "/api/command",
@@ -3434,22 +3571,6 @@ async fn held_send_rotation_retires_the_compose_key_row() {
         )
         .await;
     assert_eq!(response.status(), 200);
-    let mut ensured = false;
-    for _ in 0..120 {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        let rows = list_rows().await;
-        if rows
-            .iter()
-            .any(|row| row["subject"] == "Phantom undone" && row["id"] != "draft-key-phantom-2")
-        {
-            ensured = true;
-            break;
-        }
-    }
-    assert!(
-        ensured,
-        "the eager ensure-draft rotated the key to a provider id"
-    );
     let response = server
         .post_json(
             "/api/command",
@@ -3468,38 +3589,31 @@ async fn held_send_rotation_retires_the_compose_key_row() {
         "{}",
         response.text().await.unwrap_or_default()
     );
-    let mut converged: Option<Vec<serde_json::Value>> = None;
-    for _ in 0..120 {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        let rows = list_rows().await;
-        let restored: Vec<_> = rows
-            .iter()
-            .filter(|row| row["subject"] == "Phantom undone")
-            .cloned()
-            .collect();
-        if restored.len() == 1 && restored[0]["id"] != "draft-key-phantom-2" {
-            converged = Some(restored);
-            break;
-        }
-    }
-    let restored = converged.expect("the undone send converges to ONE restored draft row");
+    let rows = list_rows().await;
+    let restored: Vec<_> = rows
+        .iter()
+        .filter(|row| row["subject"] == "Phantom undone")
+        .cloned()
+        .collect();
+    assert_eq!(
+        restored.len(),
+        1,
+        "the undone send converges to ONE restored draft row: {restored:?}"
+    );
     assert!(
         restored[0]["keywords"]
             .as_array()
             .is_some_and(|keywords| keywords.iter().any(|keyword| keyword == "$draft")),
         "the restored row is a draft: {restored:?}"
     );
-
-    // The undo toast's reopen addresses the restored draft by its COMPOSE KEY
-    // (the only identity the client holds); `messageDetail` must resolve it
-    // to the live provider-id row instead of failing unknown-id.
+    let restored_id = restored[0]["id"].as_str().expect("restored id");
     let detail = json_body(
         server
             .post_json(
                 "/api/query",
                 serde_json::json!({ "messageDetail": {
                     "accountId": "m-phantom",
-                    "messageId": "draft-key-phantom-2"
+                    "messageId": restored_id
                 } }),
             )
             .await,
@@ -3507,7 +3621,7 @@ async fn held_send_rotation_retires_the_compose_key_row() {
     .await;
     assert_eq!(
         detail["data"]["summary"]["subject"], "Phantom undone",
-        "messageDetail resolves the compose key to the restored draft: {detail}"
+        "messageDetail resolves the restored draft: {detail}"
     );
 
     server.shutdown().await;
@@ -3524,7 +3638,7 @@ async fn sync_now_reports_steps_then_returns_to_ready() {
     struct DelayGuard;
     impl Drop for DelayGuard {
         fn drop(&mut self) {
-            posthaste_engine::MockJmapGateway::clear_sync_delay_for_tests();
+            posthaste_client_backend::clear_sync_delay_for_tests();
         }
     }
 
@@ -3532,7 +3646,7 @@ async fn sync_now_reports_steps_then_returns_to_ready() {
     spawn_mock_account(&server, "m-sync-status").await;
     let account_id = AccountId::test("m-sync-status");
 
-    posthaste_engine::MockJmapGateway::set_sync_delay_for_tests(400);
+    posthaste_client_backend::set_sync_delay_for_tests(400);
     let _guard = DelayGuard;
 
     let response = server
@@ -3644,11 +3758,6 @@ async fn failed_sync_settles_into_an_error_status_not_syncing() {
         .config
         .save_source(&account)
         .expect("save account");
-    server
-        .state
-        .service
-        .sync_source_projections()
-        .expect("project sources");
     server.state.supervisor.start_account(&account).await;
 
     let account_id = AccountId::test("m-sync-fail");

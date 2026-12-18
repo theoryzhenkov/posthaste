@@ -131,6 +131,21 @@ fn remove_gone(tx: &Transaction<'_>, account: &AccountId) -> Result<usize, AppSt
         .execute(params![account.as_str()])?)
 }
 
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached(
+        "DELETE FROM app_message_fts WHERE rowid IN (
+             SELECT doc_id FROM app_message_fts_doc WHERE account_id = ?1
+         )",
+    )?
+    .execute(params![account.as_str()])?;
+    tx.prepare_cached("DELETE FROM app_message_fts_doc WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}
+
 /// Builds the MATCH expression for "`column` contains `value`": a phrase of
 /// the value's tokens, the last one matched as a prefix.
 ///

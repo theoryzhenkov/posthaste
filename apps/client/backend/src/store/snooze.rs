@@ -69,3 +69,40 @@ pub(super) fn due(conn: &Connection, now_unix: i64) -> Result<Vec<DueSnooze>, Ap
     }
     Ok(due)
 }
+
+pub(super) fn due_for_account(
+    conn: &Connection,
+    account: &AccountId,
+    up_to_unix: i64,
+) -> Result<Vec<(ProviderId, i64)>, AppStoreError> {
+    let mut statement = conn.prepare_cached(
+        "SELECT provider_id, until_unix FROM app_message_snooze
+         WHERE account_id = ?1 AND until_unix <= ?2
+         ORDER BY until_unix ASC, provider_id ASC
+         LIMIT ?3",
+    )?;
+    let mut rows = statement.query(params![
+        account.as_str(),
+        up_to_unix,
+        DUE_SNOOZE_BATCH_LIMIT as i64
+    ])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        let provider_id: String = row.get(0)?;
+        out.push((
+            ProviderId::new(provider_id)
+                .map_err(|error| corrupt("app_message_snooze.provider_id", error))?,
+            row.get(1)?,
+        ));
+    }
+    Ok(out)
+}
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_message_snooze WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}

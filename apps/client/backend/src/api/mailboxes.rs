@@ -1,16 +1,16 @@
 //! The mailbox family: counts, provider-mailbox create/rename/delete, and
-//! role assignment. Mailbox mutations are synchronous, not optimistic: a
-//! blocking provider round-trip applies the change and a resync reads it
-//! back, so the reply's generation already reflects the provider's answer.
+//! local role overrides (`L1-backend §4`, `L2-planner §6`).
 
+use axum::http::StatusCode;
 use posthaste_client_models::{
-    CreateMailboxIntent, DeleteMailboxIntent, MailboxCountsQuery, MailboxCountsResult,
-    MailboxCountsRow, RenameMailboxIntent, SetMailboxRoleIntent,
+    ApiErrorKind, CreateMailboxIntent, DeleteMailboxIntent, MailboxCountsQuery,
+    MailboxCountsResult, MailboxCountsRow, RenameMailboxIntent, SetMailboxRoleIntent,
 };
-use posthaste_domain_model::{AccountId, DomainEvent, MailboxRole};
-use posthaste_domain_service::SharedGateway;
+use posthaste_domain_model::MailboxRole;
+use posthaste_kernel::UserEvent;
+use posthaste_planner::mailbox::MailboxOp;
 
-use super::{scoped_accounts, ApiFailure};
+use super::{offload_read, scoped_accounts, ApiFailure};
 use crate::AppState;
 
 pub(crate) fn evaluate_mailbox_counts(
@@ -19,7 +19,7 @@ pub(crate) fn evaluate_mailbox_counts(
 ) -> Result<MailboxCountsResult, ApiFailure> {
     let mut rows = Vec::new();
     for account_id in scoped_accounts(app, query.account_id.as_ref())? {
-        let mut mailboxes = app.service.list_mailboxes(&account_id)?;
+        let mut mailboxes = app.app_store.query_mailbox_counts(&account_id)?;
         // Display order is part of the answer — role mailboxes first in a
         // fixed precedence, then named folders by name — so the client
         // renders the rows verbatim instead of re-sorting a query answer.
@@ -58,12 +58,20 @@ pub(crate) async fn create_mailbox(
     if name.is_empty() {
         return Err(ApiFailure::malformed("mailbox name must not be empty"));
     }
-    let gateway = connected_gateway(app, &intent.account_id).await?;
-    let events = app
-        .service
-        .create_mailbox(&intent.account_id, name, gateway.as_ref())
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
+            &intent.account_id,
+            UserEvent::Mailbox(MailboxOp::Create {
+                parent: None,
+                name: name.to_string(),
+            }),
+        )
         .await?;
-    Ok(publish_events(app, events))
+    Ok(wait_mailbox_requests_drained(app, &intent.account_id)
+        .await
+        .max(generation))
 }
 
 pub(crate) async fn rename_mailbox(
@@ -74,92 +82,131 @@ pub(crate) async fn rename_mailbox(
     if name.is_empty() {
         return Err(ApiFailure::malformed("mailbox name must not be empty"));
     }
-    let gateway = connected_gateway(app, &intent.account_id).await?;
-    // IMAP accounts refuse the rename with a typed rejection (their ids
-    // encode the mailbox name); JMAP applies a name-only update.
-    let events = app
-        .service
-        .rename_mailbox(
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.mailbox_id,
-            name,
-            gateway.as_ref(),
+            UserEvent::Mailbox(MailboxOp::Rename {
+                id: intent.mailbox_id,
+                name: name.to_string(),
+            }),
         )
         .await?;
-    Ok(publish_events(app, events))
+    Ok(wait_mailbox_requests_drained(app, &intent.account_id)
+        .await
+        .max(generation))
 }
 
 pub(crate) async fn delete_mailbox(
     app: &AppState,
     intent: DeleteMailboxIntent,
 ) -> Result<u64, ApiFailure> {
-    let gateway = connected_gateway(app, &intent.account_id).await?;
-    // A non-empty mailbox without the confirmed flag is refused as a
-    // conflict by the service, before the provider is touched.
-    let events = app
-        .service
-        .destroy_mailbox(
+    scoped_accounts(app, Some(&intent.account_id))?;
+    if !intent.remove_emails {
+        let store = app.app_store.clone();
+        let aid = intent.account_id.clone();
+        let mid = intent.mailbox_id.clone();
+        let non_empty = offload_read(move || {
+            let mailboxes = store.query_mailbox_counts(&aid)?;
+            Ok(mailboxes
+                .into_iter()
+                .find(|m| m.id == mid)
+                .is_some_and(|m| m.total_emails > 0))
+        })
+        .await?;
+        if non_empty {
+            return Err(ApiFailure::new(
+                StatusCode::CONFLICT,
+                ApiErrorKind::Conflict,
+                format!("mailbox {} is not empty", intent.mailbox_id.as_str()),
+                false,
+            ));
+        }
+    }
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.mailbox_id,
-            intent.remove_emails,
-            gateway.as_ref(),
+            UserEvent::Mailbox(MailboxOp::Delete {
+                id: intent.mailbox_id,
+            }),
         )
         .await?;
-    Ok(publish_events(app, events))
+    Ok(wait_mailbox_requests_drained(app, &intent.account_id)
+        .await
+        .max(generation))
+}
+
+/// If the account's driver is online, wait briefly for pending mailbox
+/// requests to settle so provider-assigned mailbox ids are immediately
+/// queryable. Never blocks offline or stopped accounts.
+async fn wait_mailbox_requests_drained(
+    app: &AppState,
+    account_id: &posthaste_domain_model::AccountId,
+) -> u64 {
+    let Some(handle) = app.supervisor.handle(account_id).await else {
+        return app.events.generation();
+    };
+    let mut rx = handle.subscribe();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let kstore = app.kernel_store.clone();
+        let aid = account_id.clone();
+        let empty = tokio::task::spawn_blocking(move || {
+            kstore
+                .pending_mailbox_requests(&aid)
+                .map(|m| m.is_empty())
+                .unwrap_or(true)
+        })
+        .await
+        .unwrap_or(true);
+        if empty {
+            return app.events.bump();
+        }
+        let state = rx.borrow().state.clone();
+        if matches!(
+            state,
+            posthaste_driver::DriverState::Offline { .. } | posthaste_driver::DriverState::Stopped
+        ) {
+            return app.events.generation();
+        }
+        if tokio::time::timeout_at(deadline, rx.changed())
+            .await
+            .is_err()
+        {
+            return app.events.generation();
+        }
+    }
 }
 
 pub(crate) async fn set_mailbox_role(
     app: &AppState,
     intent: SetMailboxRoleIntent,
 ) -> Result<u64, ApiFailure> {
-    // The role was parsed against the vocabulary when the command body was
-    // decoded; `None` clears. The Posthaste-local `snooze` role is valid
-    // here — the service writes it as a local override without a provider
-    // round-trip.
-    let gateway = connected_gateway(app, &intent.account_id).await?;
-    let events = app
-        .service
-        .set_mailbox_role(
-            &intent.account_id,
-            &intent.mailbox_id,
-            intent.role,
-            gateway.as_ref(),
-        )
-        .await?;
-    Ok(publish_events(app, events))
-}
-
-/// The live gateway for an account: an unknown account is an unknown-id
-/// failure; a known but disconnected one cannot take a synchronous mailbox
-/// mutation and fails as unavailable.
-async fn connected_gateway(
-    app: &AppState,
-    account_id: &AccountId,
-) -> Result<SharedGateway, ApiFailure> {
-    if app.service.get_source(account_id)?.is_none() {
-        return Err(ApiFailure::unknown_id(format!(
-            "account {}",
-            account_id.as_str()
-        )));
-    }
-    app.supervisor.gateway(account_id).await.map_err(|_| {
-        ApiFailure::unavailable(format!(
-            "account {} is not connected; mailbox changes need a live provider connection",
-            account_id.as_str()
-        ))
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let store = app.app_store.clone();
+    let aid = intent.account_id.clone();
+    let mid = intent.mailbox_id.clone();
+    let role = intent.role;
+    offload_read(move || {
+        let exists = store
+            .query_mailbox_counts(&aid)?
+            .into_iter()
+            .any(|m| m.id == mid);
+        if !exists {
+            return Err(ApiFailure::unknown_id(format!("mailbox {}", mid.as_str())));
+        }
+        match role {
+            Some(role) => store.set_role_override(&aid, &mid, role)?,
+            None => {
+                store.clear_role_override(&aid, &mid)?;
+            }
+        }
+        Ok(())
     })
-}
-
-/// Publish a mailbox mutation's committed events (bumping the generation; an
-/// event-less commit still bumps) and return the resulting generation. No
-/// sync nudge — the service already resynced before returning.
-fn publish_events(app: &AppState, events: Vec<DomainEvent>) -> u64 {
-    if events.is_empty() {
-        app.events.bump()
-    } else {
-        app.events.publish(&events);
-        app.events.generation()
-    }
+    .await?;
+    Ok(app.events.bump())
 }
 
 #[cfg(test)]

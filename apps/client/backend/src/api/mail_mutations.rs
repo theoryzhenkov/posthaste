@@ -1,21 +1,21 @@
 //! Mail-mutation commands: keywords, mailbox membership, destroy.
 //!
-//! The two reversible mutations (keywords, mailboxes) RECORD themselves in
-//! the per-account rev-log as they apply: the effective before/after delta is
-//! captured server-side and appended with the cursor auto-advance (redo tail
-//! truncated), which is what `undo`/`redo` (rev_log.rs) later replay. The
-//! recording moved here when the split-model stack was retired — its server
-//! appended client-captured diffs on confirmation; the integrated backend is
-//! the only writer, so it captures the diff itself. `destroy` is not
-//! reversible and records nothing.
+//! Every mutation compiles to a net [`Delta`] or [`UserChange::Destroy`]
+//! submitted through the account's kernel driver. The two reversible mutations
+//! (keywords, mailboxes) record their effective delta in the per-account
+//! rev-log (`AppStore::append_rev_step`), which `undo`/`redo` replay.
 
 use std::collections::BTreeSet;
 
+use posthaste_algebra::{Delta, MessageState};
 use posthaste_client_models::{DestroyMessageIntent, ReplaceMailboxesIntent, SetKeywordsIntent};
-use posthaste_domain_model::{AccountId, Id, Keyword, MessageId};
+use posthaste_domain_model::{AccountId, Keyword, MailboxId, MailboxRole, MessageId};
+use posthaste_kernel::UserEvent;
+use posthaste_planner::UserChange;
+use posthaste_vocab::{LocalId, MessageRef, ProviderId};
 
-use super::command::finish_mail_command;
-use super::{offload_read, ApiFailure};
+use super::{offload_read, scoped_accounts, ApiFailure};
+use crate::store::NewRevStep;
 use crate::AppState;
 
 pub(crate) async fn set_keywords(
@@ -27,117 +27,202 @@ pub(crate) async fn set_keywords(
             "keyword {keyword} is in both add and remove"
         )));
     }
-    // Snapshot BEFORE the apply: the recorded delta is the EFFECTIVE change
-    // (adding a keyword the message already carries must not undo to a
-    // removal), so it is computed against the pre-apply state. An implicit
-    // gesture (`record_undo: false` — the auto-mark-read) skips the log.
-    let before = intent
-        .record_undo
-        .unwrap_or(true)
-        .then(|| effective_state(app, &intent.account_id, &intent.message_id))
-        .flatten();
-    let ack = app
-        .service
-        .set_keywords(&intent.account_id, &intent.message_id, &intent.change)
-        .await?;
-    if let Some((current_keywords, _)) = before {
-        let added: Vec<&Keyword> = intent
-            .change
-            .add
-            .iter()
-            .filter(|keyword| !current_keywords.contains(keyword))
-            .collect();
-        let removed: Vec<&Keyword> = intent
-            .change
-            .remove
-            .iter()
-            .filter(|keyword| current_keywords.contains(keyword))
-            .collect();
-        record_step(
-            app,
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let before = effective_state(app, &intent.account_id, &intent.message_id).await?;
+    let target = resolve_message_ref(app, &intent.account_id, &intent.message_id).await?;
+
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: BTreeSet::new(),
+            keywords: intent.change.add.iter().cloned().collect(),
+        },
+        MessageState {
+            mailboxes: BTreeSet::new(),
+            keywords: intent.change.remove.iter().cloned().collect(),
+        },
+    )
+    .map_err(|err| ApiFailure::malformed(format!("invalid keyword delta: {err:?}")))?;
+
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.message_id,
-            serde_json::json!({
-                "keywords": { "added": added, "removed": removed },
-                "mailboxes": { "added": [], "removed": [] },
+            UserEvent::Change(UserChange::Change {
+                targets: vec![target],
+                delta,
             }),
-            added.is_empty() && removed.is_empty(),
         )
-        .await;
+        .await?;
+
+    if intent.record_undo.unwrap_or(true) {
+        if let Some((current_keywords, _)) = before {
+            let added: Vec<&Keyword> = intent
+                .change
+                .add
+                .iter()
+                .filter(|keyword| !current_keywords.contains(keyword))
+                .collect();
+            let removed: Vec<&Keyword> = intent
+                .change
+                .remove
+                .iter()
+                .filter(|keyword| current_keywords.contains(keyword))
+                .collect();
+            record_step(
+                app,
+                &intent.account_id,
+                &intent.message_id,
+                serde_json::json!({
+                    "keywords": { "added": added, "removed": removed },
+                    "mailboxes": { "added": [], "removed": [] },
+                }),
+                added.is_empty() && removed.is_empty(),
+            )
+            .await;
+        }
     }
-    Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
+    Ok(generation)
 }
 
 pub(crate) async fn replace_mailboxes(
     app: &AppState,
     intent: ReplaceMailboxesIntent,
 ) -> Result<u64, ApiFailure> {
-    let before = effective_state(app, &intent.account_id, &intent.message_id);
-    let ack = app
-        .service
-        .replace_mailboxes(&intent.account_id, &intent.message_id, &intent.change)
-        .await?;
-    if let Some((_, current_mailboxes)) = before {
-        let current: BTreeSet<&str> = current_mailboxes
-            .iter()
-            .map(|mailbox_id| mailbox_id.as_str())
-            .collect();
-        let target: BTreeSet<&str> = intent
-            .change
-            .mailbox_ids
-            .iter()
-            .map(|mailbox_id| mailbox_id.as_str())
-            .collect();
-        let added: Vec<&str> = target.difference(&current).copied().collect();
-        let removed: Vec<&str> = current.difference(&target).copied().collect();
-        record_step(
-            app,
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let before = effective_state(app, &intent.account_id, &intent.message_id)
+        .await?
+        .ok_or_else(|| ApiFailure::unknown_id(format!("message {}", intent.message_id.as_str())))?;
+    let target = resolve_message_ref(app, &intent.account_id, &intent.message_id).await?;
+
+    let current_set: BTreeSet<MailboxId> = before.1.into_iter().collect();
+    let target_set: BTreeSet<MailboxId> = intent.change.mailbox_ids.iter().cloned().collect();
+    let add_boxes: BTreeSet<MailboxId> = target_set.difference(&current_set).cloned().collect();
+    let rem_boxes: BTreeSet<MailboxId> = current_set.difference(&target_set).cloned().collect();
+
+    if add_boxes.is_empty() && rem_boxes.is_empty() {
+        return Ok(app.events.generation());
+    }
+
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: add_boxes.clone(),
+            keywords: BTreeSet::new(),
+        },
+        MessageState {
+            mailboxes: rem_boxes.clone(),
+            keywords: BTreeSet::new(),
+        },
+    )
+    .map_err(|err| ApiFailure::malformed(format!("invalid mailbox delta: {err:?}")))?;
+
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
             &intent.account_id,
-            &intent.message_id,
-            serde_json::json!({
-                "keywords": { "added": [], "removed": [] },
-                "mailboxes": { "added": added, "removed": removed },
+            UserEvent::Change(UserChange::Change {
+                targets: vec![target],
+                delta,
             }),
-            added.is_empty() && removed.is_empty(),
         )
+        .await?;
+
+    // Preserve snooze invariant: moving a message out of the snooze-role
+    // mailbox clears its snooze schedule.
+    if let Ok(pid) = ProviderId::new(intent.message_id.as_str()) {
+        let store = app.app_store.clone();
+        let aid = intent.account_id.clone();
+        let target_set_c = target_set.clone();
+        let _ = offload_read(move || {
+            let snooze_box = store
+                .query_mailbox_counts(&aid)?
+                .into_iter()
+                .find(|m| m.role == Some(MailboxRole::Snooze))
+                .map(|m| m.id);
+            if snooze_box.is_none_or(|id| !target_set_c.contains(&id)) {
+                store.clear_snooze(&aid, &pid)?;
+            }
+            Ok(())
+        })
         .await;
     }
-    Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
+
+    let added: Vec<&str> = add_boxes.iter().map(MailboxId::as_str).collect();
+    let removed: Vec<&str> = rem_boxes.iter().map(MailboxId::as_str).collect();
+    record_step(
+        app,
+        &intent.account_id,
+        &intent.message_id,
+        serde_json::json!({
+            "keywords": { "added": [], "removed": [] },
+            "mailboxes": { "added": added, "removed": removed },
+        }),
+        added.is_empty() && removed.is_empty(),
+    )
+    .await;
+
+    Ok(generation)
 }
 
 pub(crate) async fn destroy(
     app: &AppState,
     intent: DestroyMessageIntent,
 ) -> Result<u64, ApiFailure> {
-    let ack = app
-        .service
-        .destroy_message(&intent.account_id, &intent.message_id)
+    scoped_accounts(app, Some(&intent.account_id))?;
+    let target = resolve_message_ref(app, &intent.account_id, &intent.message_id).await?;
+    let (_, generation) = app
+        .supervisor
+        .submit_user(
+            &intent.account_id,
+            UserEvent::Change(UserChange::Destroy {
+                targets: vec![target],
+            }),
+        )
         .await?;
-    Ok(finish_mail_command(app, &intent.account_id, ack.events).await)
+    Ok(generation)
 }
 
-/// The message's pre-apply effective (keywords, mailboxes) — `None` when the
-/// message has no visible row (recording is then skipped; the mutation itself
-/// decides whether that is an error).
-fn effective_state(
+/// Resolves an API [`MessageId`] to a kernel [`MessageRef`], recognizing local
+/// authored rows first and falling back to remote provider ids.
+pub(crate) async fn resolve_message_ref(
     app: &AppState,
     account_id: &AccountId,
     message_id: &MessageId,
-) -> Option<(BTreeSet<Keyword>, Vec<posthaste_domain_model::MailboxId>)> {
-    let summary = app
-        .service
-        .get_message_header(account_id, message_id)
-        .ok()
-        .flatten()?
-        .summary;
-    Some((summary.keywords, summary.mailbox_ids))
+) -> Result<MessageRef, ApiFailure> {
+    let kstore = app.kernel_store.clone();
+    let aid = account_id.clone();
+    let raw = message_id.as_str().to_string();
+    offload_read(move || {
+        if let Ok(local) = LocalId::new(raw.as_str()) {
+            let authored = kstore.authored_messages(&aid)?;
+            if authored.iter().any(|row| row.local == local) {
+                return Ok(MessageRef::Authored(local));
+            }
+        }
+        Ok(MessageRef::Remote(ProviderId::new(raw.as_str())?))
+    })
+    .await
+}
+
+/// The message's pre-apply effective `(keywords, mailboxes)`.
+async fn effective_state(
+    app: &AppState,
+    account_id: &AccountId,
+    message_id: &MessageId,
+) -> Result<Option<(BTreeSet<Keyword>, Vec<MailboxId>)>, ApiFailure> {
+    let store = app.app_store.clone();
+    let aid = account_id.clone();
+    let mid = message_id.clone();
+    offload_read(move || {
+        let Some(detail) = store.query_message_detail(&aid, &mid, aid.as_str())? else {
+            return Ok(None);
+        };
+        Ok(Some((detail.summary.keywords, detail.summary.mailbox_ids)))
+    })
+    .await
 }
 
 /// Append the applied mutation to the rev-log (cursor auto-advances, redo
-/// tail truncates in the same store transaction). An EMPTY delta records
-/// nothing — a no-op action must not clobber the redo tail. Recording is
-/// best-effort: the mutation is already committed and queued, so a failed
-/// append only warns (the action simply is not undoable).
+/// tail truncates in the same store transaction).
 async fn record_step(
     app: &AppState,
     account_id: &AccountId,
@@ -148,20 +233,18 @@ async fn record_step(
     if is_empty {
         return;
     }
-    let store = app.store.clone();
+    let store = app.app_store.clone();
     let owned_account = account_id.clone();
     let owned_message = message_id.clone();
-    let step_id = Id::generate().to_string();
     let created_at = posthaste_domain_model::timestamp_now();
     let result = offload_read(move || {
-        Ok(store.append_rev_log_step(
-            &owned_account,
-            &step_id,
-            owned_message.as_str(),
-            owned_account.as_str(),
-            &diff,
-            created_at,
-        )?)
+        let step = NewRevStep {
+            message_id: owned_message.as_str(),
+            source_id: owned_account.as_str(),
+            diff: &diff,
+        };
+        store.append_rev_step(&owned_account, &step, created_at)?;
+        Ok(())
     })
     .await;
     if let Err(error) = result {

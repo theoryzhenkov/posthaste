@@ -19,7 +19,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use posthaste_domain_model::{
     MailQueryRule, MailboxSummary, MessageCursor, MessageDetail, MessagePage, MessageSortField,
-    Recipient, RevLogSnapshot, RevLogStep, SortDirection, ThreadView,
+    Recipient, RevLogSnapshot, RevLogStep, SortDirection, TagSummary, ThreadView,
 };
 use posthaste_kernel_store::KernelStore;
 use posthaste_port::FetchedBody;
@@ -411,6 +411,92 @@ impl AppStore {
         account_name: &str,
     ) -> Result<Option<MessageDetail>, AppStoreError> {
         self.read(|conn| queries::message_detail(conn, account, id, account_name))
+    }
+
+    /// The attachment a blob belongs to across any account, with its bytes
+    /// when cached.
+    pub fn find_attachment_by_blob_any(
+        &self,
+        blob: &BlobId,
+    ) -> Result<Option<(AccountId, CachedAttachment)>, AppStoreError> {
+        self.read(|conn| bodies::find_attachment_by_blob_any(conn, blob))
+    }
+
+    /// Removes all app-plane rows belonging to `account` in one transaction.
+    pub fn delete_account(&self, account: &AccountId) -> Result<(), AppStoreError> {
+        self.write(|tx| {
+            bodies::delete_account(tx, account)?;
+            fts::delete_account(tx, account)?;
+            role_overrides::delete_account(tx, account)?;
+            snooze::delete_account(tx, account)?;
+            rev_log::delete_account(tx, account)?;
+            address_book::delete_account(tx, account)?;
+            backfill::delete_account(tx, account)?;
+            Ok(())
+        })
+    }
+
+    /// Snoozes for one account due at or before `up_to_unix`.
+    pub fn list_due_snoozes_for_account(
+        &self,
+        account: &AccountId,
+        up_to_unix: i64,
+    ) -> Result<Vec<(ProviderId, i64)>, AppStoreError> {
+        self.read(|conn| snooze::due_for_account(conn, account, up_to_unix))
+    }
+
+    /// Populates the address book from `base_message_metas` for `account`.
+    pub fn sync_addresses_from_base(&self, account: &AccountId) -> Result<(), AppStoreError> {
+        self.write(|tx| address_book::sync_from_base(tx, account))
+    }
+
+    /// Remembered addresses across `accounts`, most recently used first.
+    pub fn list_addresses_for_accounts(
+        &self,
+        accounts: &[AccountId],
+        limit: usize,
+    ) -> Result<Vec<(AccountId, AddressBookEntry)>, AppStoreError> {
+        self.read(|conn| address_book::list_for_accounts(conn, accounts, limit))
+    }
+
+    /// Ensures a backfill job exists for `(account, rule_id)`.
+    pub fn ensure_backfill_job(
+        &self,
+        account: &AccountId,
+        rule_id: &str,
+        now: Timestamp,
+    ) -> Result<BackfillJob, AppStoreError> {
+        self.write(|tx| backfill::ensure_for_rule(tx, account, rule_id, now))
+    }
+
+    /// Deletes all backfill jobs for `account` so they can be re-seeded.
+    pub fn reset_backfill_jobs(&self, account: &AccountId) -> Result<(), AppStoreError> {
+        self.write(|tx| backfill::reset_for_account(tx, account))
+    }
+
+    /// Counts `(unread_messages, total_messages)` matching `rule`.
+    pub fn count_messages_by_rule(
+        &self,
+        rule: &MailQueryRule,
+        account_names: &BTreeMap<AccountId, String>,
+    ) -> Result<(i64, i64), AppStoreError> {
+        self.read(|conn| queries::count_by_rule(conn, rule, account_names))
+    }
+
+    /// Non-system keywords for `account` with live unread and total counts.
+    pub fn query_tags_with_counts(
+        &self,
+        account: &AccountId,
+    ) -> Result<Vec<TagSummary>, AppStoreError> {
+        self.read(|conn| queries::tags_with_counts(conn, account))
+    }
+
+    /// Merged non-system tags with counts summed across `accounts`.
+    pub fn query_merged_tags(
+        &self,
+        accounts: &[AccountId],
+    ) -> Result<Vec<TagSummary>, AppStoreError> {
+        self.read(|conn| queries::merged_tags(conn, accounts))
     }
 
     /// The account's tags: its keywords that are not system keywords.

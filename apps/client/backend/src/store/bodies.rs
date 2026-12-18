@@ -236,6 +236,46 @@ pub(super) fn find_attachment_by_blob(
     }))
 }
 
+pub(super) fn find_attachment_by_blob_any(
+    conn: &Connection,
+    blob: &BlobId,
+) -> Result<Option<(AccountId, CachedAttachment)>, AppStoreError> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {ATTACHMENT_COLUMNS}, account_id, provider_id, raw_bytes
+         FROM app_message_attachment
+         WHERE blob_id = ?1
+         ORDER BY account_id ASC, provider_id ASC, part_index ASC
+         LIMIT 1"
+    ))?;
+    let mut rows = statement.query(params![blob.as_str()])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    let account_id: String = row.get(7)?;
+    let provider_id: String = row.get(8)?;
+    Ok(Some((
+        AccountId::new(account_id)
+            .map_err(|error| corrupt("app_message_attachment.account_id", error))?,
+        CachedAttachment {
+            provider_id: ProviderId::new(provider_id)
+                .map_err(|error| corrupt("app_message_attachment.provider_id", error))?,
+            attachment: attachment_from_row(row)?,
+            bytes: row.get(9)?,
+        },
+    )))
+}
+
+pub(super) fn delete_account(
+    tx: &Transaction<'_>,
+    account: &AccountId,
+) -> Result<(), AppStoreError> {
+    tx.prepare_cached("DELETE FROM app_message_attachment WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    tx.prepare_cached("DELETE FROM app_message_body WHERE account_id = ?1")?
+        .execute(params![account.as_str()])?;
+    Ok(())
+}
+
 fn read_attachments(
     conn: &Connection,
     account: &AccountId,

@@ -1,28 +1,27 @@
 //! The rev-log family: the per-account undo/redo history read, and the
 //! cursor-move commands. `undo` reverts the step at the cursor by applying
-//! the inverse of its recorded diff through the ordinary mutation path (so
-//! the revert is itself an outbox operation), then moves the cursor down;
-//! `redo` re-applies the head of the redo tail and moves the cursor up.
+//! the inverse of its recorded diff as one net [`Delta`] through the kernel
+//! driver, then moves the cursor down; `redo` re-applies the head of the redo
+//! tail and moves the cursor up.
 
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
+use posthaste_algebra::{Delta, MessageState};
 use posthaste_client_models::{ApiErrorKind, RedoIntent, RevLogQuery, RevLogResult, UndoIntent};
 use posthaste_domain_model::{
-    AccountId, DomainEvent, Keyword, MailboxId, MessageId, ReplaceMailboxesCommand, RevLogSnapshot,
-    RevLogStep, SetKeywordsCommand,
+    AccountId, Keyword, MailboxId, MessageId, RevLogSnapshot, RevLogStep,
 };
+use posthaste_kernel::UserEvent;
+use posthaste_planner::UserChange;
 use serde::Deserialize;
 
-use super::command::finish_mail_command;
+use super::mail_mutations::resolve_message_ref;
 use super::{offload_read, scoped_accounts, ApiFailure};
 use crate::AppState;
 
 /// The two-facet change a rev-log step records (`MessageChangeDiff` JSON):
 /// what the forward action added and removed, per facet.
-///
-/// Mailbox ids are typed, so a stored diff holding an empty id fails to decode
-/// in [`decode_step`], before any mutation is applied.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 struct StepDiff {
@@ -74,7 +73,7 @@ pub(crate) fn evaluate_rev_log(
     query: RevLogQuery,
 ) -> Result<RevLogResult, ApiFailure> {
     scoped_accounts(app, Some(&query.account_id))?;
-    let snapshot = app.store.rev_log_snapshot(&query.account_id)?;
+    let snapshot = app.app_store.rev_log_snapshot(&query.account_id)?;
     Ok(RevLogResult {
         steps: snapshot.steps,
         cursor: snapshot.cursor,
@@ -88,20 +87,15 @@ pub(crate) async fn undo(app: &AppState, intent: UndoIntent) -> Result<u64, ApiF
     };
     let step = find_step(&snapshot, &cursor_step_id)?;
     let (message_id, diff) = decode_step(step)?;
-    let events = apply_diff(app, &intent.account_id, &message_id, &diff.inverse()).await?;
-    // Cursor down one: the predecessor step becomes the topmost applied one,
-    // and the undone step joins the head of the redo tail (it holds the
-    // lowest seq of the undone range, so seq order is preserved).
-    let predecessor = snapshot
-        .steps
-        .iter()
-        .filter(|candidate| candidate.seq < step.seq)
-        .max_by_key(|candidate| candidate.seq)
-        .map(|candidate| candidate.step_id.clone());
-    let mut redo_tail = vec![cursor_step_id];
-    redo_tail.extend(snapshot.cursor.redo_tail.iter().cloned());
-    write_cursor(app, &intent.account_id, predecessor, redo_tail).await?;
-    Ok(finish_mail_command(app, &intent.account_id, events).await)
+    apply_diff(app, &intent.account_id, &message_id, &diff.inverse()).await?;
+    let store = app.app_store.clone();
+    let aid = intent.account_id.clone();
+    offload_read(move || {
+        store.rev_step_back(&aid)?;
+        Ok(())
+    })
+    .await?;
+    Ok(app.events.bump())
 }
 
 pub(crate) async fn redo(app: &AppState, intent: RedoIntent) -> Result<u64, ApiFailure> {
@@ -111,67 +105,67 @@ pub(crate) async fn redo(app: &AppState, intent: RedoIntent) -> Result<u64, ApiF
     };
     let step = find_step(&snapshot, &next_step_id)?;
     let (message_id, diff) = decode_step(step)?;
-    let events = apply_diff(app, &intent.account_id, &message_id, &diff).await?;
-    let redo_tail = snapshot.cursor.redo_tail[1..].to_vec();
-    write_cursor(app, &intent.account_id, Some(next_step_id), redo_tail).await?;
-    Ok(finish_mail_command(app, &intent.account_id, events).await)
+    apply_diff(app, &intent.account_id, &message_id, &diff).await?;
+    let store = app.app_store.clone();
+    let aid = intent.account_id.clone();
+    offload_read(move || {
+        store.rev_step_forward(&aid)?;
+        Ok(())
+    })
+    .await?;
+    Ok(app.events.bump())
 }
 
-/// Apply one diff, forward, to the step's message: keywords through
-/// `setKeywords`, mailbox membership as a replace computed against the
-/// current effective membership. Callers pass the recorded diff for redo and
-/// its inverse for undo.
+/// Apply one diff as a single net [`Delta`] through the kernel driver.
 async fn apply_diff(
     app: &AppState,
     account_id: &AccountId,
     message_id: &MessageId,
     diff: &StepDiff,
-) -> Result<Vec<DomainEvent>, ApiFailure> {
-    let mut events = Vec::new();
-    if !diff.keywords.is_empty() {
-        let ack = app
-            .service
-            .set_keywords(
-                account_id,
-                message_id,
-                &SetKeywordsCommand {
-                    add: diff.keywords.added.iter().cloned().collect(),
-                    remove: diff.keywords.removed.iter().cloned().collect(),
-                },
-            )
-            .await?;
-        events.extend(ack.events);
+) -> Result<(), ApiFailure> {
+    if diff.keywords.is_empty() && diff.mailboxes.is_empty() {
+        return Ok(());
     }
-    if !diff.mailboxes.is_empty() {
-        let current = app
-            .service
-            .get_message_header(account_id, message_id)?
-            .ok_or_else(|| ApiFailure::unknown_id(format!("message {}", message_id.as_str())))?
-            .summary
-            .mailbox_ids;
-        let removed: BTreeSet<&MailboxId> = diff.mailboxes.removed.iter().collect();
-        let mut target: Vec<MailboxId> = current
-            .into_iter()
-            .filter(|mailbox_id| !removed.contains(mailbox_id))
-            .collect();
-        for added in &diff.mailboxes.added {
-            if !target.contains(added) {
-                target.push(added.clone());
-            }
-        }
-        let ack = app
-            .service
-            .replace_mailboxes(
-                account_id,
-                message_id,
-                &ReplaceMailboxesCommand {
-                    mailbox_ids: target,
-                },
-            )
-            .await?;
-        events.extend(ack.events);
-    }
-    Ok(events)
+    let add_kw: BTreeSet<Keyword> = diff.keywords.added.iter().cloned().collect();
+    let rem_kw: BTreeSet<Keyword> = diff
+        .keywords
+        .removed
+        .iter()
+        .filter(|k| !add_kw.contains(*k))
+        .cloned()
+        .collect();
+    let add_mb: BTreeSet<MailboxId> = diff.mailboxes.added.iter().cloned().collect();
+    let rem_mb: BTreeSet<MailboxId> = diff
+        .mailboxes
+        .removed
+        .iter()
+        .filter(|m| !add_mb.contains(*m))
+        .cloned()
+        .collect();
+
+    let delta = Delta::new(
+        MessageState {
+            mailboxes: add_mb,
+            keywords: add_kw,
+        },
+        MessageState {
+            mailboxes: rem_mb,
+            keywords: rem_kw,
+        },
+    )
+    .map_err(|err| ApiFailure::internal(format!("rev-log delta conflict: {err:?}")))?;
+
+    let target = resolve_message_ref(app, account_id, message_id).await?;
+    app.supervisor
+        .submit_user(
+            account_id,
+            UserEvent::Change(UserChange::Change {
+                targets: vec![target],
+                delta,
+            }),
+        )
+        .await?;
+    Ok(())
 }
 
 async fn read_snapshot(
@@ -179,23 +173,9 @@ async fn read_snapshot(
     account_id: &AccountId,
 ) -> Result<RevLogSnapshot, ApiFailure> {
     scoped_accounts(app, Some(account_id))?;
-    let store = app.store.clone();
+    let store = app.app_store.clone();
     let account_id = account_id.clone();
     offload_read(move || Ok(store.rev_log_snapshot(&account_id)?)).await
-}
-
-async fn write_cursor(
-    app: &AppState,
-    account_id: &AccountId,
-    cursor_step_id: Option<String>,
-    redo_tail: Vec<String>,
-) -> Result<(), ApiFailure> {
-    let store = app.store.clone();
-    let account_id = account_id.clone();
-    offload_read(move || {
-        Ok(store.set_rev_cursor(&account_id, cursor_step_id.as_deref(), &redo_tail)?)
-    })
-    .await
 }
 
 fn find_step<'snapshot>(
@@ -211,9 +191,6 @@ fn find_step<'snapshot>(
         })
 }
 
-/// Decodes everything a step's undo/redo needs — its message id and diff —
-/// before any side effect, so a bad stored value cannot half-apply the step.
-/// Both come from the stored rev log, so a failure is internal, not a 400.
 fn decode_step(step: &RevLogStep) -> Result<(MessageId, StepDiff), ApiFailure> {
     let undecodable = |error: &dyn std::fmt::Display| {
         ApiFailure::internal(format!(

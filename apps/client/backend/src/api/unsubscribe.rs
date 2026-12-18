@@ -1,9 +1,7 @@
 //! The unsubscribe family: RFC 8058 one-click execution. The POST runs
 //! backend-side on a locked-down client — https-only, credential-free, no
 //! redirect downgrade, bounded timeout — and only for a message whose stored
-//! target re-validates (stored data is untrusted input). Acceptance means
-//! the POST is underway; its outcome is published on the event stream, never
-//! as an HTTP reply.
+//! target re-validates (stored data is untrusted input).
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -15,18 +13,17 @@ use posthaste_domain_model::{DomainEvent, EVENT_TOPIC_MESSAGE_UPDATED};
 use super::ApiFailure;
 use crate::AppState;
 
-/// RFC 8058 §3.2: the POST body is exactly this form-encoded pair.
 const ONE_CLICK_BODY: &str = "List-Unsubscribe=One-Click";
-
-/// Total deadline for the outbound POST. The remote is an arbitrary
-/// third-party list server; fail fast and report through the event.
 const ONE_CLICK_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) fn unsubscribe(app: &AppState, intent: UnsubscribeIntent) -> Result<u64, ApiFailure> {
-    // Body-free read: the parsed targets live on the header projection.
     let detail = app
-        .service
-        .get_message_header(&intent.account_id, &intent.message_id)?
+        .app_store
+        .query_message_detail(
+            &intent.account_id,
+            &intent.message_id,
+            intent.account_id.as_str(),
+        )?
         .ok_or_else(|| ApiFailure::unknown_id(format!("message {}", intent.message_id.as_str())))?;
     let Some(targets) = detail.list_unsubscribe else {
         return Err(no_target("message has no unsubscribe target"));
@@ -41,8 +38,6 @@ pub(crate) fn unsubscribe(app: &AppState, intent: UnsubscribeIntent) -> Result<u
     };
     let url = validated_one_click_url(&https)?;
 
-    // Accepted: the POST proceeds in the background and its outcome — either
-    // way — is published as a message-scoped event.
     let events = app.events.clone();
     let account_id = intent.account_id;
     let message_id = intent.message_id;
@@ -75,10 +70,6 @@ fn no_target(message: &str) -> ApiFailure {
     ApiFailure::new(StatusCode::CONFLICT, ApiErrorKind::Conflict, message, false)
 }
 
-/// Re-validate the stored https target before any request is built: the
-/// shared conservative validator (the one ingest used) and a full URL parse
-/// must both agree — https scheme, no userinfo, a DNS-name host (never an IP
-/// literal).
 fn validated_one_click_url(raw: &str) -> Result<reqwest::Url, ApiFailure> {
     let reject = || no_target("stored unsubscribe target is not a valid https URL");
     posthaste_domain_model::validate_one_click_https(raw).map_err(|_| reject())?;
@@ -93,9 +84,6 @@ fn validated_one_click_url(raw: &str) -> Result<reqwest::Url, ApiFailure> {
     Ok(url)
 }
 
-/// The locked-down outbound client, built once: no cookie store, no auth, no
-/// default headers; https-only; redirects followed only https→https and at
-/// most 3 hops.
 fn one_click_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -116,9 +104,6 @@ fn one_click_client() -> &'static reqwest::Client {
     })
 }
 
-/// Perform the RFC 8058 POST. Returns the 2xx status; anything else —
-/// non-2xx answer, blocked redirect, timeout, connect failure — is an error
-/// string safe to surface (the response body is never read).
 async fn post_one_click(url: reqwest::Url) -> Result<u16, String> {
     let response = one_click_client()
         .post(url)

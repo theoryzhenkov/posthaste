@@ -74,3 +74,20 @@ pub(crate) fn write(
     }
     Ok(())
 }
+
+pub(crate) fn delete_account(tx: &Transaction<'_>, account: &AccountId) -> Result<(), StoreError> {
+    let a = account.as_str();
+    tx.execute(
+        "DELETE FROM base_message_mailboxes WHERE account_id = ?1",
+        params![a],
+    )?;
+    tx.execute(
+        "DELETE FROM base_message_keywords WHERE account_id = ?1",
+        params![a],
+    )?;
+    tx.execute(
+        "DELETE FROM base_messages WHERE account_id = ?1",
+        params![a],
+    )?;
+    Ok(())
+}
