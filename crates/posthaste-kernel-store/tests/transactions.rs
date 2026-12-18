@@ -83,6 +83,8 @@ fn meta_with_mid(message_id: Option<String>) -> MessageMeta {
         from: vec!["a@x".into()],
         to: vec!["b@x".into()],
         cc: vec![],
+        bcc: vec![],
+        reply_to: vec![],
         date: Timestamp::from_unix_timestamp(1000).unwrap(),
         preview: "hi".into(),
         size: 42,
@@ -90,6 +92,7 @@ fn meta_with_mid(message_id: Option<String>) -> MessageMeta {
         thread_id: ThreadId::new("t1").unwrap(),
         blob_id: BlobId::new("b1").unwrap(),
         message_id,
+        in_reply_to: None,
         authored_local_id: None,
     }
 }

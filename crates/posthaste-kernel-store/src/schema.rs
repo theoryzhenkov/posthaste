@@ -14,7 +14,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::{OpenOutcome, StoreError};
 
 /// Current on-disk schema version stored in `PRAGMA user_version`.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Full DDL for the four planes (base, patch, authored, journal) and the
 /// stateless SQL views over them.

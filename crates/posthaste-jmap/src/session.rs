@@ -25,6 +25,9 @@ pub struct JmapSession {
     pub api_url: String,
     pub account_id: String,
     pub max_objects_in_set: usize,
+    pub download_url: Option<String>,
+    pub upload_url: Option<String>,
+    pub event_source_url: Option<String>,
 }
 
 /// Outcome of a low-level JMAP HTTP POST, preserving pre-send vs post-send
@@ -42,6 +45,7 @@ pub(crate) enum CallError {
     Auth,
 }
 
+#[derive(Clone)]
 pub(crate) struct JmapClient {
     http: Client,
     auth_header: HeaderValue,
@@ -49,6 +53,7 @@ pub(crate) struct JmapClient {
     timeout: Duration,
     send_timeout: Duration,
     max_response_bytes: usize,
+    max_blob_bytes: usize,
 }
 
 impl JmapClient {
@@ -71,6 +76,7 @@ impl JmapClient {
             timeout: config.timeout,
             send_timeout: config.send_timeout,
             max_response_bytes: config.max_response_bytes,
+            max_blob_bytes: config.max_blob_bytes,
         })
     }
 
@@ -87,6 +93,7 @@ impl JmapClient {
             timeout: config.timeout,
             send_timeout: config.send_timeout,
             max_response_bytes: config.max_response_bytes,
+            max_blob_bytes: config.max_blob_bytes,
         })
     }
 
@@ -96,6 +103,26 @@ impl JmapClient {
 
     pub(crate) fn account_id(&self) -> &str {
         &self.session.account_id
+    }
+
+    pub(crate) fn http(&self) -> &Client {
+        &self.http
+    }
+
+    pub(crate) fn auth_header(&self) -> &HeaderValue {
+        &self.auth_header
+    }
+
+    pub(crate) fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    pub(crate) fn max_response_bytes(&self) -> usize {
+        self.max_response_bytes
+    }
+
+    pub(crate) fn max_blob_bytes(&self) -> usize {
+        self.max_blob_bytes
     }
 
     /// Sends one JMAP request (`using` + `methodCalls`) with the standard
@@ -265,7 +292,7 @@ async fn discover_session(
 /// Streams an HTTP response body into memory while enforcing a hard byte cap
 /// upfront (via `Content-Length`) and per chunk so a hostile or buggy server
 /// cannot trigger unbounded allocation.
-async fn read_bounded_bytes(
+pub(crate) async fn read_bounded_bytes(
     mut response: reqwest::Response,
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
@@ -319,6 +346,12 @@ fn resolve_same_host_redirect(
 struct RawSession {
     #[serde(rename = "apiUrl")]
     api_url: String,
+    #[serde(rename = "downloadUrl", default)]
+    download_url: Option<String>,
+    #[serde(rename = "uploadUrl", default)]
+    upload_url: Option<String>,
+    #[serde(rename = "eventSourceUrl", default)]
+    event_source_url: Option<String>,
     #[serde(rename = "primaryAccounts", default)]
     primary_accounts: BTreeMap<String, String>,
     #[serde(default)]
@@ -352,6 +385,9 @@ fn parse_session(bytes: &[u8]) -> Result<JmapSession, JmapError> {
         api_url: raw.api_url,
         account_id,
         max_objects_in_set,
+        download_url: raw.download_url.filter(|s| !s.is_empty()),
+        upload_url: raw.upload_url.filter(|s| !s.is_empty()),
+        event_source_url: raw.event_source_url.filter(|s| !s.is_empty()),
     })
 }
 

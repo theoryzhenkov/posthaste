@@ -22,10 +22,13 @@ pub(crate) const EMAIL_PROPERTIES: &[&str] = &[
     "size",
     "receivedAt",
     "messageId",
+    "inReplyTo",
     "subject",
     "from",
     "to",
     "cc",
+    "bcc",
+    "replyTo",
     "preview",
     "hasAttachment",
     "header:X-Posthaste-Draft-Id:asText",
@@ -138,6 +141,8 @@ pub(crate) struct RawEmail {
     pub received_at: Option<String>,
     #[serde(rename = "messageId", default)]
     pub message_id: Option<Vec<String>>,
+    #[serde(rename = "inReplyTo", default)]
+    pub in_reply_to: Option<Vec<String>>,
     #[serde(default)]
     pub subject: Option<String>,
     #[serde(default)]
@@ -146,6 +151,10 @@ pub(crate) struct RawEmail {
     pub to: Option<Vec<RawAddress>>,
     #[serde(default)]
     pub cc: Option<Vec<RawAddress>>,
+    #[serde(default)]
+    pub bcc: Option<Vec<RawAddress>>,
+    #[serde(rename = "replyTo", default)]
+    pub reply_to: Option<Vec<RawAddress>>,
     #[serde(default)]
     pub preview: Option<String>,
     #[serde(rename = "hasAttachment", default)]
@@ -189,6 +198,11 @@ impl RawEmail {
                 .map(|raw| MessageIdHeader::normalize(&raw).to_string())
                 .find(|norm| !norm.is_empty())
         });
+        let in_reply_to = self.in_reply_to.and_then(|ids| {
+            ids.into_iter()
+                .map(|raw| MessageIdHeader::normalize(&raw).to_string())
+                .find(|norm| !norm.is_empty())
+        });
         let authored_local_id = self
             .draft_id_header
             .as_deref()
@@ -200,6 +214,8 @@ impl RawEmail {
             from: format_addresses(self.from),
             to: format_addresses(self.to),
             cc: format_addresses(self.cc),
+            bcc: format_addresses(self.bcc),
+            reply_to: format_addresses(self.reply_to),
             date,
             preview: self.preview.unwrap_or_default(),
             size: self.size,
@@ -207,6 +223,7 @@ impl RawEmail {
             thread_id,
             blob_id,
             message_id,
+            in_reply_to,
             authored_local_id,
         };
         let fact = Fact::Present {

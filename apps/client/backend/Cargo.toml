@@ -24,6 +24,13 @@ posthaste-observability = { path = "../../../crates/posthaste-observability" }
 posthaste-query-grammar = { path = "../../../crates/posthaste-query-grammar" }
 posthaste-store = { path = "../../../crates/posthaste-store" }
 
+# The mail core the companion `store` module builds on (docs/kernel/L1-kernel):
+# it shares the kernel's SQLite file, reads its views, and never writes its
+# tables. Every edge here is mirrored in tools/crate-graph.allow.
+posthaste-kernel-store = { path = "../../../crates/posthaste-kernel-store" }
+posthaste-port = { path = "../../../crates/posthaste-port" }
+posthaste-vocab = { path = "../../../crates/posthaste-vocab" }
+
 async-stream = "0.3"
 async-trait = { workspace = true }
 axum = { workspace = true }
@@ -32,7 +39,11 @@ jsonwebtoken = { workspace = true }
 oauth2 = { workspace = true }
 futures-util = { workspace = true }
 keyring = { workspace = true }
+# Backs the `regexp(pattern, text)` scalar the `store` module registers on its
+# read connection for the mail-query `regex` operator.
+regex = { workspace = true }
 reqwest = { workspace = true }
+rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -45,7 +56,11 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+posthaste-algebra = { path = "../../../crates/posthaste-algebra" }
 posthaste-domain-model = { path = "../../../crates/posthaste-domain-model", features = ["test-support"] }
+posthaste-kernel = { path = "../../../crates/posthaste-kernel" }
+posthaste-planner = { path = "../../../crates/posthaste-planner" }
+posthaste-send = { path = "../../../crates/posthaste-send" }
 posthaste-testkit = { path = "../../../crates/posthaste-testkit" }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }

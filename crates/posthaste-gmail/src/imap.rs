@@ -82,6 +82,16 @@ pub(crate) struct CommandReply {
     pub status: StatusBody<'static>,
 }
 
+const MAX_IDLE_WAIT: Duration = Duration::from_secs(29 * 60);
+
+/// One response read while a connection is in `IDLE`.
+enum IdleEvent {
+    Continue,
+    Changed,
+    Tagged(StatusBody<'static>),
+    Other,
+}
+
 /// One reusable, authenticated IMAP connection. Holds no mail state beyond the
 /// wire buffer and tag counter (`port-stateless`).
 pub(crate) struct ImapConn {
@@ -286,6 +296,106 @@ impl ImapConn {
                 _ => {}
             }
         }
+    }
+
+    /// Sets the cumulative per-command response byte limit (and the read
+    /// buffer ceiling) for subsequent commands.
+    pub(crate) fn set_max_response_bytes(&mut self, limit: usize) {
+        self.max_response_bytes = limit;
+    }
+
+    /// Runs one RFC 2177 `IDLE` on the selected mailbox: waits up to `wait`
+    /// for an untagged `EXISTS`/`EXPUNGE`/`FETCH`, then sends `DONE` and reads
+    /// the tagged completion. Returns whether a change was announced.
+    pub(crate) async fn idle_once(&mut self, wait: Duration) -> Result<bool, WireError> {
+        let tag = self.alloc_tag();
+        self.write_all(format!("{tag} IDLE\r\n").as_bytes())
+            .await
+            .map_err(|_| WireError::PreSend)?;
+        let mut used = 0usize;
+        let mut changed = false;
+        loop {
+            match self.next_idle_event(&tag, &mut used).await? {
+                IdleEvent::Continue => break,
+                IdleEvent::Changed => changed = true,
+                IdleEvent::Tagged(body) => return Err(WireError::Refused(body)),
+                IdleEvent::Other => {}
+            }
+        }
+        changed |= self.idle_wait(&tag, wait, &mut used).await?;
+        self.write_all(b"DONE\r\n")
+            .await
+            .map_err(WireError::PostSend)?;
+        loop {
+            match self.next_idle_event(&tag, &mut used).await? {
+                IdleEvent::Changed => changed = true,
+                IdleEvent::Tagged(body) if body.kind == StatusKind::Ok => return Ok(changed),
+                IdleEvent::Tagged(body) => return Err(WireError::Refused(body)),
+                IdleEvent::Continue | IdleEvent::Other => {}
+            }
+        }
+    }
+
+    /// Waits (until `wait` elapses) for a change notification while idling.
+    /// Per-read timeouts are lifted for the duration so only `wait` bounds it;
+    /// `wait` is capped at 29 minutes (RFC 2177 §3 re-issue interval).
+    async fn idle_wait(
+        &mut self,
+        tag: &str,
+        wait: Duration,
+        used: &mut usize,
+    ) -> Result<bool, WireError> {
+        let wait = wait.min(MAX_IDLE_WAIT);
+        let deadline = tokio::time::Instant::now() + wait;
+        let saved = self.timeout;
+        self.timeout = wait.saturating_add(saved);
+        let result = loop {
+            let event = tokio::time::timeout_at(deadline, self.next_idle_event(tag, used)).await;
+            match event {
+                Err(_) => break Ok(false),
+                Ok(Err(err)) => break Err(err),
+                Ok(Ok(IdleEvent::Changed)) => break Ok(true),
+                Ok(Ok(IdleEvent::Tagged(_))) => {
+                    break Err(WireError::PostSend("server ended IDLE early".to_string()))
+                }
+                Ok(Ok(IdleEvent::Continue | IdleEvent::Other)) => {}
+            }
+        };
+        self.timeout = saved;
+        result
+    }
+
+    /// Reads one response during `IDLE`, charging it against the command's
+    /// `max_response_bytes` budget.
+    async fn next_idle_event(
+        &mut self,
+        tag: &str,
+        used: &mut usize,
+    ) -> Result<IdleEvent, WireError> {
+        let (response, consumed) = self
+            .read_response_counted()
+            .await
+            .map_err(WireError::PostSend)?;
+        *used = used.saturating_add(consumed);
+        if *used > self.max_response_bytes {
+            return Err(WireError::PostSend(format!(
+                "IMAP IDLE responses exceeded limit of {} bytes",
+                self.max_response_bytes
+            )));
+        }
+        Ok(match response {
+            Response::CommandContinuationRequest(_) => IdleEvent::Continue,
+            Response::Data(Data::Exists(_) | Data::Expunge(_) | Data::Fetch { .. }) => {
+                IdleEvent::Changed
+            }
+            Response::Status(Status::Tagged(tagged)) if tagged.tag.as_ref() == tag => {
+                IdleEvent::Tagged(tagged.body)
+            }
+            Response::Status(Status::Bye(bye)) => {
+                return Err(WireError::PostSend(format!("BYE: {}", bye.text.as_ref())));
+            }
+            _ => IdleEvent::Other,
+        })
     }
 
     fn alloc_tag(&mut self) -> String {

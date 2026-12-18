@@ -61,6 +61,8 @@ fn dummy_meta(id: &str, mid: Option<&str>) -> MessageMeta {
         from: vec!["alice@example.test".to_string()],
         to: vec!["bob@example.test".to_string()],
         cc: vec![],
+        bcc: vec![],
+        reply_to: vec![],
         date: Timestamp::UNIX_EPOCH,
         preview: String::new(),
         size: 100,
@@ -68,6 +70,7 @@ fn dummy_meta(id: &str, mid: Option<&str>) -> MessageMeta {
         thread_id: ThreadId::test(format!("t-{id}")),
         blob_id: BlobId::test(format!("b-{id}")),
         message_id: mid.map(str::to_string),
+        in_reply_to: None,
         authored_local_id: None,
     }
 }
@@ -75,11 +78,9 @@ fn dummy_meta(id: &str, mid: Option<&str>) -> MessageMeta {
 fn sample_content() -> Content {
     Content {
         to: vec!["bob@example.test".to_string()],
-        cc: vec![],
-        bcc: vec![],
         subject: "Hello".to_string(),
         body: "World".to_string(),
-        attachments: vec![],
+        ..Content::default()
     }
 }
 

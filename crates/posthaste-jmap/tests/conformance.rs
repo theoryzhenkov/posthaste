@@ -2,19 +2,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::body::Bytes;
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use posthaste_algebra::{Delta, Entry, Fact, MessageState, Version};
-use posthaste_jmap::{JmapAdapter, JmapAuth, JmapConfig, JmapSession};
+use posthaste_jmap::{JmapAdapter, JmapAuth, JmapConfig, JmapError, JmapPushEvent, JmapSession};
 use posthaste_kernel::{ingest, IngestInput};
 use posthaste_port::{
-    Checkpoint, Command, Content, ItemOutcome, MailboxOutcome, Opaque, Outcome, Port, PullError,
-    SendOutcome, Tier, Unsent,
+    AttachmentRef, Checkpoint, Command, Content, ItemOutcome, MailboxOutcome, Opaque, Outcome,
+    Port, PullError, SendOutcome, Tier, Unsent,
 };
-use posthaste_vocab::{Keyword, LocalId, MailboxId, MailboxRole, MessageIdHeader, ProviderId};
+use posthaste_vocab::{
+    BlobId, Keyword, LocalId, MailboxId, MailboxRole, MessageIdHeader, ProviderId,
+};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
@@ -28,6 +31,8 @@ struct MockEmail {
     subject: String,
     message_id: Option<String>,
     draft_header: Option<String>,
+    /// Extra `Email/get` properties merged into this email's JSON.
+    extra: Value,
 }
 
 #[derive(Clone)]
@@ -65,6 +70,10 @@ struct MockState {
     recorded_requests: Vec<Value>,
     fault: Option<NextFault>,
     max_objects_in_set: usize,
+    blobs: BTreeMap<String, Vec<u8>>,
+    uploads: Vec<(String, Vec<u8>)>,
+    sse_push: bool,
+    sse_queries: Vec<String>,
 }
 
 impl MockState {
@@ -105,6 +114,7 @@ impl MockState {
                     subject: format!("Subject {idx}"),
                     message_id: Some(format!("seed-{idx}@example.test")),
                     draft_header: (idx == 2).then(|| "local-draft-2".to_string()),
+                    extra: json!({}),
                 },
             );
         }
@@ -126,6 +136,10 @@ impl MockState {
             recorded_requests: Vec::new(),
             fault: None,
             max_objects_in_set: 16,
+            blobs: BTreeMap::new(),
+            uploads: Vec::new(),
+            sse_push: false,
+            sse_queries: Vec::new(),
         }
     }
 
@@ -154,6 +168,12 @@ impl MockServer {
             )
             .route("/jmap/session", get(handle_session))
             .route("/jmap/api", post(handle_api))
+            .route(
+                "/jmap/download/{account}/{blob}/{name}",
+                get(handle_download),
+            )
+            .route("/jmap/upload/{account}/", post(handle_upload))
+            .route("/jmap/events", get(handle_events))
             .with_state((base_url.clone(), state.clone()));
 
         tokio::spawn(async move {
@@ -190,6 +210,9 @@ async fn handle_session(
     let max_objects = state.lock().unwrap().max_objects_in_set;
     Json(json!({
         "apiUrl": format!("{base_url}/jmap/api"),
+        "downloadUrl": format!("{base_url}/jmap/download/{{accountId}}/{{blobId}}/{{name}}?type={{type}}"),
+        "uploadUrl": format!("{base_url}/jmap/upload/{{accountId}}/"),
+        "eventSourceUrl": format!("{base_url}/jmap/events?types={{types}}&closeafter={{closeafter}}&ping={{ping}}"),
         "primaryAccounts": { "urn:ietf:params:jmap:mail": "acc-1" },
         "accounts": { "acc-1": {} },
         "capabilities": {
@@ -199,6 +222,53 @@ async fn handle_session(
         }
     }))
     .into_response()
+}
+
+async fn handle_download(
+    State((_, state)): State<(String, Arc<Mutex<MockState>>)>,
+    Path((account, blob, _name)): Path<(String, String, String)>,
+) -> impl IntoResponse {
+    let bytes = state.lock().unwrap().blobs.get(&blob).cloned();
+    match bytes {
+        Some(bytes) if account == "acc-1" => (StatusCode::OK, bytes).into_response(),
+        _ => (StatusCode::NOT_FOUND, "blob not found").into_response(),
+    }
+}
+
+async fn handle_upload(
+    State((_, state)): State<(String, Arc<Mutex<MockState>>)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let content_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let mut guard = state.lock().unwrap();
+    let blob_id = format!("up-{}", guard.uploads.len() + 1);
+    guard.blobs.insert(blob_id.clone(), body.to_vec());
+    guard.uploads.push((content_type.clone(), body.to_vec()));
+    Json(json!({
+        "accountId": "acc-1",
+        "blobId": blob_id,
+        "type": content_type,
+        "size": body.len(),
+    }))
+}
+
+async fn handle_events(
+    State((_, state)): State<(String, Arc<Mutex<MockState>>)>,
+    RawQuery(query): RawQuery,
+) -> impl IntoResponse {
+    let mut guard = state.lock().unwrap();
+    guard.sse_queries.push(query.unwrap_or_default());
+    let body = if guard.sse_push {
+        ": ping\n\nevent: state\ndata: {\"@type\":\"StateChange\",\"changed\":{\"acc-1\":{\"Email\":\"es-9\"}}}\n\n"
+    } else {
+        ": ping\n\n"
+    };
+    ([(header::CONTENT_TYPE, "text/event-stream")], body)
 }
 
 async fn handle_api(
@@ -525,6 +595,12 @@ fn handle_email_get(
                 "hasAttachment": false,
                 "header:X-Posthaste-Draft-Id:asText": email.draft_header,
             }));
+            if let (Some(obj), Some(extra)) = (
+                list.last_mut().and_then(Value::as_object_mut),
+                email.extra.as_object(),
+            ) {
+                obj.extend(extra.clone());
+            }
         } else {
             not_found.push(id);
         }
@@ -633,6 +709,7 @@ fn handle_email_set(
                     subject: obj["subject"].as_str().unwrap_or("").to_string(),
                     message_id,
                     draft_header: None,
+                    extra: json!({}),
                 },
             );
             state.email_state += 1;
@@ -989,11 +1066,9 @@ async fn send_atomic_ensure_sent_ensure_draft_and_refusal_cleanup() {
     let message_id = MessageIdHeader::from_local(&local);
     let content = Content {
         to: vec!["Bob <bob@example.test>".to_string()],
-        cc: vec![],
-        bcc: vec![],
         subject: "Hello".to_string(),
         body: "Hi **Bob**".to_string(),
-        attachments: vec![],
+        ..Content::default()
     };
 
     // 1. Fresh send: creates in Drafts with $draft, submits, moves to Sent without $draft.
@@ -1051,6 +1126,7 @@ async fn send_atomic_ensure_sent_ensure_draft_and_refusal_cleanup() {
                 subject: "Resume".to_string(),
                 message_id: Some(mid_draft.normalized().to_string()),
                 draft_header: None,
+                extra: json!({}),
             },
         );
     }
@@ -1242,6 +1318,9 @@ async fn unsent_vs_unknown_classification() {
             api_url: format!("http://{dead_addr}/jmap/api"),
             account_id: "acc-1".to_string(),
             max_objects_in_set: 16,
+            download_url: None,
+            upload_url: None,
+            event_source_url: None,
         },
         cfg,
     )
@@ -1301,11 +1380,9 @@ async fn http_auth_failure_during_execute_returns_unsent_for_reauth() {
                 local,
                 content: Content {
                     to: vec!["bob@example.test".to_string()],
-                    cc: vec![],
-                    bcc: vec![],
                     subject: "Auth retry".to_string(),
                     body: "hello".to_string(),
-                    attachments: vec![],
+                    ..Content::default()
                 },
             })
             .await,
@@ -1351,9 +1428,285 @@ async fn response_exceeding_max_response_bytes_is_rejected() {
             api_url: format!("{}/jmap/api", server.base_url),
             account_id: "acc-1".to_string(),
             max_objects_in_set: 16,
+            download_url: None,
+            upload_url: None,
+            event_source_url: None,
         },
         cfg,
     )
     .expect("from_session");
     assert_eq!(adapter.pull(None).await, Err(PullError::Unreachable));
+}
+
+fn body_email() -> MockEmail {
+    MockEmail {
+        id: "m9".to_string(),
+        blob_id: "blob-9".to_string(),
+        thread_id: "thr-9".to_string(),
+        mailboxes: BTreeSet::from(["mb-inbox".to_string()]),
+        keywords: BTreeSet::new(),
+        subject: "Newsletter".to_string(),
+        message_id: Some("news-9@example.test".to_string()),
+        draft_header: None,
+        extra: json!({
+            "textBody": [{ "partId": "1" }],
+            "htmlBody": [{ "partId": "2" }],
+            "bodyValues": {
+                "1": { "value": "Plain news" },
+                "2": { "value": "<p>HTML news</p>" },
+            },
+            "attachments": [
+                { "blobId": "att-1", "name": "report.pdf", "type": "application/pdf", "size": 9, "disposition": "attachment" },
+                { "blobId": "att-2", "type": "image/png", "size": 4, "cid": "logo@example.test", "disposition": "inline" },
+            ],
+            "header:List-Unsubscribe:asText": "<mailto:unsub@example.test>",
+            "header:List-Unsubscribe-Post:asText": "List-Unsubscribe=One-Click",
+        }),
+    }
+}
+
+#[tokio::test]
+async fn reader_fetch_body_download_and_upload_blobs() {
+    let server = MockServer::start().await;
+    {
+        let mut s = server.state.lock().unwrap();
+        s.emails.insert("m9".to_string(), body_email());
+        s.blobs.insert(
+            "blob-9".to_string(),
+            b"From: news@example.test\r\n\r\nraw".to_vec(),
+        );
+        s.blobs.insert("att-1".to_string(), b"Hello PDF".to_vec());
+    }
+    let adapter = server.connect(10).await;
+    let reader = adapter.reader();
+
+    let body = reader
+        .fetch_body(&ProviderId::test("m9"), &BlobId::test("blob-9"))
+        .await
+        .expect("fetch body");
+    assert_eq!(body.body_text.as_deref(), Some("Plain news"));
+    assert_eq!(body.body_html.as_deref(), Some("<p>HTML news</p>"));
+    assert_eq!(
+        body.raw_mime.as_deref(),
+        Some(&b"From: news@example.test\r\n\r\nraw"[..])
+    );
+    assert_eq!(
+        body.list_unsubscribe.as_deref(),
+        Some("<mailto:unsub@example.test>")
+    );
+    assert_eq!(
+        body.list_unsubscribe_post.as_deref(),
+        Some("List-Unsubscribe=One-Click")
+    );
+    assert_eq!(body.attachments.len(), 2);
+    assert_eq!(body.attachments[0].blob_id.as_str(), "att-1");
+    assert_eq!(body.attachments[0].name.as_deref(), Some("report.pdf"));
+    assert!(!body.attachments[0].is_inline);
+    assert_eq!(body.attachments[0].bytes, None);
+    assert_eq!(
+        body.attachments[1].cid.as_deref(),
+        Some("logo@example.test")
+    );
+    assert!(body.attachments[1].is_inline);
+
+    let request = server
+        .state
+        .lock()
+        .unwrap()
+        .recorded_requests
+        .last()
+        .cloned()
+        .unwrap();
+    let args = &request["methodCalls"][0][1];
+    assert_eq!(args["fetchTextBodyValues"], json!(true));
+    assert_eq!(args["fetchHTMLBodyValues"], json!(true));
+    assert!(args["maxBodyValueBytes"].as_u64().is_some());
+
+    let missing = reader
+        .fetch_body(&ProviderId::test("nope"), &BlobId::test("nope"))
+        .await;
+    assert!(matches!(
+        missing,
+        Err(JmapError::HttpStatus { status: 404, .. })
+    ));
+
+    assert_eq!(
+        reader
+            .download_blob(&BlobId::test("att-1"))
+            .await
+            .expect("download"),
+        b"Hello PDF".to_vec()
+    );
+    assert!(matches!(
+        reader.download_blob(&BlobId::test("gone")).await,
+        Err(JmapError::HttpStatus { status: 404, .. })
+    ));
+
+    let uploaded = reader
+        .upload_blob("application/pdf", b"%PDF-1.7".to_vec())
+        .await
+        .expect("upload");
+    assert_eq!(uploaded.as_str(), "up-1");
+    assert_eq!(
+        server.state.lock().unwrap().uploads,
+        vec![("application/pdf".to_string(), b"%PDF-1.7".to_vec())]
+    );
+
+    // Downloads are bounded by max_blob_bytes.
+    let mut cfg = JmapConfig::new(&server.base_url, JmapAuth::Bearer("tok".to_string()));
+    cfg.max_blob_bytes = 4;
+    let small = posthaste_jmap::JmapReader::from_session(reader.session().clone(), cfg)
+        .expect("small reader");
+    assert!(matches!(
+        small.download_blob(&BlobId::test("att-1")).await,
+        Err(JmapError::Connect(_))
+    ));
+}
+
+#[tokio::test]
+async fn reader_push_events_and_missing_session_urls() {
+    let server = MockServer::start().await;
+    let adapter = server.connect(10).await;
+    let reader = adapter.reader();
+
+    server.state.lock().unwrap().sse_push = true;
+    let event = reader
+        .wait_push_event(&["Email", "Mailbox"], 30, Duration::from_secs(5))
+        .await
+        .expect("push");
+    assert_eq!(event, JmapPushEvent::StateChanged);
+
+    server.state.lock().unwrap().sse_push = false;
+    let eof = reader
+        .wait_push_event(&[], 15, Duration::from_secs(5))
+        .await
+        .expect("eof");
+    assert_eq!(eof, JmapPushEvent::Eof);
+
+    let queries = server.state.lock().unwrap().sse_queries.clone();
+    assert_eq!(
+        queries,
+        vec![
+            "types=Email,Mailbox&closeafter=no&ping=30".to_string(),
+            "types=*&closeafter=no&ping=15".to_string(),
+        ]
+    );
+
+    // A session without the optional URLs refuses cleanly.
+    let bare = posthaste_jmap::JmapReader::from_session(
+        JmapSession {
+            api_url: format!("{}/jmap/api", server.base_url),
+            account_id: "acc-1".to_string(),
+            max_objects_in_set: 16,
+            download_url: None,
+            upload_url: None,
+            event_source_url: None,
+        },
+        JmapConfig::new(&server.base_url, JmapAuth::Bearer("tok".to_string())),
+    )
+    .expect("bare reader");
+    assert!(matches!(
+        bare.download_blob(&BlobId::test("att-1")).await,
+        Err(JmapError::InvalidSession(_))
+    ));
+    assert!(matches!(
+        bare.upload_blob("text/plain", b"x".to_vec()).await,
+        Err(JmapError::InvalidSession(_))
+    ));
+    assert!(matches!(
+        bare.wait_push_event(&[], 30, Duration::from_secs(1)).await,
+        Err(JmapError::InvalidSession(_))
+    ));
+}
+
+#[tokio::test]
+async fn pull_projects_reply_metadata_and_send_emits_reply_headers() {
+    let server = MockServer::start().await;
+    server
+        .state
+        .lock()
+        .unwrap()
+        .emails
+        .get_mut("m3")
+        .unwrap()
+        .extra = json!({
+        "bcc": [{ "name": null, "email": "hidden@example.test" }],
+        "replyTo": [{ "name": "Lists", "email": "lists@example.test" }],
+        "inReplyTo": ["parent@example.test"],
+    });
+    let mut adapter = server.connect(10).await;
+    let chunk = adapter.pull(None).await.expect("pull");
+    let (_, m3) = chunk
+        .metas
+        .iter()
+        .find(|(id, _)| id.as_str() == "m3")
+        .expect("m3 meta");
+    assert_eq!(m3.bcc.len(), 1);
+    assert!(m3.bcc[0].contains("hidden@example.test"));
+    assert_eq!(m3.reply_to.len(), 1);
+    assert!(m3.reply_to[0].contains("lists@example.test"));
+    assert_eq!(m3.in_reply_to.as_deref(), Some("parent@example.test"));
+    let (_, m1) = chunk
+        .metas
+        .iter()
+        .find(|(id, _)| id.as_str() == "m1")
+        .expect("m1 meta");
+    assert!(m1.bcc.is_empty() && m1.reply_to.is_empty() && m1.in_reply_to.is_none());
+
+    let local = LocalId::test("l-reply");
+    let res = adapter
+        .execute(Command::Send {
+            message_id: MessageIdHeader::from_local(&local),
+            local,
+            content: Content {
+                to: vec!["bob@example.test".to_string()],
+                subject: "Re: Subject 3".to_string(),
+                body: "reply".to_string(),
+                headers: Box::new(posthaste_port::ContentHeaders {
+                    from: Some("Alias <alias@example.test>".to_string()),
+                    in_reply_to: Some("<parent@example.test>".to_string()),
+                    references: Some("<root@example.test> <parent@example.test>".to_string()),
+                }),
+                attachments: vec![
+                    AttachmentRef {
+                        blob_id: BlobId::test("up-1"),
+                        name: Some("a.pdf".to_string()),
+                        mime_type: Some("application/pdf".to_string()),
+                    },
+                    AttachmentRef::from(BlobId::test("raw-2")),
+                ],
+                ..Content::default()
+            },
+        })
+        .await
+        .expect("send");
+    assert_eq!(res, Outcome::Send(SendOutcome::Accepted));
+
+    let requests = server.state.lock().unwrap().recorded_requests.clone();
+    let created = requests
+        .iter()
+        .flat_map(|r| r["methodCalls"].as_array().cloned().unwrap_or_default())
+        .filter(|c| c[0] == "Email/set")
+        .find_map(|c| {
+            c[1]["create"]
+                .as_object()
+                .and_then(|m| m.values().next().cloned())
+        })
+        .expect("Email/set create");
+    assert_eq!(
+        created["from"],
+        json!([{ "name": "Alias", "email": "alias@example.test" }])
+    );
+    assert_eq!(created["inReplyTo"], json!(["parent@example.test"]));
+    assert_eq!(
+        created["references"],
+        json!(["root@example.test", "parent@example.test"])
+    );
+    assert_eq!(
+        created["attachments"],
+        json!([
+            { "blobId": "up-1", "name": "a.pdf", "type": "application/pdf", "disposition": "attachment" },
+            { "blobId": "raw-2", "name": null, "type": "application/octet-stream", "disposition": "attachment" },
+        ])
+    );
 }

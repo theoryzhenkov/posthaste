@@ -211,11 +211,9 @@ async fn stalwart_jmap_end_to_end() {
     let mid = MessageIdHeader::from_local(&local);
     let content = Content {
         to: vec!["dev@example.org".to_string()],
-        cc: vec![],
-        bcc: vec![],
         subject: "Kernel Live Send".to_string(),
         body: "Hello from posthaste-jmap".to_string(),
-        attachments: vec![],
+        ..Content::default()
     };
     let sent_out = adapter
         .execute(Command::Send {

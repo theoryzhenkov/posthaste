@@ -18,7 +18,7 @@ max-lines = 1280   # recorded 1025 (includes its inline unit tests)
 max-lines = 320  # recorded 258 (tests live in tests/, not counted)
 
 [crates.posthaste-port]
-max-lines = 220  # recorded 175 (tests live in tests/, not counted)
+max-lines = 290  # recorded 232 (tests live in tests/, not counted)
 
 [crates.posthaste-planner]
 max-lines = 880  # recorded 706 (tests live in tests/, not counted)

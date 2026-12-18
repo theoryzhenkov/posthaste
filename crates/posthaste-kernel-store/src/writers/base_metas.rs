@@ -18,9 +18,9 @@ pub(crate) fn write(
     let mut insert = tx.prepare_cached(
         "INSERT OR IGNORE INTO base_message_metas (
             account_id, provider_id, subject, from_json, to_json, cc_json,
-            date, preview, size, has_attachment, thread_id, blob_id,
-            message_id, authored_local_id
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            bcc_json, reply_to_json, date, preview, size, has_attachment,
+            thread_id, blob_id, message_id, in_reply_to, authored_local_id
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
     )?;
     for (id, meta) in metas {
         insert.execute(params![
@@ -30,6 +30,8 @@ pub(crate) fn write(
             serde_json::to_string(&meta.from)?,
             serde_json::to_string(&meta.to)?,
             serde_json::to_string(&meta.cc)?,
+            serde_json::to_string(&meta.bcc)?,
+            serde_json::to_string(&meta.reply_to)?,
             meta.date.to_string(),
             meta.preview,
             u64_to_i64(meta.size)?,
@@ -37,6 +39,7 @@ pub(crate) fn write(
             meta.thread_id.as_str(),
             meta.blob_id.as_str(),
             meta.message_id.as_deref(),
+            meta.in_reply_to.as_deref(),
             meta.authored_local_id.as_ref().map(|l| l.as_str()),
         ])?;
     }

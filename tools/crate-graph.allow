@@ -60,9 +60,12 @@ posthaste-client-backend -> posthaste-domain-model
 posthaste-client-backend -> posthaste-domain-service
 posthaste-client-backend -> posthaste-engine
 posthaste-client-backend -> posthaste-imap
+posthaste-client-backend -> posthaste-kernel-store
 posthaste-client-backend -> posthaste-observability
+posthaste-client-backend -> posthaste-port
 posthaste-client-backend -> posthaste-query-grammar
 posthaste-client-backend -> posthaste-store
+posthaste-client-backend -> posthaste-vocab
 posthaste-client-desktop -> posthaste-client-backend
 posthaste-client-desktop -> posthaste-observability
 posthaste-client-models -> posthaste-domain-model

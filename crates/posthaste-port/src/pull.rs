@@ -68,6 +68,10 @@ pub struct MessageMeta {
     pub from: Vec<String>,
     pub to: Vec<String>,
     pub cc: Vec<String>,
+    #[serde(default)]
+    pub bcc: Vec<String>,
+    #[serde(default)]
+    pub reply_to: Vec<String>,
     pub date: Timestamp,
     pub preview: String,
     pub size: u64,
@@ -76,8 +80,39 @@ pub struct MessageMeta {
     pub blob_id: BlobId,
     /// The `Message-ID`, normalized by `MessageIdHeader::normalize`.
     pub message_id: Option<String>,
+    /// The `In-Reply-To` header value, when present.
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
     /// Projected from `X-Posthaste-Draft-Id`; reserved for draft sync.
     pub authored_local_id: Option<LocalId>,
+}
+
+/// One attachment descriptor returned by an off-pipeline body fetch.
+///
+/// @spec docs/kernel/L2-driver#1-what-runs-concurrently
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FetchedAttachment {
+    pub blob_id: BlobId,
+    pub name: Option<String>,
+    pub mime_type: String,
+    pub size: u64,
+    pub cid: Option<String>,
+    pub is_inline: bool,
+    /// Optional bytes populated when parsed directly from raw MIME (e.g. IMAP).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<Vec<u8>>,
+}
+
+/// Immutable body payload returned by a read-only off-pipeline helper
+/// (`L2-driver §1`). Never written to the base plane.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FetchedBody {
+    pub body_html: Option<String>,
+    pub body_text: Option<String>,
+    pub raw_mime: Option<Vec<u8>>,
+    pub attachments: Vec<FetchedAttachment>,
+    pub list_unsubscribe: Option<String>,
+    pub list_unsubscribe_post: Option<String>,
 }
 
 /// One pull's worth of facts.

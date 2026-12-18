@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::cognitive_complexity)]
 
+mod aux;
 mod config;
 mod execute;
 mod pull;
@@ -21,6 +22,7 @@ use posthaste_port::{
     Checkpoint, Chunk, Command, Outcome, Port, Promises, PullError, Tier, Unsent,
 };
 
+pub use aux::{JmapPushEvent, JmapReader};
 pub use config::{JmapAuth, JmapConfig, JmapError};
 pub use session::JmapSession;
 
@@ -71,6 +73,13 @@ impl JmapAdapter {
     /// The discovered session coordinates.
     pub fn session(&self) -> &JmapSession {
         self.client.session()
+    }
+
+    /// Returns a cloneable, read-only off-pipeline [`JmapReader`] sharing the
+    /// discovered session and pooled HTTP client for body/blob fetches and
+    /// EventSource push listening (`L2-driver §1`).
+    pub fn reader(&self) -> JmapReader {
+        JmapReader::from_client(self.client.clone())
     }
 }
 

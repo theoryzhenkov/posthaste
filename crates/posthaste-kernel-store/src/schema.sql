@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS base_message_metas (
     from_json         TEXT    NOT NULL,
     to_json           TEXT    NOT NULL,
     cc_json           TEXT    NOT NULL,
+    bcc_json          TEXT    NOT NULL DEFAULT '[]',
+    reply_to_json     TEXT    NOT NULL DEFAULT '[]',
     date              TEXT    NOT NULL,
     preview           TEXT    NOT NULL,
     size              INTEGER NOT NULL CHECK (size >= 0),
@@ -48,6 +50,7 @@ CREATE TABLE IF NOT EXISTS base_message_metas (
     thread_id         TEXT    NOT NULL,
     blob_id           TEXT    NOT NULL,
     message_id        TEXT,
+    in_reply_to       TEXT,
     authored_local_id TEXT,
     PRIMARY KEY (account_id, provider_id)
 ) WITHOUT ROWID;
@@ -55,6 +58,12 @@ CREATE TABLE IF NOT EXISTS base_message_metas (
 CREATE INDEX IF NOT EXISTS idx_base_message_metas_message_id
     ON base_message_metas (account_id, message_id)
     WHERE message_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_base_message_metas_thread
+    ON base_message_metas (account_id, thread_id);
+
+CREATE INDEX IF NOT EXISTS idx_base_message_metas_date
+    ON base_message_metas (account_id, date DESC, provider_id DESC);
 
 CREATE TABLE IF NOT EXISTS base_mailboxes (
     account_id TEXT    NOT NULL,

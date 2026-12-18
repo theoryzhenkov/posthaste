@@ -50,7 +50,7 @@ struct Located {
     uid: u32,
 }
 
-async fn discover_layout(conn: &mut ImapConn) -> Result<FolderLayout, WireError> {
+pub(crate) async fn discover_layout(conn: &mut ImapConn) -> Result<FolderLayout, WireError> {
     let reply = conn.command("LIST \"\" \"*\"").await?;
     Ok(FolderLayout::from_list_reply(&reply))
 }
@@ -96,7 +96,7 @@ async fn locate_messages(
     Ok((found, max_modseq))
 }
 
-async fn search_gmail_msgids(
+pub(crate) async fn search_gmail_msgids(
     conn: &mut ImapConn,
     ids: &[ProviderId],
 ) -> Result<Vec<(ProviderId, u32)>, WireError> {

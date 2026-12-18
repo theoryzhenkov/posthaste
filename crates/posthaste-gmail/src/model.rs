@@ -376,6 +376,8 @@ fn parse_message_meta(
             from: Vec::new(),
             to: Vec::new(),
             cc: Vec::new(),
+            bcc: Vec::new(),
+            reply_to: Vec::new(),
             date: Timestamp::UNIX_EPOCH,
             preview: String::new(),
             size,
@@ -383,6 +385,7 @@ fn parse_message_meta(
             thread_id,
             blob_id,
             message_id: None,
+            in_reply_to: None,
             authored_local_id: None,
         };
     };
@@ -396,6 +399,12 @@ fn parse_message_meta(
         .map(MessageIdHeader::normalize)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
+    let in_reply_to = msg
+        .in_reply_to()
+        .as_text()
+        .map(MessageIdHeader::normalize)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let authored_local_id = msg
         .header_raw("X-Posthaste-Draft-Id")
         .map(str::trim)
@@ -406,6 +415,8 @@ fn parse_message_meta(
         from: format_addr_list(msg.from()),
         to: format_addr_list(msg.to()),
         cc: format_addr_list(msg.cc()),
+        bcc: format_addr_list(msg.bcc()),
+        reply_to: format_addr_list(msg.reply_to()),
         date,
         preview: String::new(),
         size,
@@ -413,6 +424,7 @@ fn parse_message_meta(
         thread_id,
         blob_id,
         message_id,
+        in_reply_to,
         authored_local_id,
     }
 }

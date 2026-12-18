@@ -100,6 +100,8 @@ fn view_sql_matches_rust_apply_exhaustively() {
         from: vec![],
         to: vec![],
         cc: vec![],
+        bcc: vec![],
+        reply_to: vec![],
         date: Timestamp::from_unix_timestamp(0).unwrap(),
         preview: String::new(),
         size: 0,
@@ -107,6 +109,7 @@ fn view_sql_matches_rust_apply_exhaustively() {
         thread_id: ThreadId::new("t1").unwrap(),
         blob_id: BlobId::new("b1").unwrap(),
         message_id: Some(mid),
+        in_reply_to: None,
         authored_local_id: None,
     };
     store

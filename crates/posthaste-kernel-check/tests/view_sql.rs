@@ -33,6 +33,8 @@ fn dummy_meta(message_id: Option<String>) -> MessageMeta {
         from: Vec::new(),
         to: Vec::new(),
         cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
         date: Timestamp::from_unix_timestamp(0).unwrap(),
         preview: String::new(),
         size: 0,
@@ -40,6 +42,7 @@ fn dummy_meta(message_id: Option<String>) -> MessageMeta {
         thread_id: ThreadId::new("t").unwrap(),
         blob_id: BlobId::new("b").unwrap(),
         message_id,
+        in_reply_to: None,
         authored_local_id: None,
     }
 }

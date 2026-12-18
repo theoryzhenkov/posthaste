@@ -39,11 +39,38 @@ fn build_message(
     message_id: &MessageIdHeader,
     content: &Content,
 ) -> Result<Message, Reason> {
-    let from = parse_mailbox(config.sender_name.as_deref(), &config.sender_email)?;
+    let from = match content
+        .headers
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => parse_address_line(raw)?,
+        None => parse_mailbox(config.sender_name.as_deref(), &config.sender_email)?,
+    };
     let mut builder = Message::builder()
         .from(from)
         .subject(content.subject.clone())
         .message_id(Some(message_id.as_str().to_string()));
+    if let Some(in_reply_to) = content
+        .headers
+        .in_reply_to
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        builder = builder.in_reply_to(in_reply_to.to_string());
+    }
+    if let Some(references) = content
+        .headers
+        .references
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        builder = builder.references(references.to_string());
+    }
 
     for raw in &content.to {
         builder = builder.to(parse_address_line(raw)?);

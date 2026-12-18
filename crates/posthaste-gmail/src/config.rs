@@ -42,6 +42,8 @@ pub struct GmailConfig {
     pub send_timeout: Duration,
     /// Maximum cumulative IMAP response bytes accepted for one command.
     pub max_response_bytes: usize,
+    /// Maximum raw message bytes accepted by the off-pipeline body fetch.
+    pub max_blob_bytes: usize,
     /// Maximum messages per `Change` or `Destroy` batch.
     pub max_batch: usize,
     /// UIDs fetched per `UID FETCH` slice during full pulls.
@@ -70,6 +72,7 @@ impl GmailConfig {
             timeout: Duration::from_secs(30),
             send_timeout: Duration::from_secs(60),
             max_response_bytes: 32 * 1024 * 1024,
+            max_blob_bytes: 50 * 1024 * 1024,
             max_batch: 64,
             pull_page_size: 100,
             listing_interval: 10,
@@ -94,4 +97,6 @@ pub enum GmailError {
     Auth(String),
     #[error("server missing required capability {0}")]
     MissingCapability(&'static str),
+    #[error("message {0} not found")]
+    NotFound(String),
 }

@@ -385,6 +385,8 @@ fn meta(m: Msg) -> MessageMeta {
         from: Vec::new(),
         to: Vec::new(),
         cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
         date: Timestamp::from_unix_timestamp(0).expect("the epoch"),
         preview: String::new(),
         size: 0,
@@ -392,6 +394,7 @@ fn meta(m: Msg) -> MessageMeta {
         thread_id: ThreadId::new("t").expect("non-empty"),
         blob_id: BlobId::new("b").expect("non-empty"),
         message_id: Some(m.message_id()),
+        in_reply_to: None,
         authored_local_id: None,
     }
 }

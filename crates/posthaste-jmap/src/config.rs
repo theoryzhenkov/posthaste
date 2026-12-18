@@ -21,6 +21,8 @@ pub struct JmapConfig {
     pub send_timeout: Duration,
     /// Maximum JMAP JSON response payload size in bytes before rejecting.
     pub max_response_bytes: usize,
+    /// Maximum blob/body download payload size in bytes before rejecting.
+    pub max_blob_bytes: usize,
     /// Maximum emails fetched per `pull` chunk.
     pub pull_page_size: usize,
     /// Upper bound on `Promises::max_batch` (further bounded by the server's
@@ -43,6 +45,7 @@ impl JmapConfig {
             timeout: Duration::from_secs(30),
             send_timeout: Duration::from_secs(60),
             max_response_bytes: 16 * 1024 * 1024,
+            max_blob_bytes: 50 * 1024 * 1024,
             pull_page_size: 100,
             max_batch_cap: 64,
             sender_email: None,

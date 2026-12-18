@@ -11,8 +11,40 @@ use crate::MailboxMeta;
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct MailboxRequestId(pub u64);
 
-/// The authored message a `Send` carries: the full words, with attachments by
-/// local blob reference.
+/// One attachment attached to an authored message, referencing a stored blob.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AttachmentRef {
+    pub blob_id: BlobId,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub mime_type: Option<String>,
+}
+
+impl From<BlobId> for AttachmentRef {
+    fn from(blob_id: BlobId) -> Self {
+        Self {
+            blob_id,
+            name: None,
+            mime_type: None,
+        }
+    }
+}
+
+/// Optional sender override and reply headers carried by [`Content`], boxed to
+/// keep `Content` (and enum variants containing it) compact on the stack.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ContentHeaders {
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Option<String>,
+}
+
+/// The authored message a `Send` carries: the full words, optional reply
+/// headers and sender override, and attachments by blob reference.
 ///
 /// @spec docs/kernel/L2-authored-mail#2-state
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -22,7 +54,10 @@ pub struct Content {
     pub bcc: Vec<String>,
     pub subject: String,
     pub body: String,
-    pub attachments: Vec<BlobId>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentRef>,
+    #[serde(default, flatten)]
+    pub headers: Box<ContentHeaders>,
 }
 
 /// The one provider command the driver runs at a time.

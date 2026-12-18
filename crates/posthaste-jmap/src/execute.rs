@@ -532,9 +532,21 @@ fn build_send_email_json(
     content: &Content,
     sender_name: Option<&str>,
 ) -> Value {
-    let from_name = sender_name
-        .or(ctx.identity.name.as_deref())
-        .filter(|s| !s.trim().is_empty());
+    let from_value = match content
+        .headers
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => json!([address_to_json(raw)]),
+        None => {
+            let from_name = sender_name
+                .or(ctx.identity.name.as_deref())
+                .filter(|s| !s.trim().is_empty());
+            json!([{ "name": from_name, "email": ctx.identity.email }])
+        }
+    };
     let html_body = render_markdown(&content.body);
     let mut obj = Map::new();
     obj.insert("mailboxIds".to_string(), json!({ &ctx.drafts_id: true }));
@@ -546,10 +558,27 @@ fn build_send_email_json(
         }),
     );
     obj.insert("messageId".to_string(), json!([message_id.normalized()]));
-    obj.insert(
-        "from".to_string(),
-        json!([{ "name": from_name, "email": ctx.identity.email }]),
-    );
+    if let Some(in_reply_to) = content
+        .headers
+        .in_reply_to
+        .as_deref()
+        .map(MessageIdHeader::normalize)
+        .filter(|s| !s.is_empty())
+    {
+        obj.insert("inReplyTo".to_string(), json!([in_reply_to]));
+    }
+    if let Some(references) = content.headers.references.as_deref() {
+        let refs: Vec<String> = references
+            .split_whitespace()
+            .map(MessageIdHeader::normalize)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !refs.is_empty() {
+            obj.insert("references".to_string(), json!(refs));
+        }
+    }
+    obj.insert("from".to_string(), from_value);
     if !content.to.is_empty() {
         obj.insert(
             "to".to_string(),
@@ -591,10 +620,11 @@ fn build_send_email_json(
         let parts: Vec<Value> = content
             .attachments
             .iter()
-            .map(|blob| {
+            .map(|att| {
                 json!({
-                    "blobId": blob.as_str(),
-                    "type": "application/octet-stream",
+                    "blobId": att.blob_id.as_str(),
+                    "name": att.name.as_deref(),
+                    "type": att.mime_type.as_deref().unwrap_or("application/octet-stream"),
                     "disposition": "attachment",
                 })
             })

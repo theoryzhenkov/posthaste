@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::cognitive_complexity)]
 
+mod aux;
 mod config;
 mod execute;
 mod imap;
@@ -25,6 +26,7 @@ use posthaste_port::{
     Checkpoint, Chunk, Command, Outcome, Port, Promises, PullError, Tier, Unsent,
 };
 
+pub use aux::{GmailIdleSignal, GmailReader};
 pub use config::{GmailAuth, GmailConfig, GmailError, TransportSecurity};
 
 /// Stateless Gmail (IMAP + SMTP) adapter for one account.

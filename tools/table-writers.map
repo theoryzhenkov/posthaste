@@ -26,3 +26,16 @@ mailbox_requests       crates/posthaste-kernel-store/src/writers/mailbox_request
 journal                crates/posthaste-kernel-store/src/writers/journal.rs
 notices                crates/posthaste-kernel-store/src/writers/notices.rs
 account_counters       crates/posthaste-kernel-store/src/writers/counters.rs
+
+# App plane (the client backend's companion store, in the kernel's database
+# file). It reads the kernel's tables and views and writes none of them.
+app_message_body             apps/client/backend/src/store/bodies.rs
+app_message_attachment       apps/client/backend/src/store/bodies.rs
+app_message_fts              apps/client/backend/src/store/fts.rs
+app_message_fts_doc          apps/client/backend/src/store/fts.rs
+app_mailbox_role_override    apps/client/backend/src/store/role_overrides.rs
+app_message_snooze           apps/client/backend/src/store/snooze.rs
+app_rev_log                  apps/client/backend/src/store/rev_log.rs
+app_rev_cursor               apps/client/backend/src/store/rev_log.rs
+app_address_book             apps/client/backend/src/store/address_book.rs
+app_automation_backfill_job  apps/client/backend/src/store/backfill.rs

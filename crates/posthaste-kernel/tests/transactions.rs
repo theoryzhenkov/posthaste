@@ -75,6 +75,8 @@ fn dummy_meta() -> MessageMeta {
         from: vec![],
         to: vec![],
         cc: vec![],
+        bcc: vec![],
+        reply_to: vec![],
         date: Timestamp::from_unix_timestamp(0).unwrap(),
         preview: String::new(),
         size: 0,
@@ -82,6 +84,7 @@ fn dummy_meta() -> MessageMeta {
         thread_id: ThreadId::new("t1").unwrap(),
         blob_id: BlobId::new("b1").unwrap(),
         message_id: None,
+        in_reply_to: None,
         authored_local_id: None,
     }
 }

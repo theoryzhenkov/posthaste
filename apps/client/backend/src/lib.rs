@@ -21,6 +21,7 @@ mod oauth_refresh;
 mod paths;
 mod push;
 mod secret;
+pub mod store;
 mod supervisor;
 
 /// Marker file name (inside the state root) that requests a quarantine-and-

@@ -3,7 +3,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use posthaste_algebra::{Delta, Entry, Fact, MessageState, Version};
-use posthaste_gmail::{GmailAdapter, GmailAuth, GmailConfig, GmailError, TransportSecurity};
+use posthaste_gmail::{
+    GmailAdapter, GmailAuth, GmailConfig, GmailError, GmailIdleSignal, GmailReader,
+    TransportSecurity,
+};
 use posthaste_kernel::{ingest, IngestInput};
 use posthaste_port::{
     Command, Content, ItemOutcome, MailboxOutcome, MailboxRequestId, Outcome, Port, PullError,
@@ -30,6 +33,7 @@ struct MockMessage {
     labels: BTreeSet<String>,
     flags: BTreeSet<String>,
     header: String,
+    body: String,
 }
 
 #[derive(Clone, Copy)]
@@ -50,6 +54,8 @@ struct MockGmailState {
     imap_commands: Vec<String>,
     smtp_messages: Vec<String>,
     drop_next_store: bool,
+    /// Announce `* N EXISTS` right after the `IDLE` continuation.
+    idle_push: bool,
     smtp_fault: Option<SmtpFault>,
 }
 
@@ -64,6 +70,7 @@ impl MockGmailState {
             labels: BTreeSet::from(["\\Inbox".to_string(), "Project Alpha".to_string()]),
             flags: BTreeSet::from(["\\Seen".to_string()]),
             header: "From: Alice <alice@example.test>\r\nTo: Bob <bob@example.test>\r\nSubject: Hello Gmail\r\nMessage-ID: <seed-1@example.test>\r\nX-Posthaste-Draft-Id: draft-loc-1\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000\r\n\r\n".to_string(),
+            body: String::new(),
         };
         let m2 = MockMessage {
             uid: 2,
@@ -74,6 +81,7 @@ impl MockGmailState {
             labels: BTreeSet::from(["\\Trash".to_string()]),
             flags: BTreeSet::new(),
             header: "From: Carol <carol@example.test>\r\nSubject: Trashed note\r\nMessage-ID: <seed-2@example.test>\r\n\r\n".to_string(),
+            body: "Trashed body text\r\n".to_string(),
         };
         Self {
             caps: "IMAP4rev1 CONDSTORE X-GM-EXT-1 UIDPLUS MOVE".to_string(),
@@ -86,6 +94,7 @@ impl MockGmailState {
             imap_commands: Vec::new(),
             smtp_messages: Vec::new(),
             drop_next_store: false,
+            idle_push: false,
             smtp_fault: None,
         }
     }
@@ -157,6 +166,7 @@ impl MockGmailServer {
             timeout: Duration::from_secs(5),
             send_timeout: Duration::from_secs(10),
             max_response_bytes: 1024 * 1024,
+            max_blob_bytes: 1024 * 1024,
             max_batch: 32,
             pull_page_size: 50,
             listing_interval: 2,
@@ -221,6 +231,29 @@ async fn serve_imap(
                 "* {exists} EXISTS\r\n* OK [UIDVALIDITY {uidv}] UIDs valid\r\n* OK [HIGHESTMODSEQ {hms}] Highest\r\n{tag} OK [READ-WRITE] Selected\r\n"
             );
             writer.write_all(resp.as_bytes()).await?;
+            continue;
+        }
+        if rest_upper == "IDLE" {
+            writer.write_all(b"+ idling\r\n").await?;
+            let push = state.lock().unwrap().idle_push;
+            if push {
+                let exists = state.lock().unwrap().messages.len() + 1;
+                writer
+                    .write_all(format!("* {exists} EXISTS\r\n").as_bytes())
+                    .await?;
+            }
+            let done = lines.next_line().await?.unwrap_or_default();
+            state
+                .lock()
+                .unwrap()
+                .imap_commands
+                .push(done.trim().to_string());
+            let reply = if done.trim().eq_ignore_ascii_case("DONE") {
+                format!("{tag} OK IDLE terminated\r\n")
+            } else {
+                format!("{tag} BAD expected DONE\r\n")
+            };
+            writer.write_all(reply.as_bytes()).await?;
             continue;
         }
         if rest_upper.starts_with("UID SEARCH ") {
@@ -455,6 +488,7 @@ fn eval_uid_fetch(state: &MockGmailState, folder: &str, args: &str, tag: &str) -
     let upper = rest.to_ascii_uppercase();
     let want_header = upper.contains("RFC822.HEADER");
     let want_full = upper.contains("BODYSTRUCTURE");
+    let want_raw = upper.contains("BODY.PEEK[]");
 
     let mut out = String::new();
     for (idx, msg) in state
@@ -488,7 +522,14 @@ fn eval_uid_fetch(state: &MockGmailState, folder: &str, args: &str, tag: &str) -
             .collect::<Vec<_>>()
             .join(" ");
 
-        if want_full {
+        if want_raw {
+            let raw = format!("{}{}", msg.header, msg.body);
+            out.push_str(&format!(
+                "* {seq} FETCH (UID {} BODY[] {{{}}}\r\n{raw})\r\n",
+                msg.uid,
+                raw.len()
+            ));
+        } else if want_full {
             let hdr_len = msg.header.len();
             out.push_str(&format!(
                 "* {seq} FETCH (UID {} FLAGS ({flags}) MODSEQ ({}) RFC822.SIZE 512 BODYSTRUCTURE (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 10 1) X-GM-MSGID {} X-GM-THRID {} X-GM-LABELS ({labels}) RFC822.HEADER {{{hdr_len}}}\r\n{})\r\n",
@@ -666,6 +707,7 @@ async fn serve_smtp(
                     labels: BTreeSet::from(["\\Sent".to_string()]),
                     flags: BTreeSet::from(["\\Seen".to_string()]),
                     header: body[..header_end].to_string(),
+                    body: body[header_end..].to_string(),
                 });
             }
             writer.write_all(b"250 2.0.0 OK accepted\r\n").await?;
@@ -983,11 +1025,9 @@ async fn send_smtp_ensure_check_and_error_classification() {
     let mid = MessageIdHeader::from_local(&local);
     let content = Content {
         to: vec!["Bob <bob@example.test>".to_string()],
-        cc: vec![],
-        bcc: vec![],
         subject: "SMTP Send".to_string(),
         body: "Hello **Gmail**".to_string(),
-        attachments: vec![],
+        ..Content::default()
     };
 
     // 1. Fresh send runs X-GM-RAW check, submits via SMTP, Gmail files Sent copy.
@@ -1230,4 +1270,199 @@ async fn response_exceeding_max_response_bytes_is_rejected() {
     cfg.max_response_bytes = 64;
     let mut adapter = GmailAdapter::disconnected(cfg);
     assert_eq!(adapter.pull(None).await, Err(PullError::Unreachable));
+}
+
+fn newsletter_message() -> MockMessage {
+    MockMessage {
+        uid: 50,
+        gm_msgid: 100050,
+        gm_thrid: 900050,
+        modseq: 11,
+        folder: ALL_MAIL.to_string(),
+        labels: BTreeSet::from(["\\Inbox".to_string()]),
+        flags: BTreeSet::new(),
+        header: concat!(
+            "From: News <news@example.test>\r\n",
+            "To: alice@gmail.test\r\n",
+            "Subject: Newsletter\r\n",
+            "Message-ID: <news-1@example.test>\r\n",
+            "List-Unsubscribe: <mailto:unsub@example.test>,\r\n <https://example.test/unsub>\r\n",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
+            "MIME-Version: 1.0\r\n",
+            "Content-Type: multipart/mixed; boundary=\"mix\"\r\n\r\n",
+        )
+        .to_string(),
+        body: concat!(
+            "--mix\r\n",
+            "Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n",
+            "--alt\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlain news\r\n",
+            "--alt\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>HTML news</p>\r\n",
+            "--alt--\r\n",
+            "--mix\r\n",
+            "Content-Type: application/pdf; name=\"report.pdf\"\r\n",
+            "Content-Disposition: attachment; filename=\"report.pdf\"\r\n",
+            "Content-Transfer-Encoding: base64\r\n\r\nSGVsbG8gUERG\r\n",
+            "--mix\r\n",
+            "Content-Type: image/png\r\n",
+            "Content-Disposition: inline\r\n",
+            "Content-ID: <logo@example.test>\r\n",
+            "Content-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n",
+            "--mix--\r\n",
+        )
+        .to_string(),
+    }
+}
+
+#[tokio::test]
+async fn reader_fetch_body_parses_raw_mime_read_only() {
+    let mut initial = MockGmailState::seeded();
+    initial.messages.push(newsletter_message());
+    let server = MockGmailServer::start_with_state(initial).await;
+    let mut reader = GmailReader::new(server.config());
+
+    let body = reader
+        .fetch_body(&ProviderId::test("100050"))
+        .await
+        .expect("fetch newsletter");
+    assert_eq!(body.body_text.as_deref().map(str::trim), Some("Plain news"));
+    assert_eq!(
+        body.body_html.as_deref().map(str::trim),
+        Some("<p>HTML news</p>")
+    );
+    assert_eq!(
+        body.list_unsubscribe.as_deref(),
+        Some("<mailto:unsub@example.test>, <https://example.test/unsub>")
+    );
+    assert_eq!(
+        body.list_unsubscribe_post.as_deref(),
+        Some("List-Unsubscribe=One-Click")
+    );
+    let raw = String::from_utf8(body.raw_mime.clone().expect("raw mime")).unwrap();
+    assert!(raw.starts_with("From: News <news@example.test>"));
+    assert!(raw.contains("--mix--"));
+
+    let pdf = body
+        .attachments
+        .iter()
+        .find(|a| a.name.as_deref() == Some("report.pdf"))
+        .expect("pdf attachment");
+    assert_eq!(pdf.blob_id.as_str(), format!("100050:part:{}", 0));
+    assert_eq!(pdf.mime_type, "application/pdf");
+    assert_eq!(pdf.bytes.as_deref(), Some(&b"Hello PDF"[..]));
+    assert_eq!(pdf.size, 9);
+    assert!(!pdf.is_inline);
+    let logo = body
+        .attachments
+        .iter()
+        .find(|a| a.mime_type == "image/png")
+        .expect("inline image");
+    assert!(logo.is_inline);
+    assert_eq!(logo.cid.as_deref(), Some("logo@example.test"));
+    assert_eq!(logo.bytes.as_deref(), Some(&[0x89, b'P', b'N', b'G'][..]));
+
+    // Trash is searched after All Mail; text-only bodies have no HTML.
+    let trashed = reader
+        .fetch_body(&ProviderId::test("100002"))
+        .await
+        .expect("fetch trashed");
+    assert_eq!(
+        trashed.body_text.as_deref().map(str::trim),
+        Some("Trashed body text")
+    );
+    assert_eq!(trashed.body_html, None);
+    assert!(trashed.attachments.is_empty());
+
+    let missing = reader.fetch_body(&ProviderId::test("999999")).await;
+    assert!(matches!(missing, Err(GmailError::NotFound(id)) if id == "999999"));
+
+    let commands = server.state.lock().unwrap().imap_commands.clone();
+    assert!(commands.iter().any(|c| c.ends_with("(BODY.PEEK[])")));
+    assert!(
+        !commands.iter().any(|c| {
+            let upper = c.to_ascii_uppercase();
+            upper.starts_with("SELECT ") || upper.contains("STORE") || upper.contains("EXPUNGE")
+        }),
+        "reader must stay read-only: {commands:?}"
+    );
+}
+
+#[tokio::test]
+async fn reader_fetch_body_enforces_max_blob_bytes() {
+    let mut initial = MockGmailState::seeded();
+    initial.messages.push(newsletter_message());
+    let server = MockGmailServer::start_with_state(initial).await;
+    let mut cfg = server.config();
+    cfg.max_blob_bytes = 256;
+    let mut reader = GmailReader::new(cfg);
+    let res = reader.fetch_body(&ProviderId::test("100050")).await;
+    assert!(matches!(res, Err(GmailError::Protocol(_))), "{res:?}");
+}
+
+#[tokio::test]
+async fn reader_idle_once_reports_changed_and_timed_out() {
+    let server = MockGmailServer::start().await;
+    let mut reader = GmailReader::new(server.config());
+
+    server.state.lock().unwrap().idle_push = true;
+    let changed = reader
+        .idle_once(Duration::from_secs(5))
+        .await
+        .expect("idle changed");
+    assert_eq!(changed, GmailIdleSignal::Changed);
+
+    server.state.lock().unwrap().idle_push = false;
+    let timed_out = reader
+        .idle_once(Duration::from_millis(200))
+        .await
+        .expect("idle timeout");
+    assert_eq!(timed_out, GmailIdleSignal::TimedOut);
+
+    let commands = server.state.lock().unwrap().imap_commands.clone();
+    assert_eq!(commands.iter().filter(|c| c.as_str() == "IDLE").count(), 2);
+    assert_eq!(commands.iter().filter(|c| c.as_str() == "DONE").count(), 2);
+    assert!(commands
+        .iter()
+        .any(|c| c == &format!("EXAMINE \"{ALL_MAIL}\"")));
+    assert!(!commands.iter().any(|c| c.starts_with("SELECT ")));
+}
+
+#[tokio::test]
+async fn send_emits_from_override_and_reply_headers() {
+    let server = MockGmailServer::start().await;
+    let mut adapter = GmailAdapter::connect(server.config()).await.unwrap();
+    let local = LocalId::test("gmail-reply-1");
+    let content = Content {
+        to: vec!["Bob <bob@example.test>".to_string()],
+        subject: "Re: Hello".to_string(),
+        body: "Reply body".to_string(),
+        headers: Box::new(posthaste_port::ContentHeaders {
+            from: Some("Alias <alias@example.test>".to_string()),
+            in_reply_to: Some("<parent@example.test>".to_string()),
+            references: Some("<root@example.test> <parent@example.test>".to_string()),
+        }),
+        ..Content::default()
+    };
+    let res = adapter
+        .execute(Command::Send {
+            local: local.clone(),
+            message_id: MessageIdHeader::from_local(&local),
+            content,
+        })
+        .await
+        .expect("send reply");
+    assert_eq!(res, Outcome::Send(SendOutcome::Accepted));
+
+    let sent = server.state.lock().unwrap().smtp_messages[0].clone();
+    let header = |name: &str| {
+        sent.lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("missing {name} in {sent}"))
+            .to_string()
+    };
+    assert!(header("From:").contains("alias@example.test"));
+    assert!(!header("From:").contains("alice@gmail.test"));
+    assert!(header("In-Reply-To:").contains("<parent@example.test>"));
+    let references = header("References:");
+    assert!(references.contains("<root@example.test>"));
+    assert!(references.contains("<parent@example.test>"));
 }
