@@ -155,6 +155,8 @@ impl MockGmailServer {
             sender_email: "alice@gmail.test".to_string(),
             sender_name: Some("Alice".to_string()),
             timeout: Duration::from_secs(5),
+            send_timeout: Duration::from_secs(10),
+            max_response_bytes: 1024 * 1024,
             max_batch: 32,
             pull_page_size: 50,
             listing_interval: 2,
@@ -1219,4 +1221,13 @@ async fn connect_rejects_server_without_condstore() {
         err,
         Err(GmailError::MissingCapability("CONDSTORE"))
     ));
+}
+
+#[tokio::test]
+async fn response_exceeding_max_response_bytes_is_rejected() {
+    let server = MockGmailServer::start().await;
+    let mut cfg = server.config();
+    cfg.max_response_bytes = 64;
+    let mut adapter = GmailAdapter::disconnected(cfg);
+    assert_eq!(adapter.pull(None).await, Err(PullError::Unreachable));
 }

@@ -147,10 +147,7 @@ impl DriverHandle {
     /// the store generation, and wakes the driver loop. Never touches the
     /// provider adapter.
     pub fn submit_user(&self, event: UserEvent) -> Result<(Writes, u64), UserError> {
-        let cfg = self
-            .shared
-            .config
-            .kernel_config(self.shared.config.initial_tier, None);
+        let cfg = self.shared.config.kernel_config_unconnected();
         let now = self.shared.clock.now();
         let writes = self
             .shared
@@ -159,6 +156,20 @@ impl DriverHandle {
         let generation = self.shared.bump_generation();
         self.shared.signal_wake();
         Ok((writes, generation))
+    }
+
+    /// Async wrapper around [`Self::submit_user`] that offloads the blocking
+    /// SQLite write transaction onto Tokio's blocking thread pool so HTTP/UI
+    /// worker threads stay responsive.
+    pub async fn submit_user_async(&self, event: UserEvent) -> Result<(Writes, u64), UserError> {
+        let handle = self.clone();
+        tokio::task::spawn_blocking(move || handle.submit_user(event))
+            .await
+            .map_err(|err| {
+                posthaste_kernel_store::StoreError::Corrupt(format!(
+                    "blocking submit_user task failed: {err}"
+                ))
+            })?
     }
 
     /// Level-triggered wake: coalesces into one flag so repeated wakes while

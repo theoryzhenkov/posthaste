@@ -50,9 +50,8 @@ protocol into versioned facts and runs the core's commands, and declares its
 promises and ordering tier per account. Adapters keep no mail state: they
 pull from a checkpoint they are given, execute one command at a time, and
 never read the store. Push (JMAP EventSource, IMAP IDLE) only wakes the
-driver. Every provider call goes through the call-policy envelope: a
-per-class deadline and typed failure classification into known, refused,
-and unknown outcomes.
+driver. Each adapter enforces per-class deadlines, bounded response sizes, and
+typed failure classification into known, refused, and unknown outcomes.
 
 ## 4. The store
 

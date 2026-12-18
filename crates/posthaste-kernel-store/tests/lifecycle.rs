@@ -236,3 +236,49 @@ fn journal_primary_key_enforces_one_in_flight_per_account() {
         .unwrap();
     assert!(second_claim.command.is_none());
 }
+
+#[test]
+fn file_store_uses_wal_read_connection_and_opens_read_only_handles() {
+    let dir = TempDir::new().unwrap();
+    let db_path = dir.path().join("wal.sqlite");
+    let (store, _) = KernelStore::open(&db_path).unwrap();
+    assert_eq!(store.path(), Some(db_path.as_path()));
+
+    let promises = Promises {
+        tier: Tier::Versioned,
+        max_batch: 8,
+    };
+    store
+        .run_ingest(&acc("a1"), &seed_chunk("m1", "inbox"), &promises)
+        .unwrap();
+
+    // Dedicated reader connection sees the WAL-committed write immediately.
+    assert_eq!(
+        store.view_message(&acc("a1"), &pid("m1")).unwrap(),
+        Some(state(&["inbox"]))
+    );
+
+    // External callers can open additional read-only WAL connections that
+    // cannot write (query_only = ON).
+    let ro = store
+        .open_read_connection()
+        .unwrap()
+        .expect("file-backed store yields a read connection");
+    let count: i64 = ro
+        .query_row("SELECT count(*) FROM view_messages", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+    let query_only: i64 = ro
+        .pragma_query_value(None, "query_only", |r| r.get(0))
+        .unwrap();
+    assert_eq!(query_only, 1);
+    assert!(
+        ro.execute("CREATE TABLE ro_probe (x INTEGER)", []).is_err(),
+        "read-only connection must refuse writes"
+    );
+
+    // In-memory store has no backing file path.
+    let mem = KernelStore::open_in_memory().unwrap();
+    assert!(mem.path().is_none());
+    assert!(mem.open_read_connection().unwrap().is_none());
+}

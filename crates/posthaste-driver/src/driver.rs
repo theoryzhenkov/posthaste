@@ -1,8 +1,7 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use posthaste_kernel::Config as KernelConfig;
-use posthaste_kernel_store::KernelStore;
+use posthaste_kernel_store::{KernelStore, StoreError};
 use posthaste_port::{Port, Promises, PullError};
 use posthaste_vocab::{AccountId, Instant};
 use tokio::sync::watch;
@@ -110,15 +109,12 @@ impl<C: Connector> Runner<C> {
         // Startup recovery (L2-driver §4): settle any journal row as Unknown
         // and re-arm every monotonic deadline from the new clock before the
         // first connect or claim.
-        let initial_cfg = self
-            .shared
-            .config
-            .kernel_config(self.shared.config.initial_tier, None);
-        let startup = self.shared.store.run_restart(
-            &self.shared.account,
-            &initial_cfg,
-            &self.shared.clock.now(),
-        )?;
+        let initial_cfg = self.shared.config.kernel_config_unconnected();
+        let now = self.shared.clock.now();
+        let startup = offload_store(&self.shared, move |store, account| {
+            store.run_restart(account, &initial_cfg, &now)
+        })
+        .await?;
         self.pull_wanted = startup.pull_wanted || self.pull_wanted;
         self.shared.bump_generation();
 
@@ -229,7 +225,7 @@ impl<C: Connector> Runner<C> {
             let from = if self.reset_pull {
                 None
             } else {
-                self.shared.store.checkpoint(&self.shared.account)?
+                offload_store(&self.shared, |store, account| store.checkpoint(account)).await?
             };
             let Some(connected) = self.conn.as_mut() else {
                 break;
@@ -238,9 +234,10 @@ impl<C: Connector> Runner<C> {
             match connected.port.pull(from).await {
                 Ok(chunk) => {
                     let more = chunk.more;
-                    self.shared
-                        .store
-                        .run_ingest(&self.shared.account, &chunk, &promises)?;
+                    offload_store(&self.shared, move |store, account| {
+                        store.run_ingest(account, &chunk, &promises)
+                    })
+                    .await?;
                     self.shared.record_pull(self.shared.clock.now().wall);
                     self.shared.bump_generation();
                     self.reset_pull = false;
@@ -276,14 +273,14 @@ impl<C: Connector> Runner<C> {
     /// Returns `true` if a command was claimed and settled (caller should loop
     /// again immediately without sleeping).
     async fn step_claim_and_execute(&mut self) -> Result<bool, DriverError> {
-        let Some(connected) = self.conn.as_mut() else {
+        let Some(cfg) = self.conn.as_ref().map(|c| c.kernel_config) else {
             return Ok(false);
         };
-        let cfg = connected.kernel_config;
-        let claim =
-            self.shared
-                .store
-                .run_claim(&self.shared.account, &cfg, &self.shared.clock.now())?;
+        let now = self.shared.clock.now();
+        let claim = offload_store(&self.shared, move |store, account| {
+            store.run_claim(account, &cfg, &now)
+        })
+        .await?;
         self.next_unit_deadline = claim.deadline;
         let mutated = claim_mutated(&claim.writes);
         if mutated {
@@ -297,15 +294,16 @@ impl<C: Connector> Runner<C> {
         };
 
         self.shared.set_state(DriverState::Executing);
+        let Some(connected) = self.conn.as_mut() else {
+            return Ok(false);
+        };
         let result = connected.port.execute(command.clone()).await;
         let was_unsent = result.is_err();
-        let writes = self.shared.store.run_settle(
-            &self.shared.account,
-            &command,
-            result,
-            &cfg,
-            &self.shared.clock.now(),
-        )?;
+        let settle_now = self.shared.clock.now();
+        let writes = offload_store(&self.shared, move |store, account| {
+            store.run_settle(account, &command, result, &cfg, &settle_now)
+        })
+        .await?;
         self.shared.bump_generation();
         if writes.pull_wanted {
             self.pull_wanted = true;
@@ -391,10 +389,27 @@ fn claim_mutated(writes: &posthaste_kernel::Writes) -> bool {
         || !matches!(writes.journal, posthaste_kernel::JournalWrite::Keep)
 }
 
-#[allow(dead_code)]
-fn _assert_send<T: Send>() {}
-#[allow(dead_code)]
-fn _check_handle_send() {
-    _assert_send::<DriverHandle>();
-    _assert_send::<Duration>();
+async fn offload_store<F, T>(shared: &Arc<Shared>, op: F) -> Result<T, DriverError>
+where
+    F: FnOnce(&KernelStore, &AccountId) -> Result<T, StoreError> + Send + 'static,
+    T: Send + 'static,
+{
+    let store = shared.store.clone();
+    let account = shared.account.clone();
+    tokio::task::spawn_blocking(move || op(&store, &account))
+        .await
+        .map_err(|err| DriverError::BlockingTask(err.to_string()))?
+        .map_err(DriverError::Store)
+}
+
+#[cfg(test)]
+mod send_assert {
+    use super::*;
+
+    fn assert_send<T: Send>() {}
+
+    #[test]
+    fn handle_is_send() {
+        assert_send::<DriverHandle>();
+    }
 }

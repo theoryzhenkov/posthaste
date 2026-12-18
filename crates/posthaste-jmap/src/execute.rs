@@ -79,13 +79,7 @@ async fn execute_change(
 
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(all_items(
-                messages,
-                ItemOutcome::Rejected(Reason(format!("authentication failed (HTTP {code})"))),
-            ));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(all_items(messages, ItemOutcome::Unknown)),
     };
 
@@ -133,13 +127,7 @@ async fn execute_destroy(
 
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(all_items(
-                messages,
-                ItemOutcome::Rejected(Reason(format!("authentication failed (HTTP {code})"))),
-            ));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(all_items(messages, ItemOutcome::Unknown)),
     };
 
@@ -271,12 +259,7 @@ async fn resolve_send_context(
         .await
     {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Err(SendOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(msg)) => {
             // Read-only lookup before any submission: nothing was sent.
             return Ok(Err(SendOutcome::NotDispatched(Reason(msg))));
@@ -353,12 +336,7 @@ async fn ensure_sent_or_draft(
     ];
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Err(SendOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(msg)) => {
             return Ok(Err(SendOutcome::NotDispatched(Reason(msg))));
         }
@@ -425,16 +403,11 @@ async fn submit_existing_draft(
     }, "sub"])];
 
     let responses = match client
-        .call(&[CAP_CORE, CAP_MAIL, CAP_SUBMISSION], calls)
+        .call_send(&[CAP_CORE, CAP_MAIL, CAP_SUBMISSION], calls)
         .await
     {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Send(SendOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(Outcome::Send(SendOutcome::Unknown)),
     };
 
@@ -474,16 +447,11 @@ async fn create_and_submit(
     ];
 
     let responses = match client
-        .call(&[CAP_CORE, CAP_MAIL, CAP_SUBMISSION], calls)
+        .call_send(&[CAP_CORE, CAP_MAIL, CAP_SUBMISSION], calls)
         .await
     {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Send(SendOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(Outcome::Send(SendOutcome::Unknown)),
     };
 
@@ -656,12 +624,7 @@ async fn execute_create_mailbox(
     }, "mg"])];
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], list_calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Mailbox(MailboxOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(msg)) => {
             return Ok(Outcome::Mailbox(MailboxOutcome::NotApplied(Reason(msg))));
         }
@@ -691,12 +654,7 @@ async fn execute_create_mailbox(
 
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Mailbox(MailboxOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(Outcome::Mailbox(MailboxOutcome::Unknown)),
     };
 
@@ -750,12 +708,7 @@ async fn execute_rename_mailbox(
 
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Mailbox(MailboxOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(Outcome::Mailbox(MailboxOutcome::Unknown)),
     };
 
@@ -801,12 +754,7 @@ async fn execute_delete_mailbox(client: &JmapClient, id: MailboxId) -> Result<Ou
     }, "mg"])];
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], check_calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Mailbox(MailboxOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(msg)) => {
             return Ok(Outcome::Mailbox(MailboxOutcome::NotApplied(Reason(msg))));
         }
@@ -833,12 +781,7 @@ async fn execute_delete_mailbox(client: &JmapClient, id: MailboxId) -> Result<Ou
     }, "ms"])];
     let responses = match client.call(&[CAP_CORE, CAP_MAIL], calls).await {
         Ok(responses) => responses,
-        Err(CallError::PreSend) => return Err(Unsent),
-        Err(CallError::Auth(code)) => {
-            return Ok(Outcome::Mailbox(MailboxOutcome::Rejected(Reason(format!(
-                "authentication failed (HTTP {code})"
-            )))));
-        }
+        Err(CallError::PreSend | CallError::Auth) => return Err(Unsent),
         Err(CallError::PostSend(_)) => return Ok(Outcome::Mailbox(MailboxOutcome::Unknown)),
     };
 

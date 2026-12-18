@@ -16,9 +16,6 @@ pub struct DriverConfig {
     pub planner: posthaste_planner::Config,
     /// Send unit settings (undo window, retry cap, backoff).
     pub send: posthaste_send::Config,
-    /// Initial ordering tier before first connect; updated from
-    /// `Port::promises()` when connected.
-    pub initial_tier: Tier,
     /// Periodic background sync interval while connected (`None` disables the
     /// periodic timer; pushes, restarts, and unknown outcomes still pull).
     pub sync_interval: Option<Duration>,
@@ -27,7 +24,8 @@ pub struct DriverConfig {
 }
 
 impl DriverConfig {
-    /// Builds a [`KernelConfig`] using `tier` and `max_batch`.
+    /// Builds a [`KernelConfig`] using the connected adapter's `tier` and
+    /// `max_batch`.
     pub(crate) fn kernel_config(&self, tier: Tier, max_batch: Option<usize>) -> KernelConfig {
         let mut planner = self.planner;
         if let Some(limit) = max_batch {
@@ -38,6 +36,14 @@ impl DriverConfig {
             send: self.send,
             tier,
         }
+    }
+
+    /// Builds a [`KernelConfig`] for transactions (`user`, `restart`) that run
+    /// without a connected adapter. Neither transaction produces `Applied`
+    /// write-through facts, so ordering tier is unused; the real tier comes
+    /// solely from `Port::promises()` at connect time.
+    pub(crate) fn kernel_config_unconnected(&self) -> KernelConfig {
+        self.kernel_config(Tier::Linearizable, None)
     }
 }
 
@@ -60,7 +66,6 @@ impl Default for DriverConfig {
                     max: Duration::from_secs(60),
                 },
             },
-            initial_tier: Tier::Linearizable,
             sync_interval: Some(Duration::from_secs(60)),
             reconnect_backoff: Backoff {
                 base: Duration::from_secs(1),
@@ -116,4 +121,6 @@ impl Default for DriverSnapshot {
 pub enum DriverError {
     #[error("kernel store error: {0}")]
     Store(#[from] StoreError),
+    #[error("blocking store task failed: {0}")]
+    BlockingTask(String),
 }

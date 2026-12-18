@@ -39,6 +39,8 @@ struct MockMailbox {
 }
 
 enum NextFault {
+    Http401,
+    Http403,
     Http500,
     CannotCalculateChanges,
     QueryStateBumpOnNext,
@@ -206,6 +208,14 @@ async fn handle_api(
     let mut guard = state.lock().unwrap();
     guard.recorded_requests.push(req.clone());
 
+    if matches!(guard.fault, Some(NextFault::Http401)) {
+        guard.fault = None;
+        return (StatusCode::UNAUTHORIZED, "token expired").into_response();
+    }
+    if matches!(guard.fault, Some(NextFault::Http403)) {
+        guard.fault = None;
+        return (StatusCode::FORBIDDEN, "forbidden").into_response();
+    }
     if matches!(guard.fault, Some(NextFault::Http500)) {
         guard.fault = None;
         return (StatusCode::INTERNAL_SERVER_ERROR, "boom").into_response();
@@ -1258,4 +1268,92 @@ async fn ingest_kernel_roundtrip_tracks_role_and_version() {
         writes.mailboxes.get(&MailboxId::test("mb-inbox")),
         Some(Entry::Present { value, version: Version(1), .. }) if value.role == Some(MailboxRole::Inbox)
     ));
+}
+
+#[tokio::test]
+async fn http_auth_failure_during_execute_returns_unsent_for_reauth() {
+    let server = MockServer::start().await;
+    let mut adapter = server.connect(10).await;
+
+    // HTTP 401 on Change -> Err(Unsent), NOT permanent Rejected.
+    server.state.lock().unwrap().fault = Some(NextFault::Http401);
+    assert_eq!(
+        adapter
+            .execute(Command::Change {
+                messages: vec![ProviderId::test("m1")],
+                delta: Delta::adding(MessageState {
+                    mailboxes: BTreeSet::new(),
+                    keywords: BTreeSet::from([Keyword::FLAGGED]),
+                }),
+            })
+            .await,
+        Err(Unsent)
+    );
+
+    // HTTP 401 on Send -> Err(Unsent), so the driver reverts to Held and
+    // reconnects with a refreshed OAuth token instead of permanently failing.
+    server.state.lock().unwrap().fault = Some(NextFault::Http401);
+    let local = LocalId::test("l-auth");
+    assert_eq!(
+        adapter
+            .execute(Command::Send {
+                message_id: MessageIdHeader::from_local(&local),
+                local,
+                content: Content {
+                    to: vec!["bob@example.test".to_string()],
+                    cc: vec![],
+                    bcc: vec![],
+                    subject: "Auth retry".to_string(),
+                    body: "hello".to_string(),
+                    attachments: vec![],
+                },
+            })
+            .await,
+        Err(Unsent)
+    );
+
+    // HTTP 403 on CreateMailbox -> Err(Unsent).
+    server.state.lock().unwrap().fault = Some(NextFault::Http403);
+    assert_eq!(
+        adapter
+            .execute(Command::CreateMailbox {
+                request: posthaste_port::MailboxRequestId(99),
+                parent: None,
+                name: "Projects".to_string(),
+            })
+            .await,
+        Err(Unsent)
+    );
+}
+
+#[tokio::test]
+async fn response_exceeding_max_response_bytes_is_rejected() {
+    let server = MockServer::start().await;
+    let mut cfg = JmapConfig::new(
+        &server.base_url,
+        JmapAuth::Basic {
+            username: "alice".to_string(),
+            password: "secret".to_string(),
+        },
+    );
+    // Tiny cap that still lets session discovery fail or lets API fail cleanly.
+    cfg.max_response_bytes = 64;
+    let err = JmapAdapter::connect(cfg.clone()).await;
+    assert!(matches!(
+        err,
+        Err(posthaste_jmap::JmapError::InvalidSession(_))
+    ));
+
+    // Even when starting from a pre-known session, an oversized API reply
+    // fails cleanly instead of buffering unboundedly.
+    let mut adapter = JmapAdapter::from_session(
+        JmapSession {
+            api_url: format!("{}/jmap/api", server.base_url),
+            account_id: "acc-1".to_string(),
+            max_objects_in_set: 16,
+        },
+        cfg,
+    )
+    .expect("from_session");
+    assert_eq!(adapter.pull(None).await, Err(PullError::Unreachable));
 }

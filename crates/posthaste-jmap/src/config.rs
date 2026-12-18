@@ -15,8 +15,12 @@ pub struct JmapConfig {
     /// Server base URL (e.g. `https://jmap.example.com`) or direct session URL.
     pub url: String,
     pub auth: JmapAuth,
-    /// Per-request HTTP timeout.
+    /// Per-request HTTP timeout for pull and metadata calls.
     pub timeout: Duration,
+    /// Per-request HTTP timeout for `Send` submissions.
+    pub send_timeout: Duration,
+    /// Maximum JMAP JSON response payload size in bytes before rejecting.
+    pub max_response_bytes: usize,
     /// Maximum emails fetched per `pull` chunk.
     pub pull_page_size: usize,
     /// Upper bound on `Promises::max_batch` (further bounded by the server's
@@ -30,13 +34,15 @@ pub struct JmapConfig {
 }
 
 impl JmapConfig {
-    /// Creates a config with sensible defaults (30s timeout, 100-item pages,
-    /// 64-item max batch).
+    /// Creates a config with sensible defaults (30s request timeout, 60s send
+    /// timeout, 16 MiB response cap, 100-item pages, 64-item max batch).
     pub fn new(url: impl Into<String>, auth: JmapAuth) -> Self {
         Self {
             url: url.into(),
             auth,
             timeout: Duration::from_secs(30),
+            send_timeout: Duration::from_secs(60),
+            max_response_bytes: 16 * 1024 * 1024,
             pull_page_size: 100,
             max_batch_cap: 64,
             sender_email: None,

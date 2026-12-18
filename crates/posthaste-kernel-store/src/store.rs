@@ -3,8 +3,8 @@
 //! write through its single-writer module.
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use posthaste_algebra::{MessageState, Version};
 use posthaste_kernel::{
@@ -30,23 +30,33 @@ pub struct ClaimOutcome {
 }
 
 /// One SQLite database holding all four kernel planes and their stateless SQL
-/// views. `Send + Sync` via an internal mutex; every write transaction uses
-/// `BEGIN IMMEDIATE` so concurrent readers and writers serialize cleanly.
+/// views.
+///
+/// Writes serialize through one `BEGIN IMMEDIATE` writer connection; for
+/// file-backed stores in WAL mode, read-only view queries use a separate
+/// read-only connection so concurrent readers never stall behind an active
+/// write transaction.
 ///
 /// @spec docs/kernel/L1-kernel#2-the-planes
 /// @spec docs/backend/L1-backend#4-the-store
 pub struct KernelStore {
-    conn: Mutex<Connection>,
+    writer: Mutex<Connection>,
+    reader: Option<Mutex<Connection>>,
+    path: Option<PathBuf>,
 }
 
 impl KernelStore {
     /// Opens (or creates / recreates on older schema) a file-backed store.
     /// Refuses a database whose schema version is newer than [`crate::SCHEMA_VERSION`].
     pub fn open(path: impl AsRef<Path>) -> Result<(Self, OpenOutcome), StoreError> {
-        let (conn, outcome) = schema::open_file(path.as_ref())?;
+        let path = path.as_ref();
+        let (writer, outcome) = schema::open_file(path)?;
+        let reader = schema::open_read_only(path)?;
         Ok((
             Self {
-                conn: Mutex::new(conn),
+                writer: Mutex::new(writer),
+                reader: Some(Mutex::new(reader)),
+                path: Some(path.to_path_buf()),
             },
             outcome,
         ))
@@ -56,14 +66,37 @@ impl KernelStore {
     pub fn open_in_memory() -> Result<Self, StoreError> {
         let conn = schema::open_in_memory()?;
         Ok(Self {
-            conn: Mutex::new(conn),
+            writer: Mutex::new(conn),
+            reader: None,
+            path: None,
         })
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, StoreError> {
-        self.conn
+    /// Path to the backing SQLite file, or `None` for an in-memory store.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// Opens a fresh read-only WAL connection to the backing SQLite file for
+    /// callers (such as concurrent query evaluators) that want their own
+    /// non-blocking reader. Returns `None` for an in-memory store.
+    pub fn open_read_connection(&self) -> Result<Option<Connection>, StoreError> {
+        self.path.as_deref().map(schema::open_read_only).transpose()
+    }
+
+    fn lock_write(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
+        self.writer
             .lock()
-            .map_err(|_| StoreError::Corrupt("store mutex poisoned".into()))
+            .map_err(|_| StoreError::Corrupt("store writer mutex poisoned".into()))
+    }
+
+    fn lock_read(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
+        match &self.reader {
+            Some(reader) => reader
+                .lock()
+                .map_err(|_| StoreError::Corrupt("store reader mutex poisoned".into())),
+            None => self.lock_write(),
+        }
     }
 
     // ---- the five kernel transactions -------------------------------------
@@ -76,7 +109,7 @@ impl KernelStore {
         config: &Config,
         now: &Clocks,
     ) -> Result<Writes, UserError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(StoreError::from)?;
@@ -111,7 +144,7 @@ impl KernelStore {
         chunk: &Chunk,
         promises: &Promises,
     ) -> Result<Writes, StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let input = load::load_ingest_input(&tx, account, chunk)?;
         let writes = ingest(&input, chunk, promises);
@@ -129,7 +162,7 @@ impl KernelStore {
         config: &Config,
         now: &Clocks,
     ) -> Result<ClaimOutcome, StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let input = load::load_claim_input(&tx, account)?;
         let writes = claim(&input, config, now);
@@ -157,7 +190,7 @@ impl KernelStore {
         config: &Config,
         now: &Clocks,
     ) -> Result<Writes, StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let input = load::load_settle_input(&tx, account, command)?;
         let arrival = Version(
@@ -180,7 +213,7 @@ impl KernelStore {
         config: &Config,
         now: &Clocks,
     ) -> Result<Writes, StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let input = load::load_restart_input(&tx, account)?;
         let writes = restart(&input, config, now);
@@ -192,7 +225,7 @@ impl KernelStore {
     /// Applies a pre-computed [`Writes`] atomically through each table's writer
     /// module (useful for tests and model-checker state loading).
     pub fn apply_writes(&self, account: &AccountId, writes: &Writes) -> Result<(), StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         commit_writes(&tx, account, writes)?;
         tx.commit()?;
@@ -201,7 +234,7 @@ impl KernelStore {
 
     /// Dismisses one notice by id for `account`.
     pub fn dismiss_notice(&self, account: &AccountId, id: i64) -> Result<(), StoreError> {
-        let mut conn = self.lock()?;
+        let mut conn = self.lock_write()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         writers::notices::dismiss(&tx, account, id)?;
         tx.commit()?;
@@ -217,7 +250,7 @@ impl KernelStore {
         account: &AccountId,
         id: &ProviderId,
     ) -> Result<Option<MessageState>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         view::view_message(&conn, account, id)
     }
 
@@ -226,7 +259,7 @@ impl KernelStore {
         &self,
         account: &AccountId,
     ) -> Result<BTreeMap<ProviderId, MessageState>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         view::view_all_messages(&conn, account)
     }
 
@@ -236,14 +269,14 @@ impl KernelStore {
         &self,
         account: &AccountId,
     ) -> Result<BTreeMap<MailboxId, u64>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         view::view_mailbox_counts(&conn, account)
     }
 
     /// Mailboxes with pending creates, renames, and deletes reflected from
     /// `view_mailboxes`.
     pub fn view_mailboxes(&self, account: &AccountId) -> Result<Vec<ViewMailbox>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         view::view_mailboxes(&conn, account)
     }
 
@@ -253,31 +286,31 @@ impl KernelStore {
         account: &AccountId,
         local: &LocalId,
     ) -> Result<Option<ProviderId>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         load::load_sent_copy(&conn, account, local)
     }
 
     /// All authored messages currently in the authored plane.
     pub fn authored_messages(&self, account: &AccountId) -> Result<Vec<Authored>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         load::load_all_authored(&conn, account)
     }
 
     /// All notices currently recorded for `account`.
     pub fn notices(&self, account: &AccountId) -> Result<Vec<StoredNotice>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         view::view_notices(&conn, account)
     }
 
     /// Stored checkpoint for `account`, if any.
     pub fn checkpoint(&self, account: &AccountId) -> Result<Option<Checkpoint>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         load::load_checkpoint(&conn, account)
     }
 
     /// Currently journaled command for `account`, if any.
     pub fn journal(&self, account: &AccountId) -> Result<Option<Command>, StoreError> {
-        let conn = self.lock()?;
+        let conn = self.lock_read()?;
         load::load_journal(&conn, account)
     }
 }

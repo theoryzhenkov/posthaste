@@ -94,7 +94,7 @@ fn build_transport(config: &GmailConfig) -> Result<AsyncSmtpTransport<Tokio1Exec
         .port(config.smtp_port)
         .credentials(credentials)
         .authentication(mechanisms)
-        .timeout(Some(config.timeout))
+        .timeout(Some(config.send_timeout))
         .build())
 }
 

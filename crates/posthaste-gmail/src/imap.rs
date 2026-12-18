@@ -89,6 +89,7 @@ pub(crate) struct ImapConn {
     read_buf: Vec<u8>,
     next_tag: u64,
     timeout: Duration,
+    max_response_bytes: usize,
 }
 
 impl ImapConn {
@@ -122,6 +123,7 @@ impl ImapConn {
             read_buf: Vec::with_capacity(8192),
             next_tag: 0,
             timeout: config.timeout,
+            max_response_bytes: config.max_response_bytes,
         };
 
         conn.read_greeting().await?;
@@ -252,8 +254,19 @@ impl ImapConn {
 
         let mut data = Vec::new();
         let mut untagged_status = Vec::new();
+        let mut command_bytes = 0usize;
         loop {
-            let response = self.read_response().await.map_err(WireError::PostSend)?;
+            let (response, consumed) = self
+                .read_response_counted()
+                .await
+                .map_err(WireError::PostSend)?;
+            command_bytes = command_bytes.saturating_add(consumed);
+            if command_bytes > self.max_response_bytes {
+                return Err(WireError::PostSend(format!(
+                    "IMAP command reply exceeded limit of {} bytes",
+                    self.max_response_bytes
+                )));
+            }
             match response {
                 Response::Data(item) => data.push(item),
                 Response::Status(Status::Untagged(status)) => untagged_status.push(status),
@@ -291,6 +304,11 @@ impl ImapConn {
     }
 
     async fn read_response(&mut self) -> Result<Response<'static>, String> {
+        let (response, _) = self.read_response_counted().await?;
+        Ok(response)
+    }
+
+    async fn read_response_counted(&mut self) -> Result<(Response<'static>, usize), String> {
         let codec = ResponseCodec::default();
         loop {
             match codec.decode(&self.read_buf) {
@@ -298,7 +316,7 @@ impl ImapConn {
                     let owned = response.into_static();
                     let consumed = self.read_buf.len() - rem.len();
                     self.read_buf.drain(..consumed);
-                    return Ok(owned);
+                    return Ok((owned, consumed));
                 }
                 Err(ResponseDecodeError::Incomplete | ResponseDecodeError::LiteralFound { .. }) => {
                     self.read_more().await?;
@@ -320,6 +338,12 @@ impl ImapConn {
             .map_err(|err| err.to_string())?;
         if n == 0 {
             return Err("IMAP connection closed unexpectedly".to_string());
+        }
+        if self.read_buf.len().saturating_add(n) > self.max_response_bytes {
+            return Err(format!(
+                "IMAP response exceeded limit of {} bytes",
+                self.max_response_bytes
+            ));
         }
         self.read_buf.extend_from_slice(&tmp[..n]);
         Ok(())

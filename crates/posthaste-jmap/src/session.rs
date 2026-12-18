@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use base64::Engine as _;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
@@ -15,6 +16,8 @@ pub const CAP_SUBMISSION: &str = "urn:ietf:params:jmap:submission";
 
 const DEFAULT_MAX_OBJECTS_IN_SET: usize = 64;
 const MAX_REDIRECTS: usize = 5;
+const MAX_SESSION_BYTES: usize = 1024 * 1024;
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// Static coordinates discovered from a JMAP session document.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,24 +39,38 @@ pub(crate) enum CallError {
     PostSend(String),
     /// Server returned an explicit HTTP 401/403 authentication failure before
     /// processing the JMAP request.
-    Auth(u16),
+    Auth,
 }
 
 pub(crate) struct JmapClient {
     http: Client,
     auth_header: HeaderValue,
     session: JmapSession,
+    timeout: Duration,
+    send_timeout: Duration,
+    max_response_bytes: usize,
 }
 
 impl JmapClient {
     pub(crate) async fn connect(config: &JmapConfig) -> Result<Self, JmapError> {
-        let http = build_http_client(config)?;
+        let http = build_http_client()?;
         let auth_header = build_auth_header(&config.auth)?;
-        let session = discover_session(&http, &config.url, &auth_header).await?;
+        let session_limit = config.max_response_bytes.min(MAX_SESSION_BYTES);
+        let session = discover_session(
+            &http,
+            &config.url,
+            &auth_header,
+            config.timeout,
+            session_limit,
+        )
+        .await?;
         Ok(Self {
             http,
             auth_header,
             session,
+            timeout: config.timeout,
+            send_timeout: config.send_timeout,
+            max_response_bytes: config.max_response_bytes,
         })
     }
 
@@ -61,12 +78,15 @@ impl JmapClient {
         session: JmapSession,
         config: &JmapConfig,
     ) -> Result<Self, JmapError> {
-        let http = build_http_client(config)?;
+        let http = build_http_client()?;
         let auth_header = build_auth_header(&config.auth)?;
         Ok(Self {
             http,
             auth_header,
             session,
+            timeout: config.timeout,
+            send_timeout: config.send_timeout,
+            max_response_bytes: config.max_response_bytes,
         })
     }
 
@@ -78,12 +98,32 @@ impl JmapClient {
         &self.session.account_id
     }
 
-    /// Sends one JMAP request (`using` + `methodCalls`) and parses the
-    /// `methodResponses` list.
+    /// Sends one JMAP request (`using` + `methodCalls`) with the standard
+    /// request deadline and parses the `methodResponses` list.
     pub(crate) async fn call(
         &self,
         using: &[&str],
         method_calls: Vec<Value>,
+    ) -> Result<Vec<MethodResponse>, CallError> {
+        self.call_with_timeout(using, method_calls, self.timeout)
+            .await
+    }
+
+    /// Sends one JMAP submission request using the send-class deadline.
+    pub(crate) async fn call_send(
+        &self,
+        using: &[&str],
+        method_calls: Vec<Value>,
+    ) -> Result<Vec<MethodResponse>, CallError> {
+        self.call_with_timeout(using, method_calls, self.send_timeout)
+            .await
+    }
+
+    async fn call_with_timeout(
+        &self,
+        using: &[&str],
+        method_calls: Vec<Value>,
+        timeout: Duration,
     ) -> Result<Vec<MethodResponse>, CallError> {
         let payload = json!({
             "using": using,
@@ -94,6 +134,7 @@ impl JmapClient {
         let response = self
             .http
             .post(&self.session.api_url)
+            .timeout(timeout)
             .header(AUTHORIZATION, self.auth_header.clone())
             .header(CONTENT_TYPE, "application/json")
             .body(body)
@@ -103,17 +144,19 @@ impl JmapClient {
 
         let status = response.status();
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-            return Err(CallError::Auth(status.as_u16()));
+            return Err(CallError::Auth);
         }
         if !status.is_success() {
-            let text = response.text().await.unwrap_or_default();
+            let text = read_bounded_bytes(response, MAX_ERROR_BODY_BYTES)
+                .await
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
             return Err(CallError::PostSend(format!("HTTP {status}: {text}")));
         }
 
-        let bytes = response
-            .bytes()
+        let bytes = read_bounded_bytes(response, self.max_response_bytes)
             .await
-            .map_err(|err| CallError::PostSend(err.to_string()))?;
+            .map_err(CallError::PostSend)?;
         let parsed: RawJmapResponse = serde_json::from_slice(&bytes)
             .map_err(|err| CallError::PostSend(format!("invalid JMAP JSON: {err}")))?;
         Ok(parsed
@@ -141,11 +184,10 @@ struct RawJmapResponse {
     method_responses: Vec<(String, Value, String)>,
 }
 
-fn build_http_client(config: &JmapConfig) -> Result<Client, JmapError> {
+fn build_http_client() -> Result<Client, JmapError> {
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     Client::builder()
-        .timeout(config.timeout)
         .redirect(redirect::Policy::none())
         .default_headers(headers)
         .build()
@@ -179,6 +221,8 @@ async fn discover_session(
     http: &Client,
     raw_url: &str,
     auth_header: &HeaderValue,
+    timeout: Duration,
+    max_bytes: usize,
 ) -> Result<JmapSession, JmapError> {
     let mut current = session_discovery_url(raw_url)?;
     let origin_host = current.host_str().map(str::to_string);
@@ -186,6 +230,7 @@ async fn discover_session(
     for _ in 0..=MAX_REDIRECTS {
         let response = http
             .get(current.clone())
+            .timeout(timeout)
             .header(AUTHORIZATION, auth_header.clone())
             .send()
             .await
@@ -200,19 +245,50 @@ async fn discover_session(
             return Err(JmapError::Unauthorized(status.as_u16()));
         }
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
+            let body = read_bounded_bytes(response, MAX_ERROR_BODY_BYTES)
+                .await
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
             return Err(JmapError::HttpStatus {
                 status: status.as_u16(),
                 body,
             });
         }
-        let bytes = response
-            .bytes()
+        let bytes = read_bounded_bytes(response, max_bytes)
             .await
-            .map_err(|err| JmapError::Connect(err.to_string()))?;
+            .map_err(JmapError::InvalidSession)?;
         return parse_session(&bytes);
     }
     Err(JmapError::TooManyRedirects)
+}
+
+/// Streams an HTTP response body into memory while enforcing a hard byte cap
+/// upfront (via `Content-Length`) and per chunk so a hostile or buggy server
+/// cannot trigger unbounded allocation.
+async fn read_bounded_bytes(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    if let Some(len) = response.content_length() {
+        if len > max_bytes as u64 {
+            return Err(format!(
+                "response Content-Length {len} exceeds limit of {max_bytes} bytes"
+            ));
+        }
+    }
+    let initial_cap = response
+        .content_length()
+        .and_then(|n| usize::try_from(n).ok())
+        .map(|n| n.min(max_bytes).min(64 * 1024))
+        .unwrap_or(0);
+    let mut out = Vec::with_capacity(initial_cap);
+    while let Some(chunk) = response.chunk().await.map_err(|err| err.to_string())? {
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("response exceeded limit of {max_bytes} bytes"));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 fn resolve_same_host_redirect(

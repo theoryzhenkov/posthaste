@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::{OpenOutcome, StoreError};
 
@@ -68,6 +68,19 @@ pub(crate) fn open_file(path: &Path) -> Result<(Connection, OpenOutcome), StoreE
     configure(&conn, true)?;
     install_schema(&conn)?;
     Ok((conn, OpenOutcome::Created))
+}
+
+/// Opens a dedicated read-only SQLite connection to an existing WAL-mode file
+/// database so read queries do not contend with the single writer transaction.
+pub(crate) fn open_read_only(path: &Path) -> Result<Connection, StoreError> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "busy_timeout", 5000_i64)?;
+    conn.pragma_update(None, "query_only", "ON")?;
+    Ok(conn)
 }
 
 fn configure(conn: &Connection, file_backed: bool) -> Result<(), StoreError> {

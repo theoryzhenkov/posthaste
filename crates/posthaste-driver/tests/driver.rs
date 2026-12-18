@@ -29,7 +29,7 @@ fn account() -> AccountId {
     AccountId::test("acc-1")
 }
 
-fn fast_config(tier: Tier) -> DriverConfig {
+fn fast_config(_tier: Tier) -> DriverConfig {
     DriverConfig {
         planner: posthaste_planner::Config {
             batch_limit: 8,
@@ -47,7 +47,6 @@ fn fast_config(tier: Tier) -> DriverConfig {
                 max: Duration::from_secs(10),
             },
         },
-        initial_tier: tier,
         sync_interval: None,
         reconnect_backoff: Backoff {
             base: Duration::from_secs(2),
@@ -1011,10 +1010,11 @@ async fn driver_runs_real_jmap_adapter_over_file_backed_store() {
     )
     .unwrap();
     let (_, g) = handle
-        .submit_user(UserEvent::Change(UserChange::Change {
+        .submit_user_async(UserEvent::Change(UserChange::Change {
             targets: vec![MessageRef::Remote(ProviderId::test("e1"))],
             delta,
         }))
+        .await
         .unwrap();
     wait_for_idle(&handle, g + 2).await;
 
