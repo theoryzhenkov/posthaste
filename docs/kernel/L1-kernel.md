@@ -2,8 +2,8 @@
 title: "Mail kernel (L1)"
 scope: L1
 summary: "The mail core as a fixed-function pipeline: one data shape (a message's mailboxes and keywords), one delta algebra, versioned provider facts merged by a join, pure units that plan one batched command at a time, and one sequential driver per account. Provider differences stop at the port. Covers the pipeline, the planes, the units, the loop, the laws every unit obeys, identity, the CI guardrails that keep the structure fixed, and the invariants."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/architecture/L1-architecture
@@ -21,8 +21,6 @@ dependents:
 ---
 
 # Mail kernel
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K1]
 
 Almost everything a mail client does to existing mail is one operation:
 change a message's mailboxes and keywords. Archive, move, label, flag, mark
@@ -111,8 +109,6 @@ wants run, or the deadline at which it will want one, or nothing.
 
 ## 4. The loop
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K3]
-
 Each account has one driver, and it runs one sequential loop:
 
 1. **Wait** until woken (a user change, a push notification, a sync timer) or
@@ -172,8 +168,6 @@ nothing. Only a connection that fails while a command is in flight produces
 an unknown outcome.
 
 ## 6. Identity
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K5]
 
 A message reference is `Remote(ProviderId)` or `Authored(LocalId)`.
 

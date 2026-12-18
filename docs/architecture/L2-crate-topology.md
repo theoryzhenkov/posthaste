@@ -1,9 +1,9 @@
 ---
 title: "Crate topology (L2)"
 scope: L2
-summary: "Crate topology — the one place the workspace's crate set, ownership, dependency direction, and role binaries are named. Describes the integrated-app workspace: the core library crates under crates/, the app crates under apps/client, and the one documented layering exception (replica-core via domain-service)."
-modified: 2026-12-15
-reviewed: 2026-07-18
+summary: "Crate topology — the one place the workspace's crate set, ownership, dependency direction, and role binaries are named. Describes the mail-kernel workspace: the pure kernel and adapter crates under crates/, the app crates under apps/client, and the tooling/verification crates."
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: active
 depends:
   - path: docs/kernel/L1-kernel
@@ -13,10 +13,11 @@ dependents:
 # Crate topology
 
 This spec names the workspace boundary once: which crates exist, what each
-owns, the dependency direction, and the role binaries. The split-model crate
-set (server/runtime/link/wasm tiers) was retired with the pivot to the
-integrated app; its final pre-deletion tree is preserved on the
-`legacy/split-model-final` branch.
+owns, the dependency direction, and the role binaries. The legacy split-model
+and pre-kernel crates (`posthaste-engine`, `posthaste-imap`,
+`posthaste-replica-core`, `posthaste-store`, `posthaste-domain-service`,
+`posthaste-provider-call`, `posthaste-call-policy`) have been retired and
+replaced by the mail kernel ([L1-kernel](../kernel/L1-kernel.md)).
 
 Naming rules: a crate is named by **what it owns**. The integrated app's
 components carry the plain component names — **backend** (the Rust process
@@ -27,69 +28,67 @@ hyphenated, never underscored. A name that overclaims is treated as a bug.
 
 ## 1. The crate set
 
-Seventeen crates: fourteen libraries/tools under `crates/`, three app crates
-under `apps/client/` (the frontend is TypeScript, not a crate).
+Twenty-one Rust crates: eighteen libraries/tools under `crates/` and three app
+crates under `apps/client/` (the frontend and CLI/MCP tools are TypeScript,
+not Rust crates). Every normal dependency edge is pinned by
+`tools/crate-graph.allow` ([L1-kernel §7](../kernel/L1-kernel.md#7-guardrails)).
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K1]
-
-The mail core replaces `posthaste-engine`, `posthaste-replica-core`, and the
-outbox and overlay parts of `posthaste-domain-service` with the crates named
-in [L1-kernel §3](../kernel/L1-kernel.md#3-the-units): `posthaste-algebra`,
-`posthaste-planner`, `posthaste-send`, `posthaste-port`, `posthaste-kernel`,
-`posthaste-kernel-store`, `posthaste-driver`, `posthaste-jmap`, and
-`posthaste-gmail`, over `posthaste-vocab`. Their
-dependency edges are the CI allowlist of
-[L1-kernel §7](../kernel/L1-kernel.md#7-guardrails). The tables below describe
-the workspace as it is and change when that code lands.
-
-### 1.1 Core tier (pure vocabulary and services)
+### 1.1 Mail kernel — pure core (no I/O, no clock, no async runtime)
 
 | Crate | Owns | May depend on |
 |---|---|---|
-| `posthaste-domain-model` | The pure domain types: ids, messages, records, commands, outbox/sync/rev-log types, smart mailboxes, account settings/overview, appearance, automation, notifications, vocab (`MailboxRole`, `SystemKeyword`), typed errors, plus the pure cache/imap/provider slices the model types' inherent impls close over. | — |
-| `posthaste-replica-core` | The effect-fold leaf: the convergence fold (`Replica`, `MessageReplica`, `MutationId`, settlement fold) that computes `visible = fold(base, intent_log)`. *Below* domain; domain-free by construction. **The one surviving split-model crate**: `domain-service` consumes its fold as the single fold engine for the NS1 overlay (RFC-L2-client-replication-model §6 — SQL is the single predicate engine, replica-core the single fold). | — |
-| `posthaste-observability` | Telemetry: tracing/log setup and instrumentation helpers. | — |
-| `posthaste-query-grammar` | The one query grammar: the tokenizer + `parse_query`/`parse_query_with_scopes`/`ScopeToken` that compile human-readable search strings into `SmartMailboxRule` trees, shared by smart mailboxes and the rules engine's WHEN-clause grammar. | domain-model |
-| `posthaste-call-policy` | The outbound-call **policy core**: the pure arithmetic that decides *how* an outbound provider call retries, backs off, deadlines, and classifies — `BackoffSchedule`, the per-`CallClass` `DeadlinePolicy` table, `classify_status`/`resolve_terminality` over the shared `Terminality` taxonomy (owned by domain-model, consumed here, never re-minted). Clock/RNG-free — every entry point takes explicit `now`/`attempt`/`rand_unit` inputs. | domain-model |
-| `posthaste-domain-service` | The hexagonal core: `MailService`, all port traits (`MailGateway`, `MailStore` composite, secret/config/push ports), the typed-intent outbox and overlay fold (NS1/NS2), imap planning + identities logic, cache scoring/governor, `validate_*` functions, the `BaseWrite` capability seal. | domain-model, replica-core, call-policy, observability |
+| `posthaste-vocab` | Closed IDs (`AccountId`, `MailboxId`, `ProviderId`, `LocalId`, `BlobId`, `ThreadId`, `MessageRef`, `MessageIdHeader`), typed `Keyword`, `MailboxRole`, sortable `Timestamp`, `Instant`, `Clocks`. | — |
+| `posthaste-algebra` | Message-state join-semilattice, net `Delta` composition, `residual`, `Fact`, `Version`, `RemoveAbsent`. | `posthaste-vocab` |
+| `posthaste-port` | Provider `Port` trait, `Promises`/`Tier`, `Chunk`, `Command`, `Outcome`, `Notice`, `Content`, off-pipeline body/attachment types. | `posthaste-algebra`, `posthaste-vocab` |
+| `posthaste-planner` | Patch plane, batching by residual, settlement/retirement, and the mailbox unit. | `posthaste-algebra`, `posthaste-port`, `posthaste-vocab` |
+| `posthaste-send` | Authored-message and send state machine (`Composing`, `Held`, `Sending`, `Delivered`, `Uncertain`, `Failed`). | `posthaste-port`, `posthaste-vocab` |
+| `posthaste-kernel` | Pure composition of the five kernel transactions (`user`, `ingest`, `claim`, `settle`, `restart`). | `posthaste-algebra`, `posthaste-planner`, `posthaste-port`, `posthaste-send`, `posthaste-vocab` |
 
-### 1.2 Adapter tier (native)
+### 1.2 Mail kernel — store, driver, and provider adapters
 
 | Crate | Owns | May depend on |
 |---|---|---|
-| `posthaste-store` | SQLite adapter (`DatabaseStore`, `RepairReport`): base tables (provider truth, sync-only writes), the `message_overlay` table, the `_effective` views every read goes through. Exports only what it owns — no re-exports of domain symbols. | domain-service (+model), observability |
-| `posthaste-engine` | JMAP gateway/push adapters. Routes its outbound JMAP calls through `provider-call`. | domain-service, provider-call, observability |
-| `posthaste-provider-call` | The native outbound-call envelope: the tokio/reqwest *executor* half over the `call-policy` core — the shared `reqwest::Client` pool, per-class deadlines (total timeout or between-chunks stall guard for blobs), the `Retry-After`-aware jittered retry loop, the per-account circuit breaker (`ProviderCallExecutor`). Only `engine` depends on it. | call-policy, domain-model |
-| `posthaste-imap` | IMAP gateway adapter. | domain-service, call-policy, observability |
-| `posthaste-config` | TOML config persistence (`TomlConfigRepository`, tuning schemas). | domain-service (types via domain-model) |
+| `posthaste-kernel-store` | SQLite WAL store for the base, patch, authored, and journal planes (`KernelStore`), single-writer table modules, and the SQL `view_*` layer. | `posthaste-algebra`, `posthaste-kernel`, `posthaste-planner`, `posthaste-port`, `posthaste-send`, `posthaste-vocab` |
+| `posthaste-driver` | Per-account sequential `Driver` loop over `KernelStore` and `Port`, reconnect/backoff, and `DriverHandle` / `DriverSnapshot`. | `posthaste-kernel`, `posthaste-kernel-store`, `posthaste-planner`, `posthaste-port`, `posthaste-send`, `posthaste-vocab` |
+| `posthaste-jmap` | Stateless JMAP `Port` (`JmapAdapter`, `Tier::Linearizable`) using RFC 8621 patch paths, plus off-pipeline `JmapReader` (bodies, blobs, EventSource push). | `posthaste-algebra`, `posthaste-port`, `posthaste-vocab` |
+| `posthaste-gmail` | Stateless Gmail IMAP+SMTP `Port` (`GmailAdapter`, `Tier::Versioned`, `CONDSTORE` + `X-GM-EXT-1`), plus off-pipeline `GmailReader` (`BODY.PEEK[]`, `IDLE`). | `posthaste-algebra`, `posthaste-port`, `posthaste-vocab` |
 
-### 1.3 App tier (`apps/client`)
+### 1.3 Shared domain, config, query, and telemetry
 
-The integrated app is one product in four parts, three of them crates:
+| Crate | Owns | May depend on |
+|---|---|---|
+| `posthaste-domain-model` | App-level domain models: account/app settings, smart mailboxes, automation rules, query AST, rev-log records, notifications, typed API/config errors. | `posthaste-vocab` |
+| `posthaste-observability` | Telemetry: tracing/log setup and structured log contract helpers. | — |
+| `posthaste-config` | TOML config persistence (`TomlConfigRepository`, `ConfigRepository`, `SecretStore`, snapshot/automation validation, daemon tuning). | `posthaste-domain-model`, `posthaste-observability` |
+| `posthaste-query-grammar` | Search query tokenizer + parser compiling human-readable queries into `MailQueryRule` trees. | `posthaste-domain-model` |
+
+### 1.4 App tier (`apps/client`)
 
 | Crate / part | Owns | May depend on |
 |---|---|---|
-| `posthaste-client-models` (`apps/client/models`) | The typed localhost API vocabulary shared with the frontend: query/command/event shapes. The `export-ts` bin generates the TypeScript types the frontend imports — one schema pipeline, models as the source. | domain-model |
-| `posthaste-client-backend` (`apps/client/backend`) | **The backend**: assembles the domain service over the SQLite store with the JMAP/IMAP gateways and config, and serves the localhost HTTP + SSE integration surface (queries, commands, the event stream). Runnable standalone for dev and headless use. | client-models, domain-service, store, engine, imap, config, domain-model, observability |
-| `posthaste-client-desktop` (`apps/client/desktop`) | **The desktop shell**: the Tauri app that embeds the backend in-process and hosts the frontend webview; updater/notification plumbing. Intentionally thin — client-backend, observability, and the tauri crates, nothing else. | client-backend, observability |
-| `apps/client/frontend` (TypeScript, not a crate) | **The frontend**: the React mirror — declares live queries through the client facade, renders results, posts commands; refetches on the SSE generation stream. Runs in the Tauri webview or a plain browser tab. | (talks to the backend over localhost only) |
+| `posthaste-client-models` (`apps/client/models`) | Typed localhost API vocabulary (`Query`, `Command`, `CommandAccepted`, `PendingWorkResult`, SSE events). The `export-ts` bin generates `apps/client/protocol/src/gen/`. | `posthaste-domain-model` |
+| `posthaste-client-backend` (`apps/client/backend`) | **The backend**: owns `KernelStore`, companion `AppStore` (FTS5, bodies, snooze, rev-log, address book, backfill jobs), `AccountSupervisor`, OAuth refresh, and the loopback HTTP + SSE API. | kernel crates, `posthaste-client-models`, `posthaste-config`, `posthaste-domain-model`, `posthaste-query-grammar`, `posthaste-observability` |
+| `posthaste-client-desktop` (`apps/client/desktop`) | **The desktop shell**: Tauri app embedding `posthaste-client-backend` in-process and hosting the frontend webview; updater/notification plumbing. | `posthaste-client-backend`, `posthaste-observability` |
+| `apps/client/frontend` (TypeScript) | **The frontend**: React mirror over the localhost HTTP + SSE API. | `@posthaste/protocol` (over localhost only) |
+| `apps/tools` (TypeScript) | CLI (`posthastectl`) and MCP server over the localhost HTTP + SSE API. | `@posthaste/protocol` (over localhost only) |
 
-### 1.4 Tooling tier
+### 1.5 Verification and tooling tier
 
 | Crate | Owns | May depend on |
 |---|---|---|
-| `posthaste-testkit` | Dev-only shared test support (`[dev-dependencies]` only): the disposable `Harness`, declarative TOML fixtures, `StalwartFixture`, `GmailImapFixture` (+ the `mock-gmail` dev server bin), path/port helpers. Contract: `docs/testing/L1.md`. | domain-service, store, imap, config, domain-model |
-| `posthaste-bench` | Benchmarks and the `posthaste-profile` bin. | domain-service, store, query-grammar, domain-model |
-| `posthaste-lab` | The lab daemon/tooling for dev stacks. | config |
+| `posthaste-kernel-check` | Stateright exhaustive model checker over the real `posthaste-kernel` transactions (fast CI scenarios + deep/liveness nightly scenarios). | pure kernel crates |
+| `posthaste-testkit` | Dev-only shared test support (`[dev-dependencies]` only): `Harness` (`TomlConfigRepository` + `KernelStore`), TOML fixtures, `StalwartFixture`, `GmailImapFixture` (+ `mock-gmail` bin), `TestSecretStore`. | `posthaste-algebra`, `posthaste-config`, `posthaste-domain-model`, `posthaste-kernel-store`, `posthaste-port`, `posthaste-vocab` |
+| `posthaste-bench` | Offline profiling (`posthaste-profile`) and Criterion/iai-callgrind benchmarks over `KernelStore`. | `posthaste-algebra`, `posthaste-kernel`, `posthaste-kernel-store`, `posthaste-planner`, `posthaste-port`, `posthaste-send`, `posthaste-vocab` |
+| `posthaste-lab` | Dev-stack launcher and config validator (`posthaste-lab`). | `posthaste-config` |
 
-### 1.5 Role binaries
+### 1.6 Role binaries
 
 A binary is named after the component it runs — no more, no less:
 
 | Binary | Runs | Ships from |
 |---|---|---|
-| `posthaste-client` | The desktop app: Tauri shell + embedded backend + frontend. The nightly artifact. | apps/client/desktop |
-| `posthaste-client-backend` | The backend, standalone (dev / headless / browser-tab frontend). | apps/client/backend |
+| `posthaste-client` | The desktop app: Tauri shell + embedded backend + frontend. The nightly artifact. | `apps/client/desktop` |
+| `posthaste-client-backend` | The backend, standalone (dev / headless / browser-tab frontend). | `apps/client/backend` |
 
 Tool bins (`posthaste-lab`, `posthaste-profile`, `export-ts`, `mock-gmail`)
 keep their names. Bin names are hyphenated, never underscored.
@@ -97,29 +96,26 @@ keep their names. Bin names are hyphenated, never underscored.
 ## 2. Dependency direction
 
 ```
-replica-core ─┐
-domain-model ─┼─► domain-service ─► store / engine / imap / config   (adapters)
-observability ┘         ▲                     │
-      │                 │ (engine ─► provider-call ─► call-policy)
-      ├─► query-grammar ┤                     │
-      ├─► call-policy ──┘                     ▼
-      └─► client-models ──► client-backend (apps/client) ─► client-desktop
+posthaste-vocab ─► posthaste-algebra ─► posthaste-port ─┬─► posthaste-planner ─┐
+                                                        ├─► posthaste-send ────┼─► posthaste-kernel ─► posthaste-kernel-store ─► posthaste-driver
+                                                        ├─► posthaste-jmap ────┤
+                                                        └─► posthaste-gmail ───┘
+posthaste-vocab ─► posthaste-domain-model ─┬─► posthaste-config
+                                           ├─► posthaste-query-grammar
+                                           └─► posthaste-client-models ────────┴─► posthaste-client-backend ─► posthaste-client-desktop
 ```
 
 Rules:
 
-- **No upward edges.** A vocabulary crate never depends on a service crate; a
-  service crate never depends on an adapter; nothing depends on an app crate.
-  App crates compose adapters; adapters never depend on each other (the one
-  routed edge is `engine → provider-call`, the outbound-call executor).
-- **The effect fold lives below domain.** `replica-core` stays the narrow
-  domain-free leaf; the `domain → replica-core → domain` cycle is avoided by
-  the minimal fold-state predictor. This is the **one documented exception**
-  to "split-model crates are gone": `domain-service` owns the overlay fold
-  and replica-core is its single fold engine — it survives on that edge, not
-  as a client-replica seam.
-- **One schema pipeline.** The frontend's types are generated from
-  `client-models` (`export-ts`); no second codegen path exists.
+- **No upward edges.** Pure kernel crates depend only on lower pure kernel
+  crates and the purity allowlist (`tools/check-pure.sh`). Adapters never
+  depend on `posthaste-kernel-store` or `posthaste-driver`. Nothing depends on
+  an app crate except `posthaste-client-desktop -> posthaste-client-backend`.
+- **Single-writer SQLite ownership.** Every table in `KernelStore` and
+  `AppStore` has exactly one writer module enforced by
+  `tools/check-table-writers.sh` (`tools/table-writers.map`).
+- **One schema pipeline.** The frontend and CLI/MCP types are generated from
+  `posthaste-client-models` (`export-ts`); no second codegen path exists.
 - **Testkit is dev-only.** `posthaste-testkit` appears only under
   `[dev-dependencies]`; production crates never depend on it.
 
@@ -128,8 +124,8 @@ Rules:
 | id | assertion |
 |---|---|
 | `crate-named-by-ownership` | Every crate name states what the crate owns; app crates carry the `posthaste-client-*` product prefix. |
-| `binary-named-by-component` | Every role binary is named exactly after the component it runs (§1.5); hyphenated. |
-| `no-upward-deps` | The dependency graph respects §2; adding an upward edge is a spec violation, not a Cargo.toml detail. |
-| `replica-core-single-consumer` | `replica-core` is consumed only via `domain-service` (the overlay fold); no new consumer revives it as a replication seam. |
-| `no-parallel-namespaces` | No crate re-exports another crate's public surface; the frontend's types come from the one `client-models` pipeline. |
+| `binary-named-by-component` | Every role binary is named exactly after the component it runs (§1.6); hyphenated. |
+| `no-upward-deps` | The dependency graph matches `tools/crate-graph.allow` and §2; adding an edge is a spec change. |
+| `pure-core-isolation` | The six pure kernel crates carry no I/O, clock, async runtime, or database dependencies (`tools/check-pure.sh`). |
+| `no-parallel-namespaces` | No crate re-exports another crate's public surface; the frontend's types come from the one `posthaste-client-models` pipeline. |
 | `testkit-dev-only` | `posthaste-testkit` is referenced only from `[dev-dependencies]`. |

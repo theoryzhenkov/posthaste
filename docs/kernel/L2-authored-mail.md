@@ -2,8 +2,8 @@
 title: "Authored mail (L2)"
 scope: L2
 summary: "The send unit: mail the user writes, held locally under one LocalId from the first keystroke until its Sent copy arrives in base. Covers identity, the authored state, the send machine (the only edge-triggered machine in the core), delivery evidence, retirement, the view, and the seam for a later draft-sync unit."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/kernel/L1-kernel
@@ -16,8 +16,6 @@ dependents:
 ---
 
 # Authored mail
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K5]
 
 A message the user writes is not a set change on an existing message, so it
 does not go through the planner. It is one **authored entity** in its own
@@ -70,8 +68,6 @@ scheduled time, a retry backoff, or the account coming back online, and it
 can be cancelled and edited until the driver claims it.
 
 ## 3. The send machine
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K6]
 
 `now` is the `Clocks` stamp of the transaction. "Claim" and "settle" are the
 driver's transactions ([L2-driver §2](L2-driver.md#2-the-loop)); "evidence"

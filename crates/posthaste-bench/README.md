@@ -1,8 +1,11 @@
 # posthaste-bench
 
 Profiling and regression-gating harness for PostHaste's **offline** store hot
-paths. Every workload drives `posthaste-store` through its public domain ports
+paths. Every workload drives the mail kernel's SQLite store
+(`posthaste-kernel-store`) through its public transactions and view reads
 against synthetic, deterministic fixtures — no network, no external services.
+The workload plays the provider: it answers each claimed command with an
+`Applied` / `Accepted` outcome.
 
 This crate is a workspace member but is **kept out of the default build**
 (`default-members` in the root `Cargo.toml`) and out of the main `ci.yml` Rust
@@ -13,12 +16,23 @@ harness. It is exercised by the `profile.yml` workflow instead.
 
 Defined once in [`src/workloads.rs`](src/workloads.rs) and reused by all tools:
 
-| Operation    | Store path exercised                                  |
-| ------------ | ----------------------------------------------------- |
-| `ingest`     | `apply_sync_batch` — write a batch of N messages      |
-| `list_inbox` | `list_message_page` — first inbox page, newest first  |
-| `search`     | `query_message_page_by_rule` — parsed smart-mailbox   |
-| `mutate`     | `set_keywords` — toggle a keyword on one message       |
+| Operation          | Kernel-store path exercised                                                        |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `ingest`           | `run_ingest` — the applier merges a chunk of N facts + metas into base             |
+| `view_all`         | `view_all_messages` — effective state of every message (view SQL over base+patch)  |
+| `view_window`      | `view_message` × 50 — point reads for one screenful                                |
+| `mailbox_overview` | `view_mailboxes` + `view_mailbox_counts` — the sidebar                             |
+| `mutate`           | `view_message` + `run_user` — compose a `$flagged` flip into the patch plane        |
+| `mutate_and_push`  | `mutate` + `run_claim` + `run_settle` — write-through and patch retirement         |
+| `send_cycle`       | compose → send → claim/settle → ingest Sent copy → adopting claim (authored plane) |
+| `session_loop`     | view reads, `mutate_and_push`, and delta ingest interleaved over N rounds          |
+
+The iai-callgrind gate covers `ingest`, `view_all`, `view_window`, `mutate`,
+`mutate_and_push`, and `send_cycle`.
+
+Message lists, search, and FTS are not store operations in the kernel: the
+backend evaluates them with its own SQL over the store's views
+(`apps/client/backend/src/store`), so they are out of this crate's reach.
 
 ## Techniques
 
@@ -78,8 +92,8 @@ just lab verify --tag profile --run-root target/lab/profile
 
 ## Scope and next steps
 
-Phase 1 covers `posthaste-store` offline operations only. Live IMAP/JMAP network
-operations are intentionally deferred (non-reproducible across machines). Future
-phases can add `posthaste-engine` workloads (against the existing
-`MockJmapGateway`) and `posthaste-domain` parsing/conversion paths by adding to
-`workloads.rs` and registering new benches.
+Phase 1 covers `posthaste-kernel-store` offline operations only. Live IMAP/JMAP
+network operations are intentionally deferred (non-reproducible across
+machines). Future phases can add the backend's query evaluation (lists, search,
+FTS over the kernel views) and adapter parsing paths by adding to `workloads.rs`
+and registering new benches.

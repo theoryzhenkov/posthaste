@@ -7,11 +7,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::secret::{SecretResolver, SecretStore};
 use posthaste_domain_model::{
     AccountDriver, AccountSettings, GatewayError, ProviderAuthKind, ProviderKind, ServiceError,
     TransportSecurity as DomainSecurity,
 };
-use posthaste_domain_service::{SecretResolver, SecretStore};
 use posthaste_driver::Connector;
 use posthaste_gmail::{
     GmailAdapter, GmailAuth, GmailConfig, GmailIdleSignal, GmailReader,

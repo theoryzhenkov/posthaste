@@ -7,13 +7,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use posthaste_algebra::{Delta, MessageState};
+use posthaste_config::ConfigRepository;
 use posthaste_domain_model::{
     AccountId, AutomationAction, AutomationRule, AutomationTrigger, DomainEvent, Keyword,
     MailQueryCondition, MailQueryField, MailQueryGroup, MailQueryGroupOperator, MailQueryOperator,
     MailQueryRule, MailQueryRuleNode, MailQueryValue, MailboxId, MessageSortField, SortDirection,
     EVENT_TOPIC_MESSAGE_UPDATED,
 };
-use posthaste_domain_service::ConfigRepository;
 use posthaste_kernel::UserEvent;
 use posthaste_planner::UserChange;
 use posthaste_vocab::{MessageRef, ProviderId};

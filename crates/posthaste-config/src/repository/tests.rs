@@ -2,8 +2,8 @@ use super::*;
 use posthaste_domain_model::Timestamp;
 use std::fs;
 
+use crate::ConfigRepository;
 use posthaste_domain_model::{AccountId, AccountSettings, AppSettings};
-use posthaste_domain_service::ConfigRepository;
 
 use crate::test_support::temp_root;
 

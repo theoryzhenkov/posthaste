@@ -8,13 +8,13 @@ use std::time::Duration;
 
 use posthaste_client_backend::store::BackfillStatus;
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildOptions, ConnectionInfo};
+use posthaste_config::SecretStore;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountStatus, AccountTransportSettings,
     AutomationAction, AutomationRule, AutomationTrigger, MailQueryCondition, MailQueryField,
     MailQueryGroup, MailQueryGroupOperator, MailQueryOperator, MailQueryRule, MailQueryRuleNode,
     MailQueryValue, MessageSortField, SecretRef, SecretStoreError, SortDirection,
 };
-use posthaste_domain_service::SecretStore;
 
 /// In-memory secret store so tests never touch the OS keychain.
 #[derive(Default)]

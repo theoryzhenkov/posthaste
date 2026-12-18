@@ -2,8 +2,8 @@
 title: "Backend (L1)"
 scope: L1
 summary: "The backend's internal structure: the domain service hosting the mail core over the SQLite store, provider adapters, per-account drivers, local work, events and the store generation, query evaluation, and command execution."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/architecture/L1-architecture
@@ -42,8 +42,6 @@ tests drive it against a real provider.
 
 ## 3. Provider adapters
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
-
 One port abstracts the providers ([L2-port](../kernel/L2-port.md)). Each
 adapter (JMAP for Stalwart and Fastmail, IMAP and SMTP for Gmail) turns its
 protocol into versioned facts and runs the core's commands, and declares its
@@ -54,8 +52,6 @@ driver. Each adapter enforces per-class deadlines, bounded response sizes, and
 typed failure classification into known, refused, and unknown outcomes.
 
 ## 4. The store
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K7]
 
 One SQLite database holds the planes of [L1-kernel §2](../kernel/L1-kernel.md#2-the-planes):
 base (provider truth, merged by version), the patch and authored planes
@@ -82,8 +78,6 @@ action for the case where the automatic pass has already run.
 
 ## 5. Account runtimes
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K13]
-
 Each enabled account runs one driver ([L2-driver](../kernel/L2-driver.md)),
 its push listener, and its body cache, under a supervisor that only starts
 and stops them. The driver is a sequential loop, so account state (offline,
@@ -92,8 +86,6 @@ derived from it rather than written from many sites. Enabling, disabling, or
 re-crediting an account restarts its driver; no other component notices.
 
 ## 6. Local work
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K2]
 
 Local work is the patch plane ([L2-planner](../kernel/L2-planner.md)) and the
 authored plane ([L2-authored-mail](../kernel/L2-authored-mail.md)). A mail

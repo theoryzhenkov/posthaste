@@ -7,10 +7,10 @@ use posthaste_client_models::{
     ApiErrorKind, AutomationRulePreviewQuery, AutomationRulePreviewResult,
     CreateAutomationRuleIntent, DeleteAutomationRuleIntent, UpdateAutomationRuleIntent,
 };
+use posthaste_config::{validate_automation_drafts, validate_automation_rules};
 use posthaste_domain_model::{
     AppSettings, DomainEvent, MessageSortField, SortDirection, EVENT_TOPIC_SETTINGS_UPDATED,
 };
-use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
 use super::{
     account_names_map, app_event_account_id, offload_read, ApiFailure, DEFAULT_LIST_LIMIT,

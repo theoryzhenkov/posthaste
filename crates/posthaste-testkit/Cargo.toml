@@ -2,25 +2,36 @@
 name = "posthaste-testkit"
 version = "0.1.0"
 edition = "2021"
-description = "Shared test support: disposable integration harness, a managed real-Stalwart fixture, and a mock Gmail/generic IMAP fixture. Dev-only; consumed via [dev-dependencies]."
+description = "Shared test support: disposable kernel-store integration harness, a managed real-Stalwart fixture, and a mock Gmail IMAP+SMTP fixture. Dev-only; consumed via [dev-dependencies]."
 
 [lib]
 name = "posthaste_testkit"
 path = "src/lib.rs"
 
 [dependencies]
+posthaste-algebra = { path = "../posthaste-algebra" }
 posthaste-config = { path = "../posthaste-config" }
 posthaste-domain-model = { path = "../posthaste-domain-model" }
-posthaste-domain-service = { path = "../posthaste-domain-service" }
-posthaste-imap = { path = "../posthaste-imap" }
-posthaste-store = { path = "../posthaste-store" }
+posthaste-kernel-store = { path = "../posthaste-kernel-store" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-vocab = { path = "../posthaste-vocab" }
 imap-codec = "2.0.0-alpha.7"
+lettre = { workspace = true }
+rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net"] }
 toml = { workspace = true }
+
+[dev-dependencies]
+posthaste-driver = { path = "../posthaste-driver" }
+posthaste-gmail = { path = "../posthaste-gmail" }
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab", features = ["test-support"] }
 
 [lints]
 workspace = true

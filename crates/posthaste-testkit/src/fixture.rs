@@ -11,8 +11,13 @@
 
 use std::collections::BTreeSet;
 
+use posthaste_algebra::MessageState;
+use posthaste_port::MessageMeta;
+use posthaste_vocab::{
+    BlobId, Keyword, MailboxId, MessageIdHeader, ProviderId, ThreadId, Timestamp,
+};
+
 use crate::{id, ts};
-use posthaste_domain_model::{Keyword, MailboxId, MessageId, MessageRecord, ThreadId, Timestamp};
 
 /// A parsed fixture: a set of accounts with their messages.
 #[derive(Debug, serde::Deserialize)]
@@ -39,9 +44,9 @@ pub struct FixtureAccount {
 }
 
 /// A message declared in a fixture. Every field except `id` and `mailbox`
-/// defaults to the seeded-message baseline ([`default_message`]); declaring a
+/// defaults to the seeded-message baseline ([`default_seed`]); declaring a
 /// field overrides just that field.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Default, serde::Deserialize)]
 pub struct FixtureMessage {
     pub id: String,
     pub mailbox: String,
@@ -56,7 +61,7 @@ pub struct FixtureMessage {
     #[serde(default)]
     pub received_at: Option<Timestamp>,
     #[serde(default)]
-    pub size: Option<i64>,
+    pub size: Option<u64>,
     /// Replaces the default `["$seen"]` keywords. `[]` clears them (unread).
     #[serde(default)]
     pub keywords: Option<BTreeSet<Keyword>>,
@@ -66,39 +71,46 @@ pub struct FixtureMessage {
     pub rfc_message_id: Option<String>,
 }
 
+/// One seeded message in kernel terms: its provider id, the mailbox/keyword
+/// state of its base fact, and its immutable meta.
+pub(crate) struct SeedMessage {
+    pub id: ProviderId,
+    pub state: MessageState,
+    pub meta: MessageMeta,
+}
+
 impl FixtureMessage {
-    /// Build a [`MessageRecord`] from this spec, layering overrides on the
-    /// [`default_message`] baseline.
-    pub(crate) fn into_record(self) -> MessageRecord {
-        let mut record = default_message(&self.id, &self.mailbox);
+    /// Build the kernel seed (fact state + meta) from this spec, layering
+    /// overrides on the [`default_seed`] baseline.
+    pub(crate) fn into_seed(self) -> SeedMessage {
+        let mut seed = default_seed(&self.id, &self.mailbox);
         if let Some(subject) = self.subject {
-            record.subject = Some(subject);
+            seed.meta.subject = subject;
         }
-        if let Some(from_name) = self.from_name {
-            record.from_name = Some(from_name);
-        }
-        if let Some(from_email) = self.from_email {
-            record.from_email = Some(from_email);
+        if self.from_name.is_some() || self.from_email.is_some() {
+            let name = self.from_name.as_deref().unwrap_or(DEFAULT_FROM_NAME);
+            let email = self.from_email.as_deref().unwrap_or(DEFAULT_FROM_EMAIL);
+            seed.meta.from = vec![format_address(name, email)];
         }
         if let Some(preview) = self.preview {
-            record.preview = Some(preview);
+            seed.meta.preview = preview;
         }
         if let Some(received_at) = self.received_at {
-            record.received_at = received_at;
+            seed.meta.date = received_at;
         }
         if let Some(size) = self.size {
-            record.size = size;
+            seed.meta.size = size;
         }
         if let Some(keywords) = self.keywords {
-            record.keywords = keywords;
+            seed.state.keywords = keywords;
         }
         if let Some(thread_id) = self.thread_id {
-            record.source_thread_id = id::<ThreadId>(thread_id);
+            seed.meta.thread_id = id::<ThreadId>(thread_id);
         }
         if let Some(rfc_message_id) = self.rfc_message_id {
-            record.rfc_message_id = Some(rfc_message_id);
+            seed.meta.message_id = Some(MessageIdHeader::normalize(&rfc_message_id).to_string());
         }
-        record
+        seed
     }
 }
 
@@ -127,30 +139,47 @@ pub enum FixtureError {
     UnsupportedDriver { driver: &'static str },
 }
 
+const DEFAULT_FROM_NAME: &str = "Alice";
+const DEFAULT_FROM_EMAIL: &str = "alice@example.com";
+
+/// `Name <email>`, the address form adapters store in `MessageMeta`.
+fn format_address(name: &str, email: &str) -> String {
+    format!("{name} <{email}>")
+}
+
 /// The default keyword set for a seeded message: `[$seen]` (read). Single
 /// source of truth for "a message with no declared keywords is read".
 fn default_keywords() -> BTreeSet<Keyword> {
     BTreeSet::from([Keyword::SEEN])
 }
 
-/// The seeded-message baseline: a `MessageRecord` with stable defaults that
-/// every fixture message starts from before overrides apply. Single source of
-/// truth shared by [`FixtureMessage::into_record`] and the programmatic
-/// `seed_messages` tuple helper.
-pub(crate) fn default_message(message_id: &str, mailbox_id: &str) -> MessageRecord {
-    MessageRecord {
-        subject: Some(format!("Subject {message_id}")),
-        from_name: Some("Alice".to_string()),
-        from_email: Some("alice@example.com".to_string()),
-        preview: Some("Preview".to_string()),
-        received_at: ts("2026-03-31T10:00:00Z"),
-        size: 42,
-        mailbox_ids: vec![id::<MailboxId>(mailbox_id)],
-        keywords: default_keywords(),
-        rfc_message_id: Some(format!("<{message_id}@example.test>")),
-        ..MessageRecord::blank(
-            id::<MessageId>(message_id),
-            id::<ThreadId>(format!("thread-{message_id}")),
-        )
+/// The seeded-message baseline: a base fact state plus `MessageMeta` with
+/// stable defaults that every fixture message starts from before overrides
+/// apply. Single source of truth shared by [`FixtureMessage::into_seed`] and
+/// the programmatic `seed_messages` tuple helper.
+pub(crate) fn default_seed(message_id: &str, mailbox_id: &str) -> SeedMessage {
+    SeedMessage {
+        id: id::<ProviderId>(message_id),
+        state: MessageState {
+            mailboxes: BTreeSet::from([id::<MailboxId>(mailbox_id)]),
+            keywords: default_keywords(),
+        },
+        meta: MessageMeta {
+            subject: format!("Subject {message_id}"),
+            from: vec![format_address(DEFAULT_FROM_NAME, DEFAULT_FROM_EMAIL)],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            reply_to: Vec::new(),
+            date: ts("2026-03-31T10:00:00Z"),
+            preview: "Preview".to_string(),
+            size: 42,
+            has_attachment: false,
+            thread_id: id::<ThreadId>(format!("thread-{message_id}")),
+            blob_id: id::<BlobId>(format!("blob-{message_id}")),
+            message_id: Some(format!("{message_id}@example.test")),
+            in_reply_to: None,
+            authored_local_id: None,
+        },
     }
 }

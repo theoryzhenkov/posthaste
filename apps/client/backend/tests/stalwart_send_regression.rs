@@ -1,36 +1,67 @@
-//! Regression test for the beta-blocking send-lands-in-Drafts bug: a live-JMAP
-//! send with NO prior draft (compose autosave removed) whose provider
-//! submission silently "succeeded" while the outgoing copy stayed filed in
-//! Drafts and the (same-server) recipient never received it.
+//! Regression test for the send-lands-in-Drafts bug: a live-JMAP send with NO
+//! prior draft whose provider submission must file into `Sent` and NEVER leave
+//! a lingering copy in `Drafts`.
 //!
-//! Root cause: `EmailSubmission/set`'s `onSuccessUpdateEmail` map is keyed by
-//! **EmailSubmission** id (RFC 8621 §7.5) but the send keyed it by the
-//! *Email's* creation id — an unresolvable reference the server silently
-//! ignores, so the Drafts→Sent move never applied. With the deterministic
-//! RFC5322 Message-ID (D85) stamped on the outgoing copy, the recipient-side
-//! ingest of a same-server delivery then deduplicated against that lingering
-//! Drafts copy ("Skipping duplicate message" in Stalwart), so the send
-//! vanished entirely — silently, with every method response reporting success.
-//!
-//! This test drives the REAL pipeline (outbox enqueue → flush → live JMAP
-//! gateway → Stalwart) and asserts the provider push actually happened and the
-//! outgoing record settled into SENT with nothing left in Drafts.
+//! Drives the REAL mail kernel pipeline (`UserEvent::Compose` + `SendEvent::Send`
+//! -> `posthaste-driver` -> `posthaste-jmap::JmapAdapter` -> Stalwart) and
+//! asserts that the authored entity retires cleanly onto its `Sent` copy with
+//! zero notices and nothing left in `Drafts`.
 
-use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
-use posthaste_domain_model::{
-    AccountDriver, AccountId, MessageSummary, Recipient, SendMessageRequest, SyncTrigger,
+use posthaste_domain_model::AccountDriver;
+use posthaste_driver::{Connector, Driver, DriverConfig, DriverState};
+use posthaste_jmap::{JmapAdapter, JmapAuth, JmapConfig};
+use posthaste_kernel::UserEvent;
+use posthaste_port::{
+    Checkpoint, Chunk, Command, Content, ContentHeaders, Outcome, Port, Promises, PullError, Unsent,
 };
-use posthaste_engine::LiveJmapGateway;
+use posthaste_send::{Event as SendEvent, When};
 use posthaste_testkit::{Harness, StalwartFixture};
+use posthaste_vocab::{AccountId, LocalId, MailboxRole};
 
 const SUBJECT: &str = "send regression self-send";
 
-fn copies(summaries: &[MessageSummary]) -> Vec<&MessageSummary> {
-    summaries
-        .iter()
-        .filter(|m| m.subject.as_deref() == Some(SUBJECT))
-        .collect()
+struct CountingJmap {
+    inner: JmapAdapter,
+    pulls: Arc<AtomicU64>,
+}
+
+impl Port for CountingJmap {
+    async fn pull(&mut self, from: Option<Checkpoint>) -> Result<Chunk, PullError> {
+        let chunk = self.inner.pull(from).await?;
+        self.pulls.fetch_add(1, Ordering::SeqCst);
+        Ok(chunk)
+    }
+
+    async fn execute(&mut self, command: Command) -> Result<Outcome, Unsent> {
+        self.inner.execute(command).await
+    }
+
+    fn promises(&self) -> Promises {
+        self.inner.promises()
+    }
+}
+
+struct JmapConnector {
+    config: JmapConfig,
+    pulls: Arc<AtomicU64>,
+}
+
+impl Connector for JmapConnector {
+    type Port = CountingJmap;
+
+    async fn connect(&mut self) -> Result<CountingJmap, String> {
+        let inner = JmapAdapter::connect(self.config.clone())
+            .await
+            .map_err(|err| err.to_string())?;
+        Ok(CountingJmap {
+            inner,
+            pulls: Arc::clone(&self.pulls),
+        })
+    }
 }
 
 #[tokio::test]
@@ -47,109 +78,127 @@ async fn jmap_send_without_prior_draft_settles_into_sent_and_leaves_drafts_empty
         AccountDriver::Jmap,
         stalwart.jmap_transport(),
     );
-    let gateway = LiveJmapGateway::connect(&stalwart.http_url, Some("dev"), &stalwart.password)
-        .await
-        .expect("JMAP gateway should connect");
     let account = AccountId::test("jmap-stalwart");
-    harness
-        .service
-        .sync_account(&account, SyncTrigger::Manual, &gateway, None)
-        .await
-        .expect("initial sync");
+    let pulls = Arc::new(AtomicU64::new(0));
+    let mut cfg = JmapConfig::new(
+        &stalwart.http_url,
+        JmapAuth::Basic {
+            username: "dev".to_string(),
+            password: stalwart.password.clone(),
+        },
+    );
+    cfg.sender_email = Some(stalwart.email());
+    cfg.sender_name = Some("Dev Account".to_string());
 
-    // Compose → Send with NO prior draft: exactly the shape the web client's
-    // `message.send` mutation enqueues (draft_id: None).
-    harness
-        .service
-        .enqueue_send(
-            &account,
-            SendMessageRequest {
-                from: Some(Recipient {
-                    name: Some("Dev Account".to_string()),
-                    email: stalwart.email(),
-                }),
-                to: vec![Recipient {
-                    name: Some("Dev Account".to_string()),
-                    email: stalwart.email(),
-                }],
+    let (handle, _task) = Driver::spawn(
+        account.clone(),
+        Arc::clone(&harness.store),
+        JmapConnector {
+            config: cfg,
+            pulls: Arc::clone(&pulls),
+        },
+        DriverConfig {
+            sync_interval: None,
+            ..DriverConfig::default()
+        },
+    );
+
+    // Wait for initial pull to settle.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !(pulls.load(Ordering::SeqCst) > 0 && handle.snapshot().state == DriverState::Idle) {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "initial pull timed out"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Compose + Send with no prior saved draft.
+    let local = LocalId::new("send-reg-1").expect("valid local id");
+    handle
+        .submit_user(UserEvent::Compose {
+            local: local.clone(),
+            content: Content {
+                to: vec![format!("Dev Account <{}>", stalwart.email())],
                 cc: Vec::new(),
                 bcc: Vec::new(),
                 subject: SUBJECT.to_string(),
-                body: "sent through the live JMAP gateway".to_string(),
-                ..Default::default()
+                body: "sent through the live JMAP kernel adapter".to_string(),
+                attachments: Vec::new(),
+                headers: Box::new(ContentHeaders {
+                    from: Some(format!("Dev Account <{}>", stalwart.email())),
+                    in_reply_to: None,
+                    references: None,
+                }),
             },
-        )
-        .await
-        .expect("send queues");
+        })
+        .expect("compose accepted");
+    handle
+        .submit_user(UserEvent::Send {
+            local: local.clone(),
+            event: SendEvent::Send { when: When::Now },
+        })
+        .expect("send accepted");
 
-    // The provider push: the send must EXECUTE and settle applied — nothing
-    // pending, failed, or parked afterwards.
-    harness
-        .service
-        .flush_account(&account, &gateway)
-        .await
-        .expect("send flushes");
-    let pending = harness
-        .service
-        .list_pending_operations(&account)
-        .expect("pending ops list");
-    assert!(
-        pending.is_empty(),
-        "the send op must settle applied, not linger: {:?}",
-        pending
-            .iter()
-            .map(|op| (op.kind, op.state, op.last_error.clone()))
-            .collect::<Vec<_>>()
-    );
-
-    // Pull the provider state back and assert where the outgoing copy landed.
-    // The Sent-move is part of the submission request itself, so one sync is
-    // enough for the Sent copy; give same-server inbound delivery a few rounds.
-    let mut summaries = Vec::new();
-    for _ in 0..10 {
-        harness
-            .service
-            .sync_account(&account, SyncTrigger::Manual, &gateway, None)
-            .await
-            .expect("post-send sync");
-        summaries = harness
-            .service
-            .list_messages(&account, None)
-            .expect("messages list");
-        if !copies(&summaries).is_empty() {
+    // Wait until the send executes, then pull until the Sent copy lands and
+    // retires the authored message cleanly.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(25);
+    loop {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "send did not retire cleanly; authored={:?}, notices={:?}",
+            harness.store.authored_messages(&account),
+            harness.store.notices(&account),
+        );
+        let authored = harness.store.authored_messages(&account).expect("authored");
+        if authored.is_empty() && handle.snapshot().state == DriverState::Idle {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let before = pulls.load(Ordering::SeqCst);
+        handle.request_pull();
+        while pulls.load(Ordering::SeqCst) == before && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
-    let mailboxes = harness.service.list_mailboxes(&account).expect("mailboxes");
-    let role_of = |mailbox_id: &posthaste_domain_model::MailboxId| -> String {
+    let notices = harness.store.notices(&account).expect("notices");
+    assert!(
+        notices.is_empty(),
+        "send should raise no notices: {notices:?}"
+    );
+
+    let mailboxes = harness.store.view_mailboxes(&account).expect("mailboxes");
+    let role_of = |mailbox_id: &posthaste_vocab::MailboxId| -> Option<MailboxRole> {
         mailboxes
             .iter()
-            .find(|mb| &mb.id == mailbox_id)
-            .map(|mb| {
-                mb.role
-                    .map_or_else(|| mb.name.clone(), |role| role.as_str().to_string())
-            })
-            .unwrap_or_else(|| mailbox_id.to_string())
+            .find(|mb| mb.mailbox_id.as_ref() == Some(mailbox_id))
+            .and_then(|mb| mb.role)
     };
-    let found = copies(&summaries);
+    let found: Vec<_> = harness
+        .messages(&account)
+        .into_iter()
+        .filter(|m| m.meta.subject == SUBJECT)
+        .collect();
     assert!(
         !found.is_empty(),
-        "the sent message must be visible after sync (the submission must actually happen)"
+        "the sent message must be visible in base after sync"
     );
     let mut landed_in_sent = false;
     for message in &found {
-        let labels: BTreeSet<String> = message.mailbox_ids.iter().map(&role_of).collect();
+        let roles: Vec<MailboxRole> = message
+            .state
+            .mailboxes
+            .iter()
+            .filter_map(&role_of)
+            .collect();
         assert!(
-            !labels.contains("drafts"),
-            "the sent message must NOT be filed in Drafts (was: {labels:?}) — \
-             the onSuccessUpdateEmail Drafts→Sent move must apply"
+            !roles.contains(&MailboxRole::Drafts),
+            "sent message must NOT be filed in Drafts (roles: {roles:?})"
         );
-        landed_in_sent |= labels.contains("sent");
+        landed_in_sent |= roles.contains(&MailboxRole::Sent);
     }
-    assert!(
-        landed_in_sent,
-        "the outgoing copy must settle into the Sent mailbox"
-    );
+    assert!(landed_in_sent, "outgoing copy must settle into Sent");
+
+    handle.shutdown();
 }

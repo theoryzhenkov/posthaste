@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use posthaste_client_backend::{serve, AppPaths, AppState, BuildError, BuildOptions, ServerHandle};
+use posthaste_config::SecretStore;
 use posthaste_domain_model::{
     AccountDriver, AccountId, AccountSettings, AccountStatus, AccountTransportSettings, Keyword,
     ProviderAuthKind, ProviderHint, SecretKind, SecretRef, SecretStoreError,
 };
-use posthaste_domain_service::SecretStore;
 
 /// Keychain-free secret store: no account in these tests resolves a secret.
 struct TestSecretStore;
@@ -3360,7 +3360,7 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
             "body": "held send probe",
             "inReplyTo": null, "references": null,
             "attachments": [],
-            "undoWindowSeconds": 1,
+            "undoWindowSeconds": 2,
             "sendAt": "2099-01-01T00:00:00Z"
         })
     };

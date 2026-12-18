@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use posthaste_config::SecretStore;
 use posthaste_domain_model::{SecretRef, SecretStoreError};
-use posthaste_domain_service::SecretStore;
 
 /// In-memory [`SecretStore`]: save/resolve/update/delete against a process-local
 /// map, keyed by `(kind, key)`.

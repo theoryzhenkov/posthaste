@@ -1,9 +1,9 @@
 use std::fs;
 
+use crate::{ConfigDiff, ConfigRepository, ConfigSnapshot};
 use posthaste_domain_model::{
     AccountId, AccountSettings, AppSettings, ConfigError, SmartMailbox, SmartMailboxId,
 };
-use posthaste_domain_service::{ConfigDiff, ConfigRepository, ConfigSnapshot};
 
 use crate::defaults::default_smart_mailboxes;
 use crate::schema::AppToml;

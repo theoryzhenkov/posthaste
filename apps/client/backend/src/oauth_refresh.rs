@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
+use crate::secret::{SecretCasOutcome, SecretResolver, SecretStore};
 use posthaste_domain_model::{GatewayError, ProviderAuthKind, ProviderHint, SecretRef, Timestamp};
-use posthaste_domain_service::{SecretCasOutcome, SecretResolver, SecretStore};
 use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 

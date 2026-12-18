@@ -1,11 +1,13 @@
 //! Declarative TOML fixture loader: a fixture declares accounts + messages
 //! (with field overrides); loading it creates the accounts and seeds the
-//! messages so the projection reflects the declared state.
+//! messages into the kernel store's base plane, so the view reflects the
+//! declared state.
 //!
 // spec: docs/testing/L1#declarative-fixtures
 
-use posthaste_domain_model::AccountId;
+use posthaste_config::ConfigRepository;
 use posthaste_testkit::Harness;
+use posthaste_vocab::{AccountId, Keyword, MailboxId};
 
 const FIXTURE_TOML: &str = r#"
 [[accounts]]
@@ -22,8 +24,8 @@ id = "a"
   mailbox = "inbox"
 "#;
 
-#[tokio::test]
-async fn declarative_fixture_loads_accounts_and_messages_into_the_projection() {
+#[test]
+fn declarative_fixture_loads_accounts_and_messages_into_the_view() {
     let harness = Harness::new();
     let accounts = harness
         .load_fixture_toml(FIXTURE_TOML)
@@ -31,30 +33,48 @@ async fn declarative_fixture_loads_accounts_and_messages_into_the_projection() {
 
     assert_eq!(accounts.len(), 1);
     assert_eq!(accounts[0].as_str(), "a");
+    // The account itself landed in the config repository.
+    assert!(
+        harness
+            .config
+            .get_source(&accounts[0])
+            .expect("config should read")
+            .is_some(),
+        "the declared account should be saved"
+    );
 
-    let messages = harness
-        .service
-        .list_messages(&AccountId::test("a"), None)
-        .expect("messages should list");
+    let messages = harness.messages(&AccountId::test("a"));
 
     // Both declared messages are present.
     assert_eq!(messages.len(), 2);
     // Subject overrides landed: the declared subject for m-1, the default for m-2.
-    let subjects: Vec<String> = messages.iter().filter_map(|m| m.subject.clone()).collect();
+    let subjects: Vec<&str> = messages.iter().map(|m| m.meta.subject.as_str()).collect();
     assert!(
-        subjects.contains(&"Welcome to Posthaste".to_string()),
+        subjects.contains(&"Welcome to Posthaste"),
         "declared subject override should be present; got {subjects:?}"
     );
     assert!(
-        subjects.contains(&"Subject m-2".to_string()),
+        subjects.contains(&"Subject m-2"),
         "default subject should still apply when unset; got {subjects:?}"
     );
     // Keyword overrides landed: m-1 is flagged (declared), m-2 is not (default).
     let flagged = messages
         .iter()
-        .find(|m| m.subject.as_deref() == Some("Welcome to Posthaste"))
+        .find(|m| m.meta.subject == "Welcome to Posthaste")
         .expect("m-1 should be present");
-    assert!(flagged.is_flagged, "declared $flagged keyword should apply");
+    assert!(
+        flagged.state.keywords.contains(&Keyword::FLAGGED),
+        "declared $flagged keyword should apply"
+    );
+    let plain = messages
+        .iter()
+        .find(|m| m.meta.subject == "Subject m-2")
+        .expect("m-2 should be present");
+    assert_eq!(
+        plain.state.keywords,
+        Keyword::test_set(["$seen"]),
+        "an undeclared keyword set defaults to read"
+    );
 }
 
 const UNREAD_FIXTURE_TOML: &str = r#"
@@ -72,28 +92,70 @@ id = "a"
   keywords = []
 "#;
 
-#[tokio::test]
-async fn fixture_unread_message_is_counted_in_mailbox_summary() {
-    // A message without `$seen` is unread; the mailbox summary's unread count
-    // must reflect it (the store derives unread from message keywords on read).
+#[test]
+fn fixture_unread_message_is_counted_in_the_mailbox_view() {
+    // A message without `$seen` is unread; the mailbox's view must show both
+    // messages and exactly one of them unread.
     let harness = Harness::new();
     let accounts = harness
         .load_fixture_toml(UNREAD_FIXTURE_TOML)
         .expect("fixture should load");
+    let inbox = MailboxId::test("inbox");
 
+    // The seeded inbox is a real mailbox in base, with its role parsed.
     let mailboxes = harness
-        .service
-        .list_mailboxes(&accounts[0])
-        .expect("mailboxes should list");
-    // The seeded inbox is the only mailbox with 2 messages.
-    let inbox = mailboxes
-        .iter()
-        .find(|m| m.total_emails == 2)
-        .expect("seeded inbox with 2 messages should be present");
-    assert_eq!(inbox.total_emails, 2);
+        .store
+        .view_mailboxes(&accounts[0])
+        .expect("mailboxes should load");
+    assert_eq!(mailboxes.len(), 1, "only the seeded inbox: {mailboxes:#?}");
+    assert_eq!(mailboxes[0].mailbox_id.as_ref(), Some(&inbox));
+    assert_eq!(mailboxes[0].role, Some(posthaste_vocab::MailboxRole::Inbox));
+
+    let counts = harness
+        .store
+        .view_mailbox_counts(&accounts[0])
+        .expect("counts should load");
     assert_eq!(
-        inbox.unread_emails, 1,
-        "the unread (no $seen) message should count; got unread={} on {:?}",
-        inbox.unread_emails, inbox
+        counts.get(&inbox),
+        Some(&2),
+        "both messages are in the inbox"
+    );
+
+    let unread: Vec<String> = harness
+        .messages_in(&accounts[0], &inbox)
+        .into_iter()
+        .filter(|m| !m.state.keywords.contains(&Keyword::SEEN))
+        .map(|m| m.id.into_string())
+        .collect();
+    assert_eq!(
+        unread,
+        vec!["m-unread".to_string()],
+        "exactly the message without $seen is unread"
+    );
+}
+
+#[test]
+fn reseeding_a_message_replaces_its_state_and_programmatic_seeds_use_the_baseline() {
+    let harness = Harness::new();
+    let account = AccountId::test("a");
+
+    harness.seed_messages(&account, &[("m-1", "inbox"), ("m-2", "archive")]);
+    let seeded = harness.messages(&account);
+    assert_eq!(seeded.len(), 2);
+    assert_eq!(seeded[0].meta.subject, "Subject m-1");
+    assert_eq!(
+        seeded[0].meta.from,
+        vec!["Alice <alice@example.com>".to_string()]
+    );
+
+    // A later seed of the same id wins (linearizable arrival order).
+    harness.seed_messages(&account, &[("m-1", "archive")]);
+    let archive = harness.messages_in(&account, &MailboxId::test("archive"));
+    assert_eq!(archive.len(), 2, "m-1 moved to archive beside m-2");
+    assert!(
+        harness
+            .messages_in(&account, &MailboxId::test("inbox"))
+            .is_empty(),
+        "the re-seed replaced m-1's mailboxes"
     );
 }

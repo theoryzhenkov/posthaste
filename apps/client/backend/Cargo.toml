@@ -3,22 +3,17 @@ name = "posthaste-client-backend"
 version = "0.1.0"
 edition = "2021"
 
-# The client's backend: the domain service over the SQLite store with
-# per-account provider runtimes, serving the loopback API — typed queries
-# evaluated fresh over the effective views, typed commands feeding the
-# outbox, the generation-stamped SSE event stream, and blob downloads.
-#
-# DEPENDENCY ALLOWLIST: the domain core + `models` + the HTTP stack, nothing
-# else. Note: posthaste-domain-service itself depends on posthaste-replica-core
-# (its message-fold predictor), so replica-core rides along with every
-# domain-service consumer.
+# The client's backend: the mail kernel store and companion app store over one
+# WAL SQLite database with per-account kernel drivers, serving the loopback
+# API — typed queries evaluated fresh over the kernel view, typed commands
+# feeding kernel transactions, the generation-stamped SSE event stream, and
+# blob downloads.
 
 [dependencies]
 posthaste-algebra = { path = "../../../crates/posthaste-algebra" }
 posthaste-client-models = { path = "../models" }
 posthaste-config = { path = "../../../crates/posthaste-config" }
 posthaste-domain-model = { path = "../../../crates/posthaste-domain-model" }
-posthaste-domain-service = { path = "../../../crates/posthaste-domain-service" }
 posthaste-driver = { path = "../../../crates/posthaste-driver" }
 posthaste-gmail = { path = "../../../crates/posthaste-gmail" }
 posthaste-jmap = { path = "../../../crates/posthaste-jmap" }
@@ -57,9 +52,6 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 posthaste-domain-model = { path = "../../../crates/posthaste-domain-model", features = ["test-support"] }
-posthaste-engine = { path = "../../../crates/posthaste-engine" }
-posthaste-imap = { path = "../../../crates/posthaste-imap" }
-posthaste-store = { path = "../../../crates/posthaste-store" }
 posthaste-testkit = { path = "../../../crates/posthaste-testkit" }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }

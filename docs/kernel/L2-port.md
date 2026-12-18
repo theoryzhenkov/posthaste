@@ -2,8 +2,8 @@
 title: "Provider port (L2)"
 scope: L2
 summary: "The one general seam of the mail core: what every provider adapter promises and implements. Covers pull and execute, the promises (stable identity, ordering, honest outcomes, complete listings, sent evidence, ensure semantics), the ordering tiers, facts and header projection, the applier, commands and outcomes, and the JMAP and Gmail adapter strategies."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/kernel/L1-kernel
@@ -17,8 +17,6 @@ dependents:
 ---
 
 # Provider port
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
 
 The port is where provider differences stop. Each adapter translates one
 protocol into versioned facts on the way in and runs the core's commands on
@@ -121,8 +119,6 @@ and a new message.
 
 ## 5. The applier
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
-
 The applier is the only writer of base. For each chunk, in one write
 transaction, it:
 
@@ -188,8 +184,6 @@ outcome: `execute` is not called while the account is unreachable
 
 ### JMAP (Stalwart, Fastmail)
 
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
-
 - **Tier:** linearizable.
 - **Identity:** Email and Mailbox ids, stable across mailbox changes
   (RFC 8621). A thread merge re-creates ids; that arrives as gone plus new.
@@ -203,8 +197,6 @@ outcome: `execute` is not called while the account is unreachable
   adapter destroys the email it created before answering.
 
 ### Gmail (IMAP and SMTP)
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K11]
 
 - **Tier:** versioned, by `MODSEQ` (CONDSTORE).
 - **Identity:** `X-GM-MSGID`; threads by `X-GM-THRID`.

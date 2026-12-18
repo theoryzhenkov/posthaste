@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::Path;
 
+use crate::{validate_snapshot, ConfigSnapshot};
 use posthaste_domain_model::{AccountSettings, ConfigError, SmartMailbox};
-use posthaste_domain_service::{validate_snapshot, ConfigSnapshot};
 
 use crate::atomic::atomic_write;
 use crate::schema::{AppToml, SmartMailboxToml, SourceToml};

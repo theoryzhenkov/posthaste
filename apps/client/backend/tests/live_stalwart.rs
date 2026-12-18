@@ -983,7 +983,7 @@ async fn live_backend_backfills_an_automation_rule_over_seeded_mail() {
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     let mut tagged_total = 0;
     let mut update_events = 0;
-    while tagged_total < expected {
+    while tagged_total < expected || update_events == 0 {
         assert!(
             Instant::now() < deadline,
             "the backfill never tagged all {expected} messages (at {tagged_total} when the deadline passed)"

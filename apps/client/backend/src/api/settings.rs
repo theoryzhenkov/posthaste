@@ -3,10 +3,10 @@
 //! is representable in it.
 
 use posthaste_client_models::{AppSettingsQuery, AppSettingsResult, UpdateSettingsIntent};
+use posthaste_config::{validate_automation_drafts, validate_automation_rules};
 use posthaste_domain_model::{
     AppSettings, ComposeSettings, DomainEvent, EVENT_TOPIC_SETTINGS_UPDATED,
 };
-use posthaste_domain_service::{validate_automation_drafts, validate_automation_rules};
 
 use super::{app_event_account_id, offload_read, ApiFailure};
 use crate::AppState;

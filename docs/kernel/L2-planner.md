@@ -2,8 +2,8 @@
 title: "Planner and patch plane (L2)"
 scope: L2
 summary: "How changes to existing mail reach the provider: one net patch per message composed from user actions, the view as base plus patch, the planner that turns residuals into batched commands at claim time, write-through of known outcomes, retirement, and the mailbox unit for online-only mailbox management."
-modified: 2026-12-15
-reviewed: 2026-12-15
+modified: 2026-12-18
+reviewed: 2026-12-18
 state: draft
 depends:
   - path: docs/kernel/L1-kernel
@@ -16,8 +16,6 @@ dependents:
 ---
 
 # Planner and patch plane
-
-[::state planned plan=docs/eph/DEVIATION-L2-kernel#K8]
 
 Every change the user makes to existing mail is a `Delta` on one or more
 messages. The planner keeps one net patch per message, shows it through the

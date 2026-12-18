@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-# Profiling and benchmarking harness for PostHaste's offline hot paths.
+# Profiling and benchmarking harness for PostHaste's offline hot paths: the
+# mail kernel's SQLite store (ingest, view reads, user/claim/settle).
 #
 # This crate is intentionally kept out of the default workspace build
 # (see `default-members` in the root Cargo.toml) because it pulls heavy,
@@ -20,17 +21,19 @@ name = "posthaste-profile"
 path = "src/main.rs"
 
 [dependencies]
-posthaste-domain-model = { path = "../posthaste-domain-model" }
-posthaste-domain-service = { path = "../posthaste-domain-service" }
-posthaste-query-grammar = { path = "../posthaste-query-grammar" }
-posthaste-store = { path = "../posthaste-store" }
+posthaste-algebra = { path = "../posthaste-algebra" }
+posthaste-kernel = { path = "../posthaste-kernel" }
+posthaste-kernel-store = { path = "../posthaste-kernel-store" }
+posthaste-planner = { path = "../posthaste-planner" }
+posthaste-port = { path = "../posthaste-port" }
+posthaste-send = { path = "../posthaste-send" }
+posthaste-vocab = { path = "../posthaste-vocab" }
 anyhow = "1"
 pprof = { version = "0.15", features = ["flamegraph", "protobuf-codec"] }
 dhat = "0.3"
 tempfile = "3"
 
 [dev-dependencies]
-posthaste-domain-model = { path = "../posthaste-domain-model", features = ["test-support"] }
 criterion = { version = "0.8", features = ["html_reports"] }
 iai-callgrind = "0.16"
 
