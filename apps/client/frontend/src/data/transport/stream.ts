@@ -53,7 +53,7 @@ export function useStreamInvalidation(): void {
   }, [client, queryClient])
 }
 
-/** Subscribes to domain-event prompts (`message.updated`, `operation.settled`,
+/** Subscribes to domain-event prompts (`message.updated`, `account.updated`,
  * `*`). Reactions may notify, toast, or focus a refetch — the payload itself
  * is never written into anything the UI renders from. */
 export function useDomainEvent(

@@ -6,4 +6,4 @@
  * [`posthaste_domain_model::ALL_EVENT_TOPICS`] entry (drift-checked by
  * `tests/event_kind_drift.rs`).
  */
-export type DomainEventKind = "sync.completed" | "sync.failed" | "settings.updated" | "config.reloaded" | "smart_mailbox.created" | "smart_mailbox.updated" | "smart_mailbox.deleted" | "smart_mailbox.reset" | "message.updated" | "message.body_cached" | "mailbox.updated" | "account.updated" | "account.created" | "account.deleted" | "account.status_changed" | "push.connected" | "push.disconnected" | "operation.settled" | "operation.dispatch_uncertain" | "rule.fired" | "rule.delivery.failed";
+export type DomainEventKind = "sync.completed" | "sync.failed" | "settings.updated" | "config.reloaded" | "smart_mailbox.created" | "smart_mailbox.updated" | "smart_mailbox.deleted" | "smart_mailbox.reset" | "message.updated" | "message.body_cached" | "mailbox.updated" | "account.updated" | "account.created" | "account.deleted" | "account.status_changed" | "push.connected" | "push.disconnected";

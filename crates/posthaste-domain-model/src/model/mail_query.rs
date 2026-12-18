@@ -18,7 +18,6 @@ use super::*;
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailQueryGroupOperator {
     All,
     Any,
@@ -29,7 +28,6 @@ pub enum MailQueryGroupOperator {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailQueryField {
     SourceId,
     SourceName,
@@ -84,7 +82,6 @@ pub enum MailQueryField {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailQueryOperator {
     Equals,
     In,
@@ -130,7 +127,6 @@ pub enum MailQueryOperator {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailQueryValue {
     String(String),
     Strings(Vec<String>),
@@ -148,7 +144,6 @@ pub enum MailQueryValue {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum DateValue {
     /// An absolute RFC3339 instant, compared against `received_at` as stored
     /// (the same literal comparison legacy bare-string dates always used).
@@ -164,7 +159,6 @@ pub enum DateValue {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum DateUnit {
     Minutes,
     Hours,
@@ -178,14 +172,12 @@ pub enum DateUnit {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailQueryGroup {
     pub operator: MailQueryGroupOperator,
     pub negated: bool,
     // Break the MailQueryGroup -> MailQueryRuleNode -> MailQueryGroup
     // schema cycle so utoipa's component collector does not recurse infinitely.
     // The emitted schema still references MailQueryRuleNode by `$ref`.
-    #[cfg_attr(feature = "openapi", schema(no_recursion))]
     pub nodes: Vec<MailQueryRuleNode>,
 }
 
@@ -194,7 +186,6 @@ pub struct MailQueryGroup {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailQueryCondition {
     pub field: MailQueryField,
     pub operator: MailQueryOperator,
@@ -207,7 +198,6 @@ pub struct MailQueryCondition {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailQueryRuleNode {
     Group(MailQueryGroup),
     Condition(MailQueryCondition),
@@ -218,7 +208,6 @@ pub enum MailQueryRuleNode {
 /// @spec docs/L1-accounts#condition-fields-and-operators
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailQueryRule {
     pub root: MailQueryGroup,
 }

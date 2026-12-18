@@ -186,8 +186,7 @@ pub fn query_schema_document() -> QuerySchemaDocument {
     QuerySchemaDocument { fields }
 }
 
-/// Pretty JSON for the committed `query-schema.json` artifact (trailing newline,
-/// mirroring the openapi/asyncapi contract artifacts).
+/// Pretty JSON representation of the query schema document (trailing newline).
 pub fn query_schema_json() -> String {
     let mut json = serde_json::to_string_pretty(&query_schema_document())
         .expect("query schema document should serialize");

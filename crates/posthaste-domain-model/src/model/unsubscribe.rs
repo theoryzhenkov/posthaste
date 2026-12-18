@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 /// @spec docs/L1-api#conversations-and-messages
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ListUnsubscribe {
     /// First valid `https:` target from the header, if any. Guaranteed by the
     /// parser to be an ASCII https URL with no userinfo and a non-IP-literal

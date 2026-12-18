@@ -66,7 +66,7 @@ through queries when completeness matters.
 
 Filters (client-side):
   --kind <kind>       Only events of this kind (e.g. message.updated,
-                      sync.completed, operation.settled)
+                      sync.completed, account.updated)
   --account <id>      Only events for this account
   --mailbox <id>      Only events for this mailbox
   --generation-only   Liveness mode: emit {generation} for every message

@@ -271,9 +271,7 @@ fn user_version(db_path: &Path) -> i64 {
 /// untouched.
 ///
 /// The reverse direction (a database stamped by a NEWER build) is refused by
-/// the store's downgrade guard without touching the file -- covered by
-/// posthaste-store's schema_version test
-/// `downgrade_guard_refuses_a_newer_database_without_resetting_it`.
+/// the store's downgrade guard without touching the file.
 #[tokio::test]
 async fn older_schema_database_is_reset_through_assemble() {
     let dir = tempfile::tempdir().unwrap();

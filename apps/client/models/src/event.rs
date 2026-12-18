@@ -66,14 +66,6 @@ pub enum DomainEventKind {
     PushConnected,
     #[serde(rename = "push.disconnected")]
     PushDisconnected,
-    #[serde(rename = "operation.settled")]
-    OperationSettled,
-    #[serde(rename = "operation.dispatch_uncertain")]
-    OperationDispatchUncertain,
-    #[serde(rename = "rule.fired")]
-    RuleFired,
-    #[serde(rename = "rule.delivery.failed")]
-    RuleDeliveryFailed,
 }
 
 impl DomainEventKind {
@@ -97,10 +89,6 @@ impl DomainEventKind {
         Self::AccountStatusChanged,
         Self::PushConnected,
         Self::PushDisconnected,
-        Self::OperationSettled,
-        Self::OperationDispatchUncertain,
-        Self::RuleFired,
-        Self::RuleDeliveryFailed,
     ];
 }
 

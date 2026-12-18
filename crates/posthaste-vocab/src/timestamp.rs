@@ -24,8 +24,6 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 /// @spec docs/L1-sync#sqlite-schema
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "openapi", schema(value_type = String, format = DateTime))]
 pub struct Timestamp(OffsetDateTime);
 
 /// Why a string or value is not a [`Timestamp`].

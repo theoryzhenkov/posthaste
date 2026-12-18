@@ -8,12 +8,9 @@
 //! using the one tokenizer this crate owns — there is no second tokenizer
 //! (D28).
 //!
-//! Extracted out of `posthaste-domain-service` (RFC-L2-scripting §7 ruling 4)
-//! so both smart mailboxes (domain-service) and the rules engine's WHEN-clause
-//! grammar (a later unit) consume the same parser without the rules engine
-//! dragging in domain-service. Depends on `posthaste-domain-model` only (the
-//! `MailQueryRule`/node output types live there) and is wasm-pure: no
-//! tokio, no http, nothing that would break a wasm32 target build.
+//! Shared by smart mailboxes and automation rules. Depends on
+//! `posthaste-domain-model` only (the `MailQueryRule`/node output types live
+//! there) and is wasm-pure: no tokio, no http.
 
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};

@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Appearance {
     pub mode: Option<ThemeMode>,
     /// Theme identifier. Free-form (not an enum) so user-created themes are
@@ -35,7 +34,6 @@ pub struct Appearance {
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ThemeColors {
     /// Accent color hue (0–360).
     pub accent_hue: Option<u32>,
@@ -54,7 +52,6 @@ pub struct ThemeColors {
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum ThemeMode {
     Light,
     Dark,
@@ -66,7 +63,6 @@ pub enum ThemeMode {
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum UiDensity {
     Compact,
     Cozy,
@@ -78,7 +74,6 @@ pub enum UiDensity {
 ///
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct GlassTheme {
     pub blooms: Vec<GlassBloom>,
 }
@@ -87,7 +82,6 @@ pub struct GlassTheme {
 ///
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct GlassBloom {
     pub id: String,
     pub hue: u32,

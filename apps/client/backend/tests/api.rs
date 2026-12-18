@@ -2090,9 +2090,68 @@ async fn oauth_refresh_failure_surfaces_as_auth_error_through_the_accounts_query
 // ---------------------------------------------------------------------------
 
 use posthaste_domain_model::{
-    ListUnsubscribe, MailboxId, MailboxRecord, MailboxRole, MessageId, MessageRecord, Recipient,
-    ThreadId,
+    BlobId, ListUnsubscribe, MailboxId, MailboxRole, MessageId, Recipient, ThreadId,
 };
+
+struct MailboxRecord {
+    id: MailboxId,
+    name: String,
+    role: Option<MailboxRole>,
+}
+
+struct MessageRecord {
+    id: MessageId,
+    source_thread_id: ThreadId,
+    remote_blob_id: Option<BlobId>,
+    subject: Option<String>,
+    from_name: Option<String>,
+    from_email: Option<String>,
+    to: Vec<Recipient>,
+    cc: Vec<Recipient>,
+    bcc: Vec<Recipient>,
+    reply_to: Vec<Recipient>,
+    preview: Option<String>,
+    received_at: Timestamp,
+    has_attachment: bool,
+    size: i64,
+    mailbox_ids: Vec<MailboxId>,
+    keywords: std::collections::BTreeSet<Keyword>,
+    body_html: Option<String>,
+    body_text: Option<String>,
+    raw_mime: Option<String>,
+    rfc_message_id: Option<String>,
+    in_reply_to: Option<String>,
+    list_unsubscribe: Option<ListUnsubscribe>,
+}
+
+impl MessageRecord {
+    fn blank(id: MessageId, source_thread_id: ThreadId) -> Self {
+        Self {
+            id,
+            source_thread_id,
+            remote_blob_id: None,
+            subject: None,
+            from_name: None,
+            from_email: None,
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            reply_to: Vec::new(),
+            preview: None,
+            received_at: Timestamp::UNIX_EPOCH,
+            has_attachment: false,
+            size: 0,
+            mailbox_ids: Vec::new(),
+            keywords: std::collections::BTreeSet::new(),
+            body_html: None,
+            body_text: None,
+            raw_mime: None,
+            rfc_message_id: None,
+            in_reply_to: None,
+            list_unsubscribe: None,
+        }
+    }
+}
 
 /// Create a plain (disabled) account over HTTP and hand back its id.
 async fn create_plain_account(server: &TestServer, command_id: &str, name: &str) -> AccountId {
@@ -2129,8 +2188,6 @@ fn mailbox_record(id: &str, name: &str, role: Option<MailboxRole>) -> MailboxRec
         id: MailboxId::test(id),
         name: name.to_string(),
         role,
-        unread_emails: 0,
-        total_emails: 0,
     }
 }
 

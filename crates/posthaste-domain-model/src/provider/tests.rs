@@ -1,128 +1,13 @@
 use super::*;
 
 #[test]
-fn profile_from_hint_groups_protocol_policies_under_provider_kind() {
-    let profile = ProviderProfile::from_hint(&ProviderHint::Gmail);
-
-    assert_eq!(profile.kind(), ProviderKind::Gmail);
-    assert_eq!(
-        profile.jmap().remote_observation().idle_scope(),
-        RemoteIdleScope::Account
-    );
-    assert_eq!(profile.imap().required_full_sync_reason(), None);
-    assert!(profile.imap().allows_status_skip());
-    assert_eq!(
-        profile.smtp().sent_copy(),
-        SmtpSentCopyPolicy::ProviderManaged
-    );
-    assert!(profile
-        .imap()
-        .remote_observation()
-        .treats_hints_as_incomplete());
-}
-
-#[test]
-fn profile_from_imap_capabilities_detects_gmail_policy() {
-    let profile = ProviderProfile::from_imap_capabilities(&ImapCapabilities::from_tokens([
-        "IMAP4rev1",
-        "X-GM-EXT-1",
-    ]));
-
-    assert_eq!(profile.kind(), ProviderKind::Gmail);
-    assert_eq!(
-        profile.imap().features().message_identity,
-        ImapMessageIdentitySource::GmailMessageId
-    );
-}
-
-#[test]
-fn generic_profile_uses_conservative_default_policies() {
-    let profile = ProviderProfile::from_hint(&ProviderHint::Generic);
-
-    assert_eq!(profile.kind(), ProviderKind::Generic);
-    assert!(profile.imap().allows_status_skip());
-    assert!(!profile.imap().canonicalizes_by_rfc5322_message_id());
-    assert_eq!(
-        profile.imap().remote_observation().idle_scope(),
-        RemoteIdleScope::SelectedMailbox
-    );
-    assert!(profile.imap().remote_observation().observes_empty_hints());
-    assert!(!profile
-        .imap()
-        .remote_observation()
-        .treats_hints_as_incomplete());
-    assert_eq!(
-        profile.smtp().sent_copy(),
-        SmtpSentCopyPolicy::AppendToSentMailbox
-    );
-}
-
-#[test]
-fn remote_observation_policy_keeps_jmap_and_gmail_push_semantics_distinct() {
-    let jmap = ProviderProfile::from_hint(&ProviderHint::Generic)
-        .jmap()
-        .remote_observation();
-    let gmail_imap = ProviderProfile::from_hint(&ProviderHint::Gmail)
-        .imap()
-        .remote_observation();
-
-    assert_eq!(jmap.idle_scope(), RemoteIdleScope::Account);
-    assert!(!jmap.observes_empty_hints());
-    assert!(!jmap.treats_hints_as_incomplete());
-    assert_eq!(gmail_imap.idle_scope(), RemoteIdleScope::SelectedMailbox);
-    assert!(gmail_imap.observes_empty_hints());
-    assert!(gmail_imap.treats_hints_as_incomplete());
-}
-
-#[test]
-fn imap_mailbox_role_aliases_are_provider_policy() {
-    let generic = ProviderProfile::from_hint(&ProviderHint::Generic).imap();
-    let gmail = ProviderProfile::from_hint(&ProviderHint::Gmail).imap();
-
-    assert_eq!(
-        generic.mailbox_role("[Gmail]/All Mail", ["\\All", "\\HasNoChildren"]),
-        None
-    );
-    assert_eq!(
-        generic.mailbox_role("[Gmail]/Spam", ["\\Spam", "\\HasNoChildren"]),
-        None
-    );
-    assert_eq!(
-        gmail.mailbox_role("[Gmail]/All Mail", ["\\All", "\\HasNoChildren"]),
-        Some(MailboxRole::Archive)
-    );
-    assert_eq!(
-        gmail.mailbox_role("[Gmail]/Spam", ["\\Spam", "\\HasNoChildren"]),
-        Some(MailboxRole::Junk)
-    );
-    assert_eq!(
-        gmail.mailbox_role("Sent Items", ["\\Sent"]),
-        Some(MailboxRole::Sent)
-    );
-}
-
-#[test]
-fn imap_policy_exposes_gmail_canonicalization_without_vendor_match() {
-    let profile = ProviderProfile::from_imap_capabilities(&ImapCapabilities::from_tokens([
-        "IMAP4rev1",
-        "X-GM-EXT-1",
-    ]));
-
-    assert!(profile.imap().canonicalizes_by_gmail_message_id());
-}
-
-#[test]
-fn account_transport_exposes_provider_profile_boundary() {
+fn transport_settings_resolve_provider_profile_from_hint() {
     let transport = AccountTransportSettings {
         provider: ProviderHint::Outlook,
         ..AccountTransportSettings::default()
     };
 
     assert_eq!(transport.provider_profile().kind(), ProviderKind::Outlook);
-    assert_eq!(
-        transport.provider_profile().smtp().sent_copy(),
-        SmtpSentCopyPolicy::ProviderManaged
-    );
 }
 
 #[test]

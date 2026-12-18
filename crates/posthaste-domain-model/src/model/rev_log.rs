@@ -1,10 +1,8 @@
 use super::*;
 
-/// One reversible-operation step in the per-account `rev_log` — the Phase 2
-/// server-authoritative undo/redo log. The `diff` is a `MessageChangeDiff`
-/// JSON, opaque at this layer: the semantics live in `posthaste-replica-core` /
-/// the client. The store holds it as JSON text; the `RevLog` synced view mirrors
-/// it to every device.
+/// One reversible-operation step in the per-account `rev_log`. The `diff` is a
+/// `MessageChangeDiff` JSON, opaque at this layer: the backend app store holds
+/// it as JSON text and the client mirrors it via `RevLog` queries.
 ///
 /// @spec docs/eph/DESIGN-L2-undo-redo-revlog-contract
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

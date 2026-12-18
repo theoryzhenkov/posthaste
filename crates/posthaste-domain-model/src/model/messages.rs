@@ -5,7 +5,6 @@ use super::*;
 /// @spec docs/L1-sync#sync-loop
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RawMessageRef {
     pub path: String,
     pub sha256: String,
@@ -19,7 +18,6 @@ pub struct RawMessageRef {
 /// @spec docs/L1-api#navigation
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailboxSummary {
     pub id: MailboxId,
     pub name: String,
@@ -33,7 +31,6 @@ pub struct MailboxSummary {
 /// @spec docs/L1-api#conversations-and-messages
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MessageSummary {
     pub id: MessageId,
     pub source_id: AccountId,
@@ -110,7 +107,6 @@ pub struct MessageSummary {
 /// @spec docs/L1-api#cursor-pagination
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MessageSortField {
     #[default]
     Date,
@@ -121,9 +117,16 @@ pub enum MessageSortField {
     Attachment,
 }
 
+/// Sort direction for message lists.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SortDirection {
+    Asc,
+    #[default]
+    Desc,
+}
+
 /// Opaque seek-pagination cursor for message lists.
-///
-/// @spec docs/L1-api#cursor-pagination
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageCursor {
@@ -133,8 +136,6 @@ pub struct MessageCursor {
 }
 
 /// A single page of message summaries with an optional cursor for the next page.
-///
-/// @spec docs/L1-api#cursor-pagination
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessagePage {
@@ -142,63 +143,9 @@ pub struct MessagePage {
     pub next_cursor: Option<MessageCursor>,
 }
 
+/// Full message attachment metadata returned by the message detail endpoint.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct ConversationRef {
-    pub conversation_id: ConversationId,
-    pub conversation_token: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct MessageSummaryState {
-    #[serde(flatten)]
-    pub summary: MessageSummary,
-    pub conversation_ref: ConversationRef,
-    pub body_token: Option<String>,
-    pub attachment_token: Option<String>,
-}
-
-impl MessageSummaryState {
-    pub fn from_summary(summary: MessageSummary) -> Self {
-        let conversation_token = format!("conversation:{}", summary.conversation_id.as_str());
-        Self {
-            conversation_ref: ConversationRef {
-                conversation_id: summary.conversation_id.clone(),
-                conversation_token,
-            },
-            summary,
-            body_token: None,
-            attachment_token: None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct MessageChangeAssertion {
-    pub before: Option<MessageSummaryState>,
-    pub after: Option<MessageSummaryState>,
-}
-
-impl MessageChangeAssertion {
-    pub fn after(summary: MessageSummary) -> Self {
-        Self {
-            before: None,
-            after: Some(MessageSummaryState::from_summary(summary)),
-        }
-    }
-}
-
-/// Full message including sanitized body content, returned by message detail endpoint.
-///
-/// @spec docs/L1-api#message-body-sanitization
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MessageAttachment {
     pub id: String,
     pub blob_id: BlobId,
@@ -216,7 +163,6 @@ pub struct MessageAttachment {
 /// @spec docs/L1-api#message-body-sanitization
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MessageDetail {
     #[serde(flatten)]
     pub summary: MessageSummary,
@@ -246,7 +192,6 @@ pub struct ThreadView {
 /// @spec docs/L1-sync#event-propagation
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MessageChangeFlags {
     pub keywords: bool,
     pub mailboxes: bool,
@@ -265,7 +210,6 @@ pub struct MessageChangeFlags {
 /// @spec docs/L1-sync#event-propagation
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MessageUpdatedPayload {
     pub message_id: MessageId,
     pub source_thread_id: ThreadId,

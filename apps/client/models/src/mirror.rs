@@ -53,10 +53,6 @@ mirror_string_id!(
     BlobId
 );
 mirror_string_id!(
-    /// Twin of [`posthaste_domain_model::OperationId`].
-    OperationId
-);
-mirror_string_id!(
     /// Twin of [`posthaste_domain_model::SmartMailboxId`].
     SmartMailboxId
 );
@@ -189,13 +185,6 @@ pub struct SetKeywordsCommand {
     pub remove: Vec<String>,
 }
 
-/// Twin of [`posthaste_domain_model::ReplaceMailboxesCommand`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReplaceMailboxesCommand {
-    pub mailbox_ids: Vec<MailboxId>,
-}
-
 /// Twin of [`posthaste_domain_model::SendMessageAttachment`].
 #[derive(Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -227,38 +216,6 @@ pub struct SendMessageRequest {
     #[serde(default)]
     #[ts(optional)]
     pub undo_window_seconds: Option<u32>,
-}
-
-/// Twin of [`posthaste_domain_model::OperationKind`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationKind {
-    SetKeywords,
-    ReplaceMailboxes,
-    Destroy,
-    DraftCreate,
-    DraftUpdate,
-    DraftDelete,
-    Send,
-}
-
-/// Twin of [`posthaste_domain_model::OperationState`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationState {
-    Pending,
-    Inflight,
-    Applied,
-    Failed,
-    DispatchUncertain,
-}
-
-/// Twin of [`posthaste_domain_model::OperationEntityKind`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationEntityKind {
-    Message,
-    Draft,
 }
 
 /// Twin of [`posthaste_domain_model::AccountStatus`].
@@ -797,39 +754,6 @@ pub struct MessageUpdatedPayload {
     #[serde(default)]
     #[ts(optional)]
     pub projection: Option<MessageSummary>,
-}
-
-/// Twin of [`posthaste_domain_model::OperationOutcome`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationOutcome {
-    Applied,
-    Failed,
-}
-
-/// Twin of [`posthaste_domain_model::SendFiling`].
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum SendFiling {
-    Filed,
-    PendingFiling,
-}
-
-/// Twin of [`posthaste_domain_model::OperationSettlement`] — the payload of
-/// the `operation.settled` event.
-#[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OperationSettlement {
-    pub id: OperationId,
-    pub outcome: OperationOutcome,
-    /// Set when a temp entity id was reconciled to a provider id on this flush.
-    pub assigned_entity_id: Option<String>,
-    pub error: Option<String>,
-    /// For an APPLIED send: how the Sent copy was filed. Absent on every
-    /// non-send settlement.
-    #[serde(default)]
-    #[ts(optional)]
-    pub send_filing: Option<SendFiling>,
 }
 
 /// Twin of [`posthaste_domain_model::SyncTrigger`].

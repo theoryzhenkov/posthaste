@@ -98,7 +98,7 @@ async function handleMessage(
   if (event.kind !== kind) return;
   if (opts.account && event.accountId !== opts.account) return;
 
-  // Non-message kinds (sync.completed, rule.fired, ...) dispatch the event
+  // Non-message kinds (sync.completed, account.updated, ...) dispatch the event
   // message itself — there is no message to refetch.
   const messageId = event.messageId;
   if (!messageId) {

@@ -10,7 +10,5 @@
 
 # Generated artifacts: committed on purpose (downstream builds need them without a
 # Rust/wasm toolchain) but machine-output — marked so diff/code-context tooling skips them.
-# Regenerate, never hand-edit. See loc-reduction/00-summary.md (Tier 0).
-openapi.json linguist-generated=true
-asyncapi.json linguist-generated=true
-docs/api/endpoints.md linguist-generated=true
+# Regenerate, never hand-edit.
+apps/client/protocol/src/gen/** linguist-generated=true

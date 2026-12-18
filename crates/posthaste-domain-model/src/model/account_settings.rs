@@ -5,7 +5,6 @@ use super::*;
 /// @spec docs/L1-accounts#toml-schema
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AppSettings {
     pub default_account_id: Option<AccountId>,
     #[serde(default)]
@@ -77,7 +76,6 @@ pub struct AppSettings {
 /// @spec docs/eph/RFC-L2-configuration-matrix
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ComposeSettings {
     /// Undo-send hold in seconds: after Send, the outbox holds the message
     /// this long (`send_at = now + delay`) so the user can cancel before it
@@ -104,7 +102,6 @@ impl ComposeSettings {
 /// @spec docs/eph/RFC-L2-mailbox-management#a4
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailboxGroup {
     /// Stable client-generated id for the group.
     pub id: String,
@@ -125,7 +122,6 @@ pub struct MailboxGroup {
 /// @spec docs/eph/RFC-L2-configuration-matrix
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MailboxColor {
     pub source_id: AccountId,
     pub mailbox_id: MailboxId,
@@ -140,7 +136,6 @@ pub struct MailboxColor {
 /// @spec docs/eph/DESIGN-L2-appearance-toml
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TagAppearance {
     /// The tag (keyword) this override applies to.
     pub name: String,
@@ -160,21 +155,10 @@ pub struct TagAppearance {
 /// @spec docs/L1-accounts#toml-schema
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum AccountDriver {
     Jmap,
     ImapSmtp,
     Mock,
-}
-
-/// Provider-level capabilities that affect domain planning.
-///
-/// @spec docs/L1-sync#local-cache-planning
-/// @spec docs/L1-jmap#push
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AccountDriverCapabilities {
-    pub cache_fetch_unit: CacheFetchUnit,
-    pub supports_push: bool,
 }
 
 impl AccountDriver {
@@ -185,23 +169,6 @@ impl AccountDriver {
             Self::Mock => "mock",
         }
     }
-
-    pub fn capabilities(&self) -> AccountDriverCapabilities {
-        match self {
-            Self::Jmap => AccountDriverCapabilities {
-                cache_fetch_unit: CacheFetchUnit::BodyOnly,
-                supports_push: true,
-            },
-            Self::ImapSmtp => AccountDriverCapabilities {
-                cache_fetch_unit: CacheFetchUnit::RawMessage,
-                supports_push: false,
-            },
-            Self::Mock => AccountDriverCapabilities {
-                cache_fetch_unit: CacheFetchUnit::BodyOnly,
-                supports_push: false,
-            },
-        }
-    }
 }
 
 /// Storage backend for account credentials.
@@ -209,7 +176,6 @@ impl AccountDriver {
 /// @spec docs/L1-api#secret-management
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SecretKind {
     /// Credential read from an environment variable.
     Env,
@@ -222,25 +188,18 @@ pub enum SecretKind {
 /// @spec docs/L1-api#secret-management
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SecretRef {
     pub kind: SecretKind,
     pub key: String,
 }
-
-/// Alias for [`SecretKind`], used in API responses to describe where a secret is stored.
-///
-/// @spec docs/L1-api#secret-management
-pub type SecretStorage = SecretKind;
 
 /// Redacted secret status returned in API responses. Never contains the secret value.
 ///
 /// @spec docs/L1-api#secret-management
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SecretStatus {
-    pub storage: SecretStorage,
+    pub storage: SecretKind,
     pub configured: bool,
     pub label: Option<String>,
 }
@@ -250,7 +209,6 @@ pub struct SecretStatus {
 /// @spec docs/L0-providers#driver-model
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum ProviderHint {
     #[default]
     Generic,
@@ -275,7 +233,6 @@ impl From<ProviderKind> for ProviderHint {
 /// @spec docs/L0-providers#authentication
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum ProviderAuthKind {
     #[default]
     Password,
@@ -289,7 +246,6 @@ pub enum ProviderAuthKind {
 /// @spec docs/L0-providers#imap-smtp-sync-strategy
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum TransportSecurity {
     #[default]
     Tls,
@@ -302,7 +258,6 @@ pub enum TransportSecurity {
 /// @spec docs/L0-providers#imap-smtp-sync-strategy
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ImapTransportSettings {
     pub host: String,
     pub port: u16,
@@ -314,7 +269,6 @@ pub struct ImapTransportSettings {
 /// @spec docs/L0-providers#imap-smtp-sync-strategy
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SmtpTransportSettings {
     pub host: String,
     pub port: u16,
@@ -326,7 +280,6 @@ pub struct SmtpTransportSettings {
 /// @spec docs/L1-accounts#toml-schema
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AccountTransportSettings {
     #[serde(default)]
     pub provider: ProviderHint,
@@ -355,18 +308,14 @@ impl AccountTransportSettings {
     rename_all_fields = "camelCase",
     tag = "kind"
 )]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum AccountAppearance {
     Initials {
         initials: String,
-        #[cfg_attr(feature = "openapi", schema(rename = "colorHue"))]
         color_hue: u16,
     },
     Image {
-        #[cfg_attr(feature = "openapi", schema(rename = "imageId"))]
         image_id: String,
         initials: String,
-        #[cfg_attr(feature = "openapi", schema(rename = "colorHue"))]
         color_hue: u16,
     },
 }

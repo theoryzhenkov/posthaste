@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 /// @spec docs/eph/RFC-L2-configuration-matrix
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Notifications {
     pub new_mail: Option<bool>,
     pub sound: Option<bool>,

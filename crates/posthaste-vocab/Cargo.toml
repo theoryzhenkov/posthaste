@@ -11,20 +11,17 @@ edition = "2021"
 # for parsing and formatting only. Keep it that way: `Timestamp::now()` and
 # generated ids live in `posthaste-domain-model`.
 #
-# DEPENDENCY ALLOWLIST: serde, thiserror, time, optional utoipa.
+# DEPENDENCY ALLOWLIST: serde, thiserror, time.
 
 [dependencies]
 serde = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
-utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
 
 [features]
-# Derive `utoipa::ToSchema` on wire-facing vocabulary types.
-openapi = ["dep:utoipa"]
 # Exposes the panicking `X::test(..)` id and `Keyword::test` constructors and
 # `Timestamp::test` to downstream test code. Enable ONLY from
 # `[dev-dependencies]` (never `[dependencies]`); `just backend check` guards this.

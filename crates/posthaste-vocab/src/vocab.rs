@@ -12,7 +12,6 @@ use thiserror::Error;
 /// @spec docs/L1-api#mailbox-metadata
 /// @spec docs/L1-accounts#smart-mailbox-defaults
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum MailboxRole {
     #[serde(rename = "inbox")]
     Inbox,
@@ -156,18 +155,6 @@ pub enum Keyword {
     System(SystemKeyword),
     Other(OtherKeyword),
 }
-
-/// The wire form is a plain string; utoipa 5 rejects `value_type` as an enum
-/// container attribute, so the schema is delegated by hand.
-#[cfg(feature = "openapi")]
-impl utoipa::PartialSchema for Keyword {
-    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
-        <String as utoipa::PartialSchema>::schema()
-    }
-}
-
-#[cfg(feature = "openapi")]
-impl utoipa::ToSchema for Keyword {}
 
 /// A valid keyword that is not one of the [`SystemKeyword`]s. Includes unknown
 /// `$`-prefixed keywords servers send (`$junk`, `$mdnsent`, ...).

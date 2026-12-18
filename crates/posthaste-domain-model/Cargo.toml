@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-futures-util = { workspace = true }
 posthaste-vocab = { path = "../posthaste-vocab" }
 # Compile-checks a `regex` operator's pattern at the write boundary
 # (`validate_condition`) so a malformed pattern is a typed `query_invalid` error,
@@ -15,7 +14,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
-utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -25,13 +23,10 @@ uuid = { workspace = true }
 uuid = { workspace = true, features = ["js"] }
 
 [features]
-# Derive `utoipa::ToSchema` on wire-facing domain types so the server can emit
-# OpenAPI without coupling the domain model to the web stack by default.
-openapi = ["dep:utoipa", "posthaste-vocab/openapi"]
-# Exposes the panicking `X::test(..)` id and `Keyword::test` constructors and `MessageRecord::blank`
-# test helpers to downstream test code. Enable ONLY from `[dev-dependencies]`
-# (never `[dependencies]`, even of dev-only crates: workspace builds would
-# unify it into production); `just backend check` guards this.
+# Exposes the panicking `X::test(..)` id and `Keyword::test` constructors to
+# downstream test code. Enable ONLY from `[dev-dependencies]` (never
+# `[dependencies]`, even of dev-only crates: workspace builds would unify it
+# into production); `just backend check` guards this.
 test-support = ["posthaste-vocab/test-support"]
 
 [lints]

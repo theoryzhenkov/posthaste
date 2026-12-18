@@ -5,7 +5,6 @@ use super::*;
 /// @spec docs/L1-accounts#smart-mailbox-defaults
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SmartMailboxKind {
     Default,
     User,
@@ -16,7 +15,6 @@ pub enum SmartMailboxKind {
 /// @spec docs/L1-api#navigation
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TagSummary {
     pub name: String,
     pub unread_messages: i64,
@@ -29,7 +27,6 @@ pub struct TagSummary {
 /// @spec docs/L1-accounts#smart-mailbox-defaults
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SmartMailbox {
     pub id: SmartMailboxId,
     pub name: String,
@@ -42,25 +39,6 @@ pub struct SmartMailbox {
     pub role: Option<MailboxRole>,
     pub parent_id: Option<SmartMailboxId>,
     pub rule: MailQueryRule,
-    pub created_at: Timestamp,
-    pub updated_at: Timestamp,
-}
-
-/// Smart mailbox config with live unread/total counts from the store.
-///
-/// @spec docs/L1-api#smart-mailboxes
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct SmartMailboxSummary {
-    pub id: SmartMailboxId,
-    pub name: String,
-    pub kind: SmartMailboxKind,
-    pub default_key: Option<String>,
-    pub role: Option<MailboxRole>,
-    pub parent_id: Option<SmartMailboxId>,
-    pub unread_messages: i64,
-    pub total_messages: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

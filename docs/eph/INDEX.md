@@ -42,6 +42,17 @@ mail-kernel specs (`docs/kernel/`) and the revised `backend/L2-optimism` and
 compose-key → provider-id bridge, the gateway-owned consumption) and of
 `RFC-L2-drafts` (drafts as op sequences). Both RFCs stay as history.
 
+Updated 2026-12-18: the Step 1–8 mail-kernel rebuild landed on `main`. All
+fourteen rows of `DEVIATION-L2-kernel` (`K1`–`K14`) are **CLOSED**, the seven
+retired pre-kernel crates (`posthaste-engine`, `posthaste-imap`,
+`posthaste-replica-core`, `posthaste-store`, `posthaste-domain-service`,
+`posthaste-provider-call`, `posthaste-call-policy`) are deleted, and the
+client backend/frontend/tools/testkit/bench run on the mail kernel
+(`posthaste-vocab`, `-algebra`, `-port`, `-planner`, `-send`, `-kernel`,
+`-kernel-store`, `-jmap`, `-gmail`, `-driver`, `-kernel-check`). Pre-kernel
+outbox/replication/provider RFCs remain below as history, marked superseded
+where the mail kernel replaces their design.
+
 ## Status vocabulary
 
 - **SHIPPED** — all migration steps landed.
@@ -55,15 +66,15 @@ compose-key → provider-id bridge, the gateway-owned consumption) and of
 
 | Doc | Purpose | Status |
 |---|---|---|
-| **RFC-L2-architecture-cleanup** | Crate-topology split, typed `MailOperation` vocabulary, frame/id renames, replica/link/outbox trait seams (the M0–M10 refactor). | **SHIPPED** — M0–M10 (incl. M3b) landed; M9 wave complete (V14–V16), M10 done. |
+| **RFC-L2-architecture-cleanup** | Crate-topology split, typed `MailOperation` vocabulary, frame/id renames, replica/link/outbox trait seams (the M0–M10 refactor). | **SHIPPED, PARTLY SUPERSEDED (2026-12-18)** — M0–M10 landed; its replica/outbox/service crate seams were later retired by the mail-kernel rebuild (`docs/kernel/`). |
 | **DEVIATION-L2-architecture-cleanup** | Reality ledger for the cleanup: one row per drained divergence between spec end-state and code. | **REFERENCE** (ledger) — complete; all 13 rows closed at M8. |
-| **RFC-L2-lifecycle-and-errors** | Ordered shutdown/teardown, deadline discipline, bounded growth, watchdog liveness, typed `Terminality` vocabulary + boundary error hygiene. | **SHIPPED** — M20–M31 (incl. M23b) landed; M28 absorbed into scripting S1. |
-| **RFC-L2-provider-reliability** | One outbound-call envelope per provider call, send-exactly-once, push-lifecycle repair, IMAP/sync robustness, supervision + P5 fix, OAuth CAS rotation. | **SHIPPED** — M30–M37 all landed. |
+| **RFC-L2-lifecycle-and-errors** | Ordered shutdown/teardown, deadline discipline, bounded growth, watchdog liveness, typed `Terminality` vocabulary + boundary error hygiene. | **SHIPPED, PARTLY SUPERSEDED (2026-12-18)** — M20–M31 landed; outbox `Terminality` and the old supervisor were replaced by the sequential mail-kernel driver (`docs/kernel/L2-driver`). |
+| **RFC-L2-provider-reliability** | One outbound-call envelope per provider call, send-exactly-once, push-lifecycle repair, IMAP/sync robustness, supervision + P5 fix, OAuth CAS rotation. | **SHIPPED, SUPERSEDED BY KERNEL (2026-12-18)** — M30–M37 landed in the pre-kernel stack; replaced by the stateless `posthaste-jmap` / `posthaste-gmail` adapters and single-journaled `posthaste-driver` (`docs/kernel/L2-port`, `docs/kernel/L2-driver`). |
 | **RFC-L2-scripting** | The scripting/automation surface: the tap, one-vocabulary action path, capability tokens, the rules→MCP ladder, and CLI distribution. | **SHIPPED, NOW DORMANT — DISTRIBUTION WITHDRAWN (2026-08-01)** — S1–S6 + distribution wave + rulings 21–23 landed in the split model; the CLI/MCP artifacts (`apps/mcp`, `posthastectl`) were deleted with that stack (2026-07-18). The surface returns as the mirror-client Slice-4 rebuild on the one integration surface. |
 | **RFC-L2-client-resilience** | The web client converges from any state: level-triggered self-healing, no silent drops, one reconcile pass, the one reactive store revamp. | **SUPERSEDED (pending tail)** by RFC-L2-mirror-client — M40, M46–M48 landed in the split-model web client (now deleted); the pending tail (M41–M45, M49–M50) will not be implemented. |
-| **RFC-L2-drafts** | The draft lifecycle: send consumes the draft, discard = hard-delete, idempotent identity-stable saves, edit-draft in the action row. | **SHIPPED** — M60, M61, M62 all landed. |
-| **RFC-L2-client-replication-model** | The north-star: `visible = fold(base, intent_log)`, one writer per plane, mutations-as-single-intents, verdict as projection — enforced by a Rust type-system `BaseWrite` capability (Tier 1). §6: the base/overlay/effective substrate (D167–D169) — optimism materialized as the fold's *output* into a `message_overlay` table, every SQL read via the `_effective` view; SQL stays the single predicate engine, replica-core the single fold (one engine, two storage backends). Parent of the send-RFC and the test-taxonomy. | **NS1 COMPLETE (2026-07-11)** — overlay substrate + all reads strangled + live counts + the cutover (mutations→overlay, sync writes raw truth, `_protected`/guard deleted, confirmation-gated retire) + the `BaseWrite` compile-time seal (one legacy production grant: draft-discard, dies with NS2). NS2 send-as-intent landed (see the send RFC row); NS3 generalize next. Tier-2 linters deferred. |
-| **RFC-L2-send-draft-state-machine** | NS2: mail operations as typed INTENTS with effects-as-data on the NS1 substrate — two-output intents (fold effects vs execution plan, D171), authority-side materialization (D170), total phase-aware effects (D172), one-row two-step held sends w/ cross-device drafts (D173), `Readiness` clock un-fusing (D152, the nightly P0), `SendOutcome` kills `moved_to_sent` (D154), registry sole authority + coalescing (D153/D174). | **COMPLETE (Slices 0–5, 2026-07-12)** — nightly send restored; instant drafts + sent rows via the overlay fold; sync is the only base writer; send is ONE intent (D170 materialization, D172 phase-aware multi-row fold, gateway-owned consumption, D154 `SendFiling`, D173 two-step held plan + one-intent undo, adoption + S-CONV-2 filing repair, D175 repair); SEND-grid L2 cells landed. Remaining: L3/L4 confirming rows + BE-H3 client bridge (taxonomy grid). |
+| **RFC-L2-drafts** | The draft lifecycle: send consumes the draft, discard = hard-delete, idempotent identity-stable saves, edit-draft in the action row. | **SHIPPED, SUPERSEDED BY KERNEL (2026-12-18)** — M60–M62 landed in the pre-kernel outbox; draft-as-op-sequence is replaced by the authored-mail unit (`docs/kernel/L2-authored-mail`). |
+| **RFC-L2-client-replication-model** | The north-star: `visible = fold(base, intent_log)`, one writer per plane, mutations-as-single-intents, verdict as projection — enforced by a Rust type-system `BaseWrite` capability (Tier 1). §6: the base/overlay/effective substrate (D167–D169) — optimism materialized as the fold's *output* into a `message_overlay` table, every SQL read via the `_effective` view; SQL stays the single predicate engine, replica-core the single fold (one engine, two storage backends). Parent of the send-RFC and the test-taxonomy. | **SUPERSEDED BY KERNEL (2026-12-18)** — NS1/NS2 landed and were then replaced by the mail kernel (`docs/kernel/`): materialized `message_overlay` and `posthaste-replica-core` are deleted; SQL `view_*` composes base and local planes directly with single-writer table guards enforced in CI. |
+| **RFC-L2-send-draft-state-machine** | NS2: mail operations as typed INTENTS with effects-as-data on the NS1 substrate — two-output intents (fold effects vs execution plan, D171), authority-side materialization (D170), total phase-aware effects (D172), one-row two-step held sends w/ cross-device drafts (D173), `Readiness` clock un-fusing (D152, the nightly P0), `SendOutcome` kills `moved_to_sent` (D154), registry sole authority + coalescing (D153/D174). | **SUPERSEDED BY KERNEL (2026-12-18)** — Slices 0–5 landed in the pre-kernel outbox; replaced by `posthaste-send` (`docs/kernel/L2-authored-mail`) with explicit `SendState::Held`, backend-minted `LocalId`, and in-place authored lifecycle. |
 | **RFC-L2-mirror-client** | The lightweight-client model: the backend is the ONE evaluator, materializing windowed SURFACES from the NS1 effective views into a versioned per-session state document (D180/D181); the TS client is a dumb mirror (subscribe → patch → render) sending NS2-intent commands (D184); recovery = refetch the screen-sized document (D182); a dirty→coalesce→diff recomputer keeps it cheap (D183, the option-iii lesson solved locally); optimism backend-only and invisible (D185); one hackable integration surface for UI/CLI/MCP (D186); local-first, remote-capable, process unification severable (D187). Retires the client-replica seam (~40–50k LOC + 3 roadmap fronts). | **IN PROGRESS** — realized as the integrated app (`apps/client`: one Rust backend as the sole evaluator, TS frontend as mirror). Seam retirement LANDED 2026-07-18: the split-model stack (14 seam/server crates, `legacy/web`, `legacy/desktop`, `apps/mcp`) is deleted; pre-deletion tree on `legacy/split-model-final`. CLI/MCP are dormant pending their rebuild on the one integration surface (Slice 4); artifact consolidation (Slice 5) open. |
 | **RFC-L2-view-membership-negotiation** | One predicate, two evaluators, runtime-owned assignment: capability declaration (D176), membership contract as data (D177), fail-toward-re-serve (D178), compiler-proven user-view predicates (D179). | **SUPERSEDED pre-implementation (2026-07-16)** by RFC-L2-mirror-client — one evaluator makes assignment moot. Slice 0's testkit `MailListMirror` bridge is gone (deleted with the seam, 2026-07-18); Slices 1–5 will not be implemented. |
 | **AUDIT-L2-error-taxonomy** | Error-type census + conversion edge list (info-loss flags), retryability/swallowing/panic findings — the M29/D70–D73 worklist input. | **EVIDENCE/AUDIT** — feeds RFC-L2-lifecycle-and-errors (M29 shipped). |
@@ -80,20 +91,21 @@ compose-key → provider-id bridge, the gateway-owned consumption) and of
 | **PLAN-L2-client-link-unification** | Forward plan: finish unifying the client↔runtime link onto assertion-replication (U1 recompute, U3 replica-default, U4 coverage, U5 one BackendApi). | **SUPERSEDED** by RFC-L2-mirror-client — the client↔runtime link it unified is deleted (2026-07-18). U2 view-deltas landed pre-retirement; U1/U3/U4/U5 will not be implemented. |
 | **PLAN-L2-testkit-roadmap** | Roadmap for posthaste-testkit contracts: runtime-in-harness, view-settlement recorder, declarative fixtures, headless driver, property tests. | **MOSTLY SHIPPED, PARTLY RETIRED** — P0–P3d landed; runtime-in-harness + the view-settlement recorder were deleted with the split-model runtime (2026-07-18). P4 headless driver is dormant with the CLI; P5 proptest/profiling remains (exemplar landed: `store/src/tests/prune_floor_guard.rs`). |
 | **DESIGN-L2-test-taxonomy** | Layered coverage (unit / hermetic-integration / provider-conformance / e2e) + a per-op CONTRACT REGISTRY for send/move/delete/draft, derived from a 10-class invariant backbone × lifecycle fault points. SEND grid fully derived as the template. | **DESIGN — NOT IMPLEMENTED** — SEND grid done; move/delete/draft grids TODO; L2 fault seam + L4 e2e fixtures + coverage-lint to build. |
-| **DEVIATION-L2-kernel** | Reality ledger for the mail kernel: one row per divergence between `docs/kernel/` (plus revised L2-optimism / L1-backend) and HEAD `69b1e7b`. K8 (blind mailbox overwrite) and K6 (draft-after-send regression) are live defects, folded into the kernel migration rather than patched. | **REFERENCE** (ledger) — **open**, 14 rows. |
+| **DEVIATION-L2-kernel** | Reality ledger for the mail kernel: one row per divergence between `docs/kernel/` (plus revised L2-optimism / L1-backend) and HEAD `69b1e7b`. | **REFERENCE** (ledger) — **CLOSED (2026-12-18)**; all 14 rows (`K1`–`K14`) closed after the Step 1–8 mail-kernel rebuild and legacy crate retirement. |
 | **FEASIBILITY-calendar-platform** | Read-only survey: how hard to build a Calendar app on Posthaste's substrate + cross-domain agent automations. Verdict + five named seams. | **EVIDENCE/FEASIBILITY — NOT STARTED** — recommendation: integration shim first. |
 
 ## Program at a glance
 
-The core L2 refactor and reliability program **shipped**: architecture-cleanup
-(M0–M10), lifecycle-and-errors (M20–M31), provider-reliability (M30–M37), and
-drafts (M60–M62) are all landed. The **live front** is the mirror-client
-pivot: the integrated app (`apps/client`) is the product and ships as
-nightly, and the split-model stack — the seam crates, the legacy web/desktop
-apps, and the CLI/MCP (`apps/mcp`) — was deleted on 2026-07-18 (pre-deletion
-tree: `legacy/split-model-final`). That deletion superseded the
-client-resilience tail, link-unification, and view-membership negotiation
-outright; scripting is dormant until its Slice-4 rebuild on the one
-integration surface. Undo/redo (Phases 1–2) shipped; the testkit roadmap is
-mostly done (its runtime-coupled pieces retired with the seam). Calendar is a
-study only — not started.
+The mail-kernel rebuild (`docs/kernel/`, Steps 1–8) **shipped** on 2026-12-18:
+all 14 rows of `DEVIATION-L2-kernel` are closed, the seven legacy pre-kernel
+crates (`posthaste-engine`, `posthaste-imap`, `posthaste-replica-core`,
+`posthaste-store`, `posthaste-domain-service`, `posthaste-provider-call`,
+`posthaste-call-policy`) are retired, and the integrated app (`apps/client`)
+plus `apps/tools`, `posthaste-testkit`, and `posthaste-bench` run directly on
+the pure kernel crates, `posthaste-kernel-store`, `posthaste-jmap`,
+`posthaste-gmail`, and `posthaste-driver`. Earlier L2 RFCs (outbox,
+overlay-based replication, pre-kernel send/draft state machine, provider
+reliability) remain in this directory as historical records. The split-model
+stack (14 seam/server crates, legacy web/desktop, `apps/mcp`) was previously
+deleted on 2026-07-18. Undo/redo (Phases 1–2) shipped; Calendar is a study
+only — not started.

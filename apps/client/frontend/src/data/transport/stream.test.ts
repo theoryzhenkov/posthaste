@@ -36,7 +36,7 @@ describe('parseMessageUpdated', () => {
 
   test('other event kinds never parse', () => {
     expect(
-      parseMessageUpdated(event({ kind: 'operation.settled' })),
+      parseMessageUpdated(event({ kind: 'account.updated' })),
     ).toBeNull()
     expect(parseMessageUpdated(event({ kind: 'sync.completed' }))).toBeNull()
   })

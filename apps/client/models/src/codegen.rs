@@ -66,7 +66,6 @@ pub fn export_into(dir: &Path) -> Result<(), Box<dyn Error>> {
     // wire envelope; the typed shapes are exported as their own roots and the
     // client narrows by `kind`.
     mirror::MessageUpdatedPayload::export_all_to(dir)?;
-    mirror::OperationSettlement::export_all_to(dir)?;
     mirror::SyncCompletedPayload::export_all_to(dir)?;
     ApiError::export_all_to(dir)?;
 

@@ -152,12 +152,6 @@ fn structs_decode_strictly_from_domain_serialization() {
             remove: domain::Keyword::test_set(["$flagged"]),
         },
     );
-    assert_mirrors::<mirror::ReplaceMailboxesCommand>(
-        "ReplaceMailboxesCommand",
-        &domain::ReplaceMailboxesCommand {
-            mailbox_ids: vec![domain::MailboxId::test("archive")],
-        },
-    );
     assert_mirrors::<mirror::SendMessageRequest>(
         "SendMessageRequest",
         &domain::SendMessageRequest {
@@ -195,16 +189,6 @@ fn structs_decode_strictly_from_domain_serialization() {
             mailbox_ids: vec![domain::MailboxId::test("inbox")],
             arrived_mailbox_ids: vec![domain::MailboxId::test("inbox")],
             projection: Some(message_summary()),
-        },
-    );
-    assert_mirrors::<mirror::OperationSettlement>(
-        "OperationSettlement",
-        &domain::OperationSettlement {
-            id: domain::OperationId::test("op1"),
-            outcome: domain::OperationOutcome::Applied,
-            assigned_entity_id: Some("m2".into()),
-            error: Some("boom".into()),
-            send_filing: Some(domain::SendFiling::PendingFiling),
         },
     );
     assert_mirrors::<mirror::SyncCompletedPayload>(
@@ -467,7 +451,6 @@ fn ids_decode_as_plain_strings() {
     assert_mirrors::<mirror::ThreadId>("ThreadId", &domain::ThreadId::test("t1"));
     assert_mirrors::<mirror::ConversationId>("ConversationId", &domain::ConversationId::test("c1"));
     assert_mirrors::<mirror::BlobId>("BlobId", &domain::BlobId::test("b1"));
-    assert_mirrors::<mirror::OperationId>("OperationId", &domain::OperationId::test("op1"));
     assert_mirrors::<mirror::SmartMailboxId>(
         "SmartMailboxId",
         &domain::SmartMailboxId::test("sm1"),
@@ -482,30 +465,6 @@ fn enums_decode_every_domain_variant() {
         use domain::MessageSortField as F;
         match value {
             F::Date | F::From | F::Subject | F::Source | F::Flagged | F::Attachment => {}
-        }
-    }
-    fn covered_kind(value: domain::OperationKind) {
-        use domain::OperationKind as K;
-        match value {
-            K::SetKeywords
-            | K::ReplaceMailboxes
-            | K::Destroy
-            | K::DraftCreate
-            | K::DraftUpdate
-            | K::DraftDelete
-            | K::Send => {}
-        }
-    }
-    fn covered_state(value: domain::OperationState) {
-        use domain::OperationState as S;
-        match value {
-            S::Pending | S::Inflight | S::Applied | S::Failed | S::DispatchUncertain => {}
-        }
-    }
-    fn covered_entity(value: domain::OperationEntityKind) {
-        use domain::OperationEntityKind as E;
-        match value {
-            E::Message | E::Draft => {}
         }
     }
     fn covered_status(value: domain::AccountStatus) {
@@ -532,9 +491,6 @@ fn enums_decode_every_domain_variant() {
         }
     }
     covered_sort(domain::MessageSortField::Date);
-    covered_kind(domain::OperationKind::Send);
-    covered_state(domain::OperationState::Pending);
-    covered_entity(domain::OperationEntityKind::Message);
     covered_status(domain::AccountStatus::Ready);
     covered_push(domain::PushStatus::Connected);
     covered_sync_stage(domain::SyncProgressStage::Fetching);
@@ -548,32 +504,6 @@ fn enums_decode_every_domain_variant() {
         domain::MessageSortField::Attachment,
     ] {
         assert_mirrors::<mirror::MessageSortField>("MessageSortField", &field);
-    }
-    for kind in [
-        domain::OperationKind::SetKeywords,
-        domain::OperationKind::ReplaceMailboxes,
-        domain::OperationKind::Destroy,
-        domain::OperationKind::DraftCreate,
-        domain::OperationKind::DraftUpdate,
-        domain::OperationKind::DraftDelete,
-        domain::OperationKind::Send,
-    ] {
-        assert_mirrors::<mirror::OperationKind>("OperationKind", &kind);
-    }
-    for state in [
-        domain::OperationState::Pending,
-        domain::OperationState::Inflight,
-        domain::OperationState::Applied,
-        domain::OperationState::Failed,
-        domain::OperationState::DispatchUncertain,
-    ] {
-        assert_mirrors::<mirror::OperationState>("OperationState", &state);
-    }
-    for entity in [
-        domain::OperationEntityKind::Message,
-        domain::OperationEntityKind::Draft,
-    ] {
-        assert_mirrors::<mirror::OperationEntityKind>("OperationEntityKind", &entity);
     }
     for status in [
         domain::AccountStatus::Ready,
