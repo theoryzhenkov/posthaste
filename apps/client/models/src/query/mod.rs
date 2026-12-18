@@ -14,7 +14,7 @@ mod automation;
 mod mail_list;
 mod mailbox_counts;
 mod message_detail;
-mod pending_operations;
+mod pending_work;
 mod rev_log;
 mod sender_addresses;
 mod settings;
@@ -27,7 +27,7 @@ pub use automation::*;
 pub use mail_list::*;
 pub use mailbox_counts::*;
 pub use message_detail::*;
-pub use pending_operations::*;
+pub use pending_work::*;
 pub use rev_log::*;
 pub use sender_addresses::*;
 pub use settings::*;
@@ -69,8 +69,9 @@ pub enum Query {
     /// An OAuth authorization descriptor for adding/re-crediting an account —
     /// answered with [`OauthStartResult`].
     OauthStart(OauthStartQuery),
-    /// The outbox with verdicts — answered with [`PendingOperationsResult`].
-    PendingOperations(PendingOperationsQuery),
+    /// Typed pending kernel work and notices — answered with
+    /// [`PendingWorkResult`].
+    PendingWork(PendingWorkQuery),
     /// The global application settings document — answered with
     /// [`AppSettingsResult`].
     AppSettings(AppSettingsQuery),

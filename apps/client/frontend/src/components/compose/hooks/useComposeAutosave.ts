@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { Recipient, ReplyContext } from '@/data/transport/api'
 import type { ComposeIntent } from '@/domain/composeIntent'
-import { newId } from '@/lib/ambient/random'
 import { useCommands } from '@/data'
 
 import {
@@ -12,28 +11,25 @@ import {
 } from '../form/model'
 import type { ComposeForm } from '../form/model'
 
-function mintDraftKey(): string {
-  return newId()
-}
-
 /**
- * Compose draft persistence — traditional email-client model.
+ * Compose draft persistence — traditional email-client model backed by
+ * backend-minted `LocalId`s (`L2-authored-mail`).
  *
- * There is NO continuous background autosave. The in-progress message is
- * persisted as a provider draft ONLY on an explicit user action: the
- * close-without-send prompt's "Save as draft" calls {@link saveDraft} once. A
- * single stable `draftKey` per compose session identifies the draft on the
- * wire: the first save issues `createDraft` under it, any later save
- * `updateDraft`, and resuming an existing draft reuses its stable id as the
- * key so the save UPDATES that draft rather than spawning a twin.
- * {@link discardDraft} issues `discardDraft` after the message is sent
- * (send-consumes-draft) — for a resumed draft the server copy is deleted, and
- * for a compose saved via the close-prompt the created draft is deleted.
+ * There is NO continuous background autosave and NO client-minted draft key.
+ * The in-progress message is persisted as an authored draft ONLY on an
+ * explicit user action: the close-without-send prompt's "Save as draft" calls
+ * {@link saveDraft} once.
+ *
+ * - First save calls `compose`, and stores the backend-minted `localId`.
+ * - Later saves (or resuming an existing local authored draft) call
+ *   `editAuthored` under that `localId`.
+ * - Sending passes `localId` directly into `send`, which transitions the
+ *   authored entity in place (`Composing -> Held`), so no separate post-send
+ *   discard is ever needed for a local draft.
  */
 export function useComposeAutosave({
   resetKey,
-  fixedDraftKey,
-  existingDraftSourceId,
+  fixedLocalId,
   intentKind,
   replyContext,
   form,
@@ -41,39 +37,24 @@ export function useComposeAutosave({
 }: {
   form: ComposeForm
   resetKey: string
-  // When resuming an existing draft, its id is reused as the key so a save
-  // updates that draft instead of creating a new one.
-  fixedDraftKey: string | undefined
-  // The account a resumed draft already lives in, so a send can delete it.
-  existingDraftSourceId: string | undefined
+  /** When resuming an existing local authored draft, its backend `LocalId`. */
+  fixedLocalId: string | undefined
   intentKind: ComposeIntent['kind']
   replyContext: ReplyContext | undefined
   resolveSubmissionSourceId: (from: Recipient | null) => string
 }) {
   const commands = useCommands()
-  // One stable draft key per compose session: the existing draft's id when
-  // resuming, otherwise minted and regenerated when the compose identity
-  // (resetKey) changes.
-  const [draftKey, setDraftKey] = useState(
-    () => fixedDraftKey ?? mintDraftKey(),
+  const [localId, setLocalId] = useState<string | null>(
+    () => fixedLocalId ?? null,
   )
+  const localIdRef = useRef<string | null>(fixedLocalId ?? null)
   const seenResetKeyRef = useRef(resetKey)
-  // The account the draft lives in (for the send-time delete). Seeded from the
-  // resumed draft's account; overwritten by the source of an explicit save.
-  const savedSourceIdRef = useRef<string | null>(existingDraftSourceId ?? null)
-  // Whether a server draft exists for this compose that a send should consume:
-  // true when resuming an existing draft, or once a close-prompt save succeeds.
-  // Chooses between the createDraft and updateDraft intents on save.
-  const serverDraftExistsRef = useRef(Boolean(fixedDraftKey))
-  // Whether an explicit save has already run this session — gates the late
-  // adoption of the resumed draft's stable id (below).
   const savedOnceRef = useRef(false)
   const savingRef = useRef(false)
-  // Set once the draft is finalized (sent/discarded) so a later discard no-ops.
   const finalizedRef = useRef(false)
 
-  // Latest form/context read by the (otherwise stable) save closure. Updated in
-  // an effect (never during render) so the React Compiler can optimize freely.
+  // Latest form/context read by the save closure. Updated in an effect (never
+  // during render) so the React Compiler can optimize freely.
   const stateRef = useRef({ form, intentKind, replyContext })
   useEffect(() => {
     stateRef.current = { form, intentKind, replyContext }
@@ -84,27 +65,22 @@ export function useComposeAutosave({
       return
     }
     seenResetKeyRef.current = resetKey
-    savedSourceIdRef.current = existingDraftSourceId ?? null
-    serverDraftExistsRef.current = Boolean(fixedDraftKey)
     savedOnceRef.current = false
     finalizedRef.current = false
-    setDraftKey(fixedDraftKey ?? mintDraftKey())
-  }, [resetKey, fixedDraftKey, existingDraftSourceId])
+    const next = fixedLocalId ?? null
+    localIdRef.current = next
+    setLocalId(next)
+  }, [resetKey, fixedLocalId])
 
-  // When resuming a draft, its stable id only arrives once the draft content
-  // loads (after the initial fallback to the provider id). Adopt it before the
-  // first save — the form cannot be edited until it is seeded, so no save has
-  // keyed by the fallback id yet — so a later save coalesces onto one draft.
+  // When resuming an authored draft, its `localId` arrives once the draft
+  // detail loads. Adopt it before any save runs so edits update in place.
   useEffect(() => {
-    if (fixedDraftKey && fixedDraftKey !== draftKey && !savedOnceRef.current) {
-      setDraftKey(fixedDraftKey)
+    if (fixedLocalId && fixedLocalId !== localId && !savedOnceRef.current) {
+      localIdRef.current = fixedLocalId
+      setLocalId(fixedLocalId)
     }
-  }, [fixedDraftKey, draftKey])
+  }, [fixedLocalId, localId])
 
-  // Plain function (not useCallback): the React Compiler memoizes it, and it
-  // reads mutable refs the compiler must not see manually memoized. Persists the
-  // current form as a provider draft under the stable key — one save, invoked
-  // explicitly by the close-without-send prompt.
   const saveDraft = async (): Promise<void> => {
     if (savingRef.current || finalizedRef.current) {
       return
@@ -121,17 +97,12 @@ export function useComposeAutosave({
         current.form.attachments.map(readAttachmentForSend),
       )
       const sourceId = resolveSubmissionSourceId(input.from)
-      savedSourceIdRef.current = sourceId
-      const draft = toSendMessageRequest(input, draftKey)
-      if (serverDraftExistsRef.current) {
-        await commands.run({
-          updateDraft: { accountId: sourceId, draftId: draftKey, draft },
-        })
-      } else {
-        await commands.run({ createDraft: { accountId: sourceId, draft } })
-      }
+      const currentLocalId = localIdRef.current
+      const content = toSendMessageRequest(input, currentLocalId)
+      const result = await commands.saveDraft(sourceId, content, currentLocalId)
+      localIdRef.current = result.localId
+      setLocalId(result.localId)
       savedOnceRef.current = true
-      serverDraftExistsRef.current = true
     } catch {
       // Best-effort: leave the content in the form. The compose is closing, so
       // there is no retry; the unsaved content is simply not persisted.
@@ -140,24 +111,5 @@ export function useComposeAutosave({
     }
   }
 
-  /**
-   * Delete the draft (after the message is sent, or on explicit discard). A
-   * no-op when no server draft exists for this compose (e.g. a brand-new
-   * compose that was never saved).
-   */
-  const discardDraft = async (): Promise<void> => {
-    finalizedRef.current = true
-    const sourceId = savedSourceIdRef.current
-    if (!serverDraftExistsRef.current || !sourceId) {
-      return
-    }
-    serverDraftExistsRef.current = false
-    try {
-      await commands.discardDraft(sourceId, draftKey)
-    } catch {
-      // Best-effort: a lingering draft is preferable to blocking the send.
-    }
-  }
-
-  return { draftKey, saveDraft, discardDraft }
+  return { localId, saveDraft }
 }

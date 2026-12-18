@@ -22,10 +22,11 @@ import { validateComposeSubmission } from '../form/validation'
  *
  * The undo-send hold rides the `send` command's hold fields
  * (`sendAt`/`undoWindowSeconds`), which travel inside the request. The
- * backend enqueues the send and HOLDS it until due; until then it is
- * cancelable via the `cancelOperation` command (the Undo toast and the
- * settings Outbox pane both route there, racing the flusher's atomic claim
- * with exactly one winner — a canceled send is never submitted).
+ * backend creates or transitions the authored message to `Held` until due;
+ * until then it is cancelable via the `cancelSend` command keyed by the
+ * backend-minted `localId` (the Undo toast and the settings Outbox pane both
+ * route there, racing the driver's atomic claim with exactly one winner — a
+ * canceled send is never submitted).
  *
  * Undo-send: the compose settings' `undoSendDelaySeconds` (default
  * {@link DEFAULT_UNDO_SEND_DELAY_SECONDS}) becomes `undoWindowSeconds`; the
@@ -33,14 +34,13 @@ import { validateComposeSubmission } from '../form/validation'
  * as display metadata. After sending, a countdown toast offers Undo until
  * the hold expires. A delay of 0 sends immediately with no hold.
  *
- * UNDO RESTORES THE FULL COMPOSE: the held send is one intent — the backend
- * keeps the compose restorable as a draft under the request's `draftId`, and
- * a successful cancel reopens the composer on it via `onRestoreDraft`. If the
- * cancel loses the race with the flusher, the user is told the message
- * already went out.
+ * UNDO RESTORES THE FULL COMPOSE: canceling a `Held` send returns that same
+ * authored entity to `Composing` under its `localId`, and a successful cancel
+ * reopens the composer on it via `onRestoreDraft`. If the cancel loses the
+ * race with the driver, the user is told the message already went out.
  */
 export function useComposeSubmission({
-  draftKey,
+  localId,
   form,
   intentKind,
   isPreparingMessage,
@@ -52,14 +52,14 @@ export function useComposeSubmission({
   setErrorMessage,
   setIsReadingAttachments,
 }: {
-  /** The compose session's stable draft key (the undo-restore identity). */
-  draftKey: string
+  /** Existing backend-minted authored `localId`, or null for a fresh compose. */
+  localId: string | null
   form: ComposeForm
   intentKind: ComposeIntent['kind']
   isPreparingMessage: boolean
   onClose: () => void
-  /** Reopen the composer on the kept draft after a successful undo. */
-  onRestoreDraft?: (sourceId: string, draftKey: string) => void
+  /** Reopen the composer on the reverted draft after a successful undo. */
+  onRestoreDraft?: (sourceId: string, localId: string) => void
   onSent?: () => void | Promise<void>
   replyContext: ReplyContext | undefined
   resolveSubmissionSourceId: (from: Recipient | null) => string
@@ -73,15 +73,15 @@ export function useComposeSubmission({
     DEFAULT_UNDO_SEND_DELAY_SECONDS
 
   // The immediate path: no hold fields on the request, the send flushes as
-  // soon as the outbox reaches it.
+  // soon as the driver reaches it.
   const sendMutation = useMutation({
     mutationFn: (variables: { sourceId: string; input: SendMessageInput }) =>
       commands.send(
         variables.sourceId,
-        toSendMessageRequest(variables.input, draftKey),
+        toSendMessageRequest(variables.input, localId),
+        { localId },
       ),
     onSuccess: async () => {
-      // Discard the autosaved draft now that the message has been sent.
       await onSent?.()
       toast('Message sent')
       onClose()
@@ -94,19 +94,17 @@ export function useComposeSubmission({
   const undoScheduledSend = useCallback(
     async ({
       sourceId,
-      operationId,
+      sentLocalId,
       toastId,
     }: {
       sourceId: string
-      operationId: string
+      sentLocalId: string
       toastId: string | number
     }) => {
       try {
-        await commands.run({
-          cancelOperation: { accountId: sourceId, operationId },
-        })
+        await commands.cancelSend(sourceId, sentLocalId)
       } catch {
-        // The flusher won the race (the op is in flight or already settled):
+        // The driver won the race (already claiming/sending or settled):
         // exactly one winner, and it was not the cancel.
         toast.dismiss(toastId)
         toast('Too late to undo — the message was already sent')
@@ -114,9 +112,9 @@ export function useComposeSubmission({
       }
       toast.dismiss(toastId)
       toast('Send canceled — your message is back in the composer')
-      onRestoreDraft?.(sourceId, draftKey)
+      onRestoreDraft?.(sourceId, sentLocalId)
     },
-    [commands, draftKey, onRestoreDraft],
+    [commands, onRestoreDraft],
   )
 
   const scheduleMutation = useMutation({
@@ -127,26 +125,27 @@ export function useComposeSubmission({
       /** Undo-send hold in seconds. */
       undoWindowSeconds: number
     }) =>
-      // The held send is ONE intent: the request carries the compose content,
-      // its stable draft identity (the undo-restore handle), and the hold.
-      // The returned operationId is the cancel handle.
+      // The held send is ONE intent: when `localId` is present the backend
+      // transitions that draft in place; otherwise it mints a fresh `localId`
+      // and returns it as the cancel/restore handle.
       commands.send(
         variables.sourceId,
-        toSendMessageRequest(variables.input, draftKey),
+        toSendMessageRequest(variables.input, localId),
         {
+          localId,
           sendAt: variables.sendAt,
           undoWindowSeconds: variables.undoWindowSeconds,
         },
       ),
     onSuccess: (result, variables) => {
       onClose()
-      const { operationId } = result
+      const { localId: sentLocalId } = result
       showUndoCountdown({
         seconds: variables.undoWindowSeconds,
         onUndo: (toastId) =>
           void undoScheduledSend({
             sourceId: variables.sourceId,
-            operationId,
+            sentLocalId,
             toastId,
           }),
       })

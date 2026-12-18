@@ -3,7 +3,7 @@ import type { AccountId } from "./AccountId";
 import type { SendMessageRequest } from "./SendMessageRequest";
 
 /**
- * Content for [`crate::Command::CreateDraft`]. The draft's stable id
- * travels in `draft.draftId`.
+ * Target + content for [`crate::Command::EditAuthored`]: updates a `Composing`
+ * authored draft in place.
  */
-export type CreateDraftIntent = { accountId: AccountId, draft: SendMessageRequest, };
+export type EditAuthoredIntent = { accountId: AccountId, localId: string, content: SendMessageRequest, };

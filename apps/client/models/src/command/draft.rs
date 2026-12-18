@@ -1,38 +1,42 @@
-//! Draft intents: create, update, discard.
+//! Authored-message draft intents: compose, edit, discard (`L2-authored-mail`).
+//!
+//! The backend mints `localId` on `compose` and returns it in
+//! [`crate::CommandAccepted::local_id`]; edits, sends, and discards address
+//! that same `localId` end to end.
 
 use posthaste_domain_model as domain;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Content for [`crate::Command::CreateDraft`]. The draft's stable id
-/// travels in `draft.draftId`.
+/// Content for [`crate::Command::Compose`]: starts a new local authored draft
+/// and returns its backend-minted `localId` in [`crate::CommandAccepted`].
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct CreateDraftIntent {
+pub struct ComposeIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
     #[ts(as = "crate::mirror::SendMessageRequest")]
-    pub draft: domain::SendMessageRequest,
+    pub content: domain::SendMessageRequest,
 }
 
-/// Target + content for [`crate::Command::UpdateDraft`].
+/// Target + content for [`crate::Command::EditAuthored`]: updates a `Composing`
+/// authored draft in place.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct UpdateDraftIntent {
+pub struct EditAuthoredIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
-    /// The stable draft id (survives provider id rotation).
-    pub draft_id: String,
+    pub local_id: String,
     #[ts(as = "crate::mirror::SendMessageRequest")]
-    pub draft: domain::SendMessageRequest,
+    pub content: domain::SendMessageRequest,
 }
 
-/// Target for [`crate::Command::DiscardDraft`].
+/// Target for [`crate::Command::DiscardAuthored`]: discards a local authored
+/// message (or a remote server-synced draft).
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct DiscardDraftIntent {
+pub struct DiscardAuthoredIntent {
     #[ts(as = "crate::mirror::AccountId")]
     pub account_id: domain::AccountId,
-    /// The stable draft id (survives provider id rotation).
-    pub draft_id: String,
+    pub local_id: String,
 }

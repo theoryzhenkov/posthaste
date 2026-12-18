@@ -3,6 +3,11 @@
 /**
  * The acceptance reply for a command: recorded and visible at this
  * generation. A query answered at or past it shows the command's local
- * effect; the provider verdict arrives later as pending-operations state.
+ * effect; the provider verdict arrives later as pending-work state.
  */
-export type CommandAccepted = { generation: number, };
+export type CommandAccepted = { generation: number, 
+/**
+ * Backend-minted `LocalId` when the command created or targeted an
+ * authored message (`compose` or `send`).
+ */
+localId?: string, };

@@ -252,14 +252,14 @@ export function useEmailActions() {
       if (discardTimersRef.current.has(key)) {
         return
       }
-      // The stable draft id resolves the live draft across provider id
-      // rotation; fall back to the row's messageId for a row without one.
-      const draftId = target.draftId ?? target.messageId
+      // The authored LocalId resolves the live draft across provider id
+      // rotation; fall back to the row's messageId for a remote server draft.
+      const localId = target.draftId ?? target.messageId
       const timer = setTimeout(() => {
         discardTimersRef.current.delete(key)
         setPending(1)
         void commands
-          .discardDraft(target.sourceId, draftId)
+          .discardAuthored(target.sourceId, localId)
           .catch((error: unknown) => {
             setErrorMessage(
               error instanceof Error ? error.message : 'Operation failed',
@@ -363,18 +363,31 @@ export function useEmailActions() {
     moveToInbox: (target: SourceMessageRef) =>
       moveToRole(target, MAILBOX_ROLES.Inbox, 'Moved to Inbox'),
     /** Move to an EXPLICIT mailbox (the parameterized "Move to…" action) via
-     *  the typed `replaceMailboxes` command. Undoable like any structural
-     *  move. */
+     *  the typed `changeMailboxes` net-delta command. Undoable like any
+     *  structural move. */
     moveToMailbox: (
       target: SourceMessageRef,
       mailboxId: string,
       mailboxName: string,
-    ) =>
+    ) => {
+      const cachedDetail = queryClient.getQueryData<MessageDetailResult>(
+        queryKeys.messageDetail({
+          accountId: target.sourceId,
+          messageId: target.messageId,
+        }),
+      )
       dispatch({
         label: `Moved to ${mailboxName}`,
-        run: () => commands.move(target.sourceId, target.messageId, [mailboxId]),
+        run: () =>
+          commands.moveToMailbox(
+            target.sourceId,
+            target.messageId,
+            mailboxId,
+            cachedDetail?.summary.mailboxIds,
+          ),
         undoSourceId: target.sourceId,
-      }),
+      })
+    },
     /** Snooze until the given instant (epoch milliseconds). */
     snooze: (target: SourceMessageRef, until: number) =>
       dispatch({

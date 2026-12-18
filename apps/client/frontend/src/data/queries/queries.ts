@@ -10,7 +10,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import type { MailClient } from '@/data/transport/client'
-import type { AccountId, AccountSettingsResult, AccountsResult, AppSettings, AppSettingsResult, MailboxCountsResult, MessageDetailQuery, MessageDetailResult, PendingOperationsResult, Query, RevLogQuery, RevLogResult, SenderAddressesResult, SmartMailboxesResult, TagsResult, ThreadQuery, ThreadView } from '@/gen'
+import type { AccountId, AccountSettingsResult, AccountsResult, AppSettings, AppSettingsResult, MailboxCountsResult, MessageDetailQuery, MessageDetailResult, PendingWorkResult, Query, RevLogQuery, RevLogResult, SenderAddressesResult, SmartMailboxesResult, TagsResult, ThreadQuery, ThreadView } from '@/gen'
 import { useMailClient } from '../context'
 import { familyKey } from '@/data/queries/queryKeys'
 
@@ -62,11 +62,11 @@ export function useAccountSettings(
   return useFamilyQuery<AccountSettingsResult>({ accountSettings: { accountId } }, opts)
 }
 
-export function usePendingOperations(
+export function usePendingWork(
   accountId?: AccountId,
   opts?: FamilyOptions,
-): UseQueryResult<PendingOperationsResult> {
-  return useFamilyQuery<PendingOperationsResult>({ pendingOperations: { accountId } }, opts)
+): UseQueryResult<PendingWorkResult> {
+  return useFamilyQuery<PendingWorkResult>({ pendingWork: { accountId } }, opts)
 }
 
 export function useAppSettings(opts?: FamilyOptions): UseQueryResult<AppSettingsResult> {

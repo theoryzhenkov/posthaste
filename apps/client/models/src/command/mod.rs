@@ -2,11 +2,11 @@
 //! `POST /command` inside [`CommandEnvelope`], and the acceptance reply —
 //! one submodule per family.
 //!
-//! Mail variants carry the same intent vocabulary the outbox stores; the
-//! payload types are the domain's own (`SetKeywordsCommand`,
-//! `ReplaceMailboxesCommand`, `SendMessageRequest`), so the backend decodes
-//! straight into the types it enqueues. A rejection is the API error
-//! envelope ([`crate::ApiError`]), not a third shape.
+//! Mail variants carry the kernel's net-delta and authored-mail vocabulary
+//! (`SetKeywordsIntent`, `ChangeMailboxesIntent`, `ComposeIntent`,
+//! `EditAuthoredIntent`, `SendIntent`), so the backend decodes straight into
+//! the kernel transactions. A rejection is the API error envelope
+//! ([`crate::ApiError`]), not a third shape.
 //!
 //! Secret material travels ONLY in [`Command::SetAccountSecret`] — the one
 //! dedicated secret-bearing command. No other command, and no settings
@@ -67,20 +67,20 @@ pub struct CommandEnvelope {
 pub enum Command {
     /// Add/remove keywords (read, flagged, ...) on a message.
     SetKeywords(SetKeywordsIntent),
-    /// Atomically replace a message's mailbox memberships (move, archive,
-    /// label).
-    ReplaceMailboxes(ReplaceMailboxesIntent),
+    /// Add/remove mailbox memberships on a message (net delta — preserves
+    /// untouched mailboxes and labels).
+    ChangeMailboxes(ChangeMailboxesIntent),
     /// Permanently destroy a message.
     Destroy(DestroyMessageIntent),
-    /// Create a draft; the draft id is client-minted and stays stable across
-    /// provider id rotation.
-    CreateDraft(CreateDraftIntent),
-    /// Update an existing draft in place, keyed by its stable draft id.
-    UpdateDraft(UpdateDraftIntent),
-    /// Discard a draft, keyed by its stable draft id.
-    DiscardDraft(DiscardDraftIntent),
-    /// Submit a message for delivery (immediately, or held/scheduled through
-    /// the request's hold fields).
+    /// Start a new local authored draft; the backend mints and returns its
+    /// `localId`.
+    Compose(ComposeIntent),
+    /// Update an existing `Composing` authored draft in place.
+    EditAuthored(EditAuthoredIntent),
+    /// Discard an authored draft (or remote server-synced draft).
+    DiscardAuthored(DiscardAuthoredIntent),
+    /// Submit a message for delivery (transitioning `localId` if given, or
+    /// minting a new `localId` and returning it in `CommandAccepted`).
     Send(SendIntent),
     /// Create a mail account with minimal identity settings; connection
     /// details are configured through `updateAccountTransport` and
@@ -142,11 +142,12 @@ pub enum Command {
     Redo(RedoIntent),
     /// Trigger a sync cycle for one account now.
     SyncNow(SyncNowIntent),
-    /// Re-queue a failed or parked outbox operation.
-    RetryOperation(RetryOperationIntent),
-    /// Cancel a pending outbox operation (including a held send inside its
-    /// undo window).
-    CancelOperation(CancelOperationIntent),
+    /// Re-arm a failed or uncertain authored send.
+    RetrySend(RetrySendIntent),
+    /// Cancel a held send back to composing, or discard a failed/uncertain send.
+    CancelSend(CancelSendIntent),
+    /// Dismiss one kernel notice.
+    DismissNotice(DismissNoticeIntent),
     /// Execute a message's RFC 8058 one-click unsubscribe, backend-side.
     Unsubscribe(UnsubscribeIntent),
     /// Re-derive message metadata (Cc/Bcc/Reply-To/List-Unsubscribe) from the
@@ -157,10 +158,15 @@ pub enum Command {
 
 /// The acceptance reply for a command: recorded and visible at this
 /// generation. A query answered at or past it shows the command's local
-/// effect; the provider verdict arrives later as pending-operations state.
+/// effect; the provider verdict arrives later as pending-work state.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandAccepted {
     #[ts(type = "number")]
     pub generation: u64,
+    /// Backend-minted `LocalId` when the command created or targeted an
+    /// authored message (`compose` or `send`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub local_id: Option<String>,
 }

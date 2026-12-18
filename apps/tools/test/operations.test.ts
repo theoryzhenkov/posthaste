@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { operations } from "../src/operations/index.js";
-import { parseRecipient, reply, setKeywords } from "../src/operations/commands.js";
-import { searchMessages, listMessages } from "../src/operations/read.js";
+import { changeMailboxes, parseRecipient, reply, setKeywords } from "../src/operations/commands.js";
+import { listMessages, listPendingWork, searchMessages } from "../src/operations/read.js";
 import { fakeConnection, fakeFetch } from "./helpers.js";
 
 describe("registry", () => {
@@ -19,18 +19,18 @@ describe("registry", () => {
       expect(op.description.startsWith("WRITE:")).toBe(true);
       expect(Object.keys(op.argSchema)).toContain("id");
     }
-    // The ported tool set survives, including the new pending-operations read.
+    // The ported tool set survives, including the kernel pending-work read.
     const names = operations.map((op) => op.mcpName);
     for (const expected of [
       "list_accounts",
       "search_messages",
       "get_message",
       "get_thread",
-      "list_pending_operations",
+      "list_pending_work",
       "create_mailbox",
       "delete_mailbox",
       "set_keywords",
-      "move_to_mailbox",
+      "change_mailboxes",
       "send_message",
       "reply",
       "trigger_sync",
@@ -80,9 +80,50 @@ describe("read handlers", () => {
     expect(body.mailList.limit).toBe(10);
     expect(result.data.nextCursor).toBe("next");
   });
+  test("list_pending_work queries the pendingWork family", async () => {
+    const { fetch, requests } = fakeFetch([
+      {
+        status: 200,
+        json: {
+          generation: 3,
+          data: { authored: [], patches: [], mailboxRequests: [], notices: [] },
+        },
+      },
+    ]);
+    const result = (await listPendingWork.handler(fakeConnection(fetch), {
+      accountId: "a1",
+    })) as { data: { authored: unknown[]; patches: unknown[]; notices: unknown[] } };
+    expect(requests[0]?.body).toEqual({ pendingWork: { accountId: "a1" } });
+    expect(result.data.authored).toEqual([]);
+  });
 });
 
 describe("write handlers", () => {
+  test("change_mailboxes posts a net delta and rejects empty changes", async () => {
+    const { fetch, requests } = fakeFetch([{ status: 200, json: { generation: 11 } }]);
+    const result = (await changeMailboxes.handler(fakeConnection(fetch), {
+      accountId: "a1",
+      messageId: "m1",
+      add: ["mb-arch"],
+      remove: ["mb-inbox"],
+    })) as { id: string; generation: number };
+    expect(result.generation).toBe(11);
+    expect((requests[0]?.body as { command: unknown }).command).toEqual({
+      changeMailboxes: {
+        accountId: "a1",
+        messageId: "m1",
+        add: ["mb-arch"],
+        remove: ["mb-inbox"],
+      },
+    });
+
+    await expect(
+      Promise.resolve(
+        changeMailboxes.handler(fakeConnection(fetch), { accountId: "a1", messageId: "m1" }),
+      ),
+    ).rejects.toThrow("at least one mailbox");
+  });
+
   test("set_keywords composes the typed intent and returns {id, generation}", async () => {
     const { fetch, requests } = fakeFetch([{ status: 200, json: { generation: 42 } }]);
     const result = (await setKeywords.handler(fakeConnection(fetch), {

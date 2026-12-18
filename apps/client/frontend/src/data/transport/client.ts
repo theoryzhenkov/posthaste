@@ -25,8 +25,8 @@ import type {
   MessageDetailQuery,
   MessageDetailResult,
   MessageId,
-  PendingOperationsQuery,
-  PendingOperationsResult,
+  PendingWorkQuery,
+  PendingWorkResult,
   Query,
   QueryEnvelope,
   SendMessageRequest,
@@ -159,7 +159,7 @@ export class MailClient {
   async query(q: { messageDetail: MessageDetailQuery }): Promise<QueryEnvelope<MessageDetailResult>>
   async query(q: { mailboxCounts: MailboxCountsQuery }): Promise<QueryEnvelope<MailboxCountsResult>>
   async query(q: { accounts: Record<string, never> }): Promise<QueryEnvelope<AccountsResult>>
-  async query(q: { pendingOperations: PendingOperationsQuery }): Promise<QueryEnvelope<PendingOperationsResult>>
+  async query(q: { pendingWork: PendingWorkQuery }): Promise<QueryEnvelope<PendingWorkResult>>
   async query(q: Query): Promise<QueryEnvelope<unknown>>
   async query(q: Query): Promise<QueryEnvelope<unknown>> {
     const json = await this.http.postJson('/api/query', JSON.stringify(canonicalize(q)))
@@ -195,25 +195,78 @@ export class MailClient {
     return accepted
   }
 
+  /** Exclusive primary-folder roles cleared when moving a message to another
+   * role mailbox via a net delta, preserving custom labels across concurrent
+   * edits (`L2-algebra §1`). */
+  private static readonly EXCLUSIVE_FOLDER_ROLES = new Set([
+    'inbox',
+    'archive',
+    'trash',
+    'junk',
+    'snooze',
+  ])
+
   /** Moves the message to the account's archive mailbox, resolved by role. */
   async archive(accountId: AccountId, messageId: MessageId): Promise<CommandAccepted> {
-    const mailboxId = await this.mailboxWithRole(accountId, 'archive')
-    return this.replaceMailboxes(accountId, messageId, [mailboxId])
+    return this.moveToRole(accountId, messageId, 'archive')
   }
 
   /** Moves the message to the account's trash mailbox, resolved by role. */
   async trash(accountId: AccountId, messageId: MessageId): Promise<CommandAccepted> {
-    const mailboxId = await this.mailboxWithRole(accountId, 'trash')
-    return this.replaceMailboxes(accountId, messageId, [mailboxId])
+    return this.moveToRole(accountId, messageId, 'trash')
   }
 
-  /** Replaces the message's mailboxes outright (a move, not an add). */
-  private replaceMailboxes(
+  /** Moves the message to the mailbox carrying `role` as a net delta: adds the
+   * target role mailbox and removes other exclusive-folder role mailboxes,
+   * leaving custom labels untouched. */
+  async moveToRole(
     accountId: AccountId,
     messageId: MessageId,
-    mailboxIds: MailboxId[],
+    role: string,
   ): Promise<CommandAccepted> {
-    return this.command({ replaceMailboxes: { accountId, messageId, change: { mailboxIds } } })
+    const { data } = await this.query({ mailboxCounts: { accountId } })
+    const accountRows = data.rows.filter((r) => r.accountId === accountId)
+    const target = accountRows.find((r) => r.mailbox.role === role)
+    if (!target) {
+      throw new Error(`account ${accountId} has no mailbox with role '${role}'`)
+    }
+    const targetId = target.mailbox.id
+    const remove = accountRows
+      .filter(
+        (r) =>
+          r.mailbox.id !== targetId &&
+          r.mailbox.role !== null &&
+          MailClient.EXCLUSIVE_FOLDER_ROLES.has(r.mailbox.role),
+      )
+      .map((r) => r.mailbox.id)
+    return this.changeMailboxes(accountId, messageId, [targetId], remove)
+  }
+
+  /** Moves the message to an explicit destination mailbox as a net delta: adds
+   * `mailboxId` and removes the message's other current mailboxes. */
+  async moveToMailbox(
+    accountId: AccountId,
+    messageId: MessageId,
+    mailboxId: MailboxId,
+    currentMailboxIds?: readonly MailboxId[],
+  ): Promise<CommandAccepted> {
+    let current = currentMailboxIds
+    if (!current) {
+      const { data } = await this.query({ messageDetail: { accountId, messageId } })
+      current = data.summary.mailboxIds
+    }
+    const remove = current.filter((id) => id !== mailboxId)
+    return this.changeMailboxes(accountId, messageId, [mailboxId], remove)
+  }
+
+  /** Applies a net mailbox delta (adds and removes only the named mailboxes). */
+  changeMailboxes(
+    accountId: AccountId,
+    messageId: MessageId,
+    add: MailboxId[],
+    remove: MailboxId[],
+  ): Promise<CommandAccepted> {
+    return this.command({ changeMailboxes: { accountId, messageId, add, remove } })
   }
 
   /** Resolves the account's mailbox carrying the given role (inbox, junk, …). */
@@ -228,40 +281,53 @@ export class MailClient {
 
   /** Submits the message. Hold semantics — the undo-send window and the
    * send-later time — travel inside the request itself; acceptance means
-   * "recorded and visible", and the verdict arrives as pending-operations
-   * state. The returned `operationId` is the command's idempotency id, which
-   * the backend also uses as the send's outbox operation id — so the caller
-   * can watch exactly this send in the pending-operations query. */
+   * "recorded and visible", and the verdict arrives as pending-work state.
+   * When `opts.localId` names an existing `Composing` draft, the backend
+   * transitions that entity in place; otherwise it mints a fresh `LocalId` and
+   * returns it in `accepted.localId` — the handle for `cancelSend`/`retrySend`. */
   async send(
     accountId: AccountId,
     request: SendMessageRequest,
-    opts?: { undoWindowSeconds?: number; sendAt?: string },
-  ): Promise<{ accepted: CommandAccepted; operationId: string }> {
+    opts?: { localId?: string | null; undoWindowSeconds?: number; sendAt?: string },
+  ): Promise<{ accepted: CommandAccepted; localId: string }> {
     const merged: SendMessageRequest = { ...request }
     if (opts?.undoWindowSeconds !== undefined) merged.undoWindowSeconds = opts.undoWindowSeconds
     if (opts?.sendAt !== undefined) merged.sendAt = opts.sendAt
-    const operationId = newId()
-    const accepted = await this.command({ send: { accountId, request: merged } }, operationId)
-    return { accepted, operationId }
+    const commandId = newId()
+    const accepted = await this.command(
+      {
+        send: {
+          accountId,
+          ...(opts?.localId ? { localId: opts.localId } : {}),
+          request: merged,
+        },
+      },
+      commandId,
+    )
+    const localId = accepted.localId ?? opts?.localId ?? commandId
+    return { accepted, localId }
   }
 
-  /** Creates the draft on first save (minting its stable id) and updates it
-   * on every save after; the caller keeps the returned draftId on the
-   * request for subsequent saves and for `send`. */
+  /** Creates a local authored draft on first save (the backend mints its
+   * stable `localId`) and updates it in place via `editAuthored` on every
+   * subsequent save. */
   async saveDraft(
     accountId: AccountId,
-    draft: SendMessageRequest,
-  ): Promise<{ draftId: string; accepted: CommandAccepted }> {
-    if (draft.draftId) {
+    content: SendMessageRequest,
+    localId?: string | null,
+  ): Promise<{ localId: string; accepted: CommandAccepted }> {
+    if (localId) {
       const accepted = await this.command({
-        updateDraft: { accountId, draftId: draft.draftId, draft },
+        editAuthored: { accountId, localId, content },
       })
-      return { draftId: draft.draftId, accepted }
+      return { localId: accepted.localId ?? localId, accepted }
     }
-    const draftId = newId()
     const accepted = await this.command({
-      createDraft: { accountId, draft: { ...draft, draftId } },
+      compose: { accountId, content },
     })
-    return { draftId, accepted }
+    if (!accepted.localId) {
+      throw new Error('compose response missing backend-minted localId')
+    }
+    return { localId: accepted.localId, accepted }
   }
 }

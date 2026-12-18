@@ -281,9 +281,9 @@ async fn an_empty_id_in_a_request_is_a_400_malformed_request() {
             "/command",
             serde_json::json!({
                 "id": "cmd-discard-empty",
-                "command": { "discardDraft": {
+                "command": { "discardAuthored": {
                     "accountId": account_id.as_str(),
-                    "draftId": ""
+                    "localId": ""
                 } }
             }),
         )
@@ -438,9 +438,9 @@ async fn a_draft_command_is_visible_through_queries_at_the_returned_generation()
                 "/command",
                 serde_json::json!({
                     "id": "cmd-draft-1",
-                    "command": { "createDraft": {
+                    "command": { "compose": {
                         "accountId": account_id,
-                        "draft": {
+                        "content": {
                             "from": null,
                             "to": [{ "name": null, "email": "to@example.com" }],
                             "cc": [],
@@ -457,23 +457,27 @@ async fn a_draft_command_is_visible_through_queries_at_the_returned_generation()
     )
     .await;
     let draft_generation = accepted["generation"].as_u64().expect("generation");
+    assert!(
+        accepted["localId"].as_str().is_some_and(|s| !s.is_empty()),
+        "compose returns a backend-minted localId: {accepted}"
+    );
 
     // In the mail kernel, drafts stay local in the authored plane (never
-    // queued as a provider sync op) and are visible immediately in `mailList`.
+    // queued as pending sends) and are visible immediately in `mailList`.
     let pending = json_body(
         server
             .post_json(
                 "/api/query",
-                serde_json::json!({ "pendingOperations": { "accountId": account_id } }),
+                serde_json::json!({ "pendingWork": { "accountId": account_id } }),
             )
             .await,
     )
     .await;
     assert!(pending["generation"].as_u64().expect("generation") >= draft_generation);
-    let rows = pending["data"]["rows"].as_array().expect("rows");
+    let rows = pending["data"]["authored"].as_array().expect("authored");
     assert!(
         rows.is_empty(),
-        "local composing drafts do not queue provider ops: {rows:?}"
+        "local composing drafts do not queue pending sends: {rows:?}"
     );
 
     // The draft's local effect is visible in the mail list (instant drafts).
@@ -711,9 +715,9 @@ async fn smart_mailbox_crud_drives_the_list_and_scopes_the_mail_list() {
                 "/command",
                 serde_json::json!({
                     "id": "cmd-smb-draft",
-                    "command": { "createDraft": {
+                    "command": { "compose": {
                         "accountId": account_id,
-                        "draft": {
+                        "content": {
                             "from": null,
                             "to": [{ "name": null, "email": "to@example.com" }],
                             "cc": [], "bcc": [],
@@ -985,9 +989,9 @@ async fn mail_list_free_text_speaks_the_query_grammar() {
                     "/command",
                     serde_json::json!({
                         "id": command_id,
-                        "command": { "createDraft": {
+                        "command": { "compose": {
                             "accountId": account_id,
-                            "draft": {
+                            "content": {
                                 "from": null,
                                 "to": [{ "name": null, "email": "to@example.com" }],
                                 "cc": [], "bcc": [],
@@ -2751,17 +2755,17 @@ async fn forward_mutations_record_rev_log_steps_and_undo_reverts_them() {
         vec![seeded],
     );
 
-    // Archive (the UI verb resolves to replaceMailboxes): records the
-    // membership delta.
+    // Archive via net mailbox delta: records the membership delta.
     let response = server
         .post_json(
             "/command",
             serde_json::json!({
                 "id": "cmd-rec-move-1",
-                "command": { "replaceMailboxes": {
+                "command": { "changeMailboxes": {
                     "accountId": account.as_str(),
                     "messageId": "m-rec",
-                    "change": { "mailboxIds": ["archive"] }
+                    "add": ["archive"],
+                    "remove": ["inbox"]
                 } }
             }),
         )
@@ -2898,25 +2902,25 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         server
             .post_json(
                 "/query",
-                serde_json::json!({ "pendingOperations": { "accountId": account.as_str() } }),
+                serde_json::json!({ "pendingWork": { "accountId": account.as_str() } }),
             )
             .await,
     )
     .await;
-    let operation_id = pending["data"]["rows"][0]["id"]
+    let local_id = pending["data"]["authored"][0]["localId"]
         .as_str()
-        .expect("operation id")
+        .expect("localId")
         .to_string();
 
-    // A pending operation cannot be retried...
+    // A held send cannot be retried...
     let response = server
         .post_json(
             "/command",
             serde_json::json!({
                 "id": "cmd-outbox-retry-pending",
-                "command": { "retryOperation": {
+                "command": { "retrySend": {
                     "accountId": account.as_str(),
-                    "operationId": operation_id,
+                    "localId": local_id,
                 } }
             }),
         )
@@ -2924,7 +2928,7 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
     assert_eq!(response.status(), 409);
 
     // ...but a failed one can: claim and settle as rejected through the kernel,
-    // then retry to re-arm to pending with the error cleared.
+    // then retry to re-arm to held with the error cleared.
     let dcfg = posthaste_driver::DriverConfig::default();
     let cfg = posthaste_kernel::Config {
         planner: dcfg.planner,
@@ -2961,9 +2965,9 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
             "/command",
             serde_json::json!({
                 "id": "cmd-outbox-retry-failed",
-                "command": { "retryOperation": {
+                "command": { "retrySend": {
                     "accountId": account.as_str(),
-                    "operationId": operation_id,
+                    "localId": local_id,
                 } }
             }),
         )
@@ -2973,26 +2977,43 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         server
             .post_json(
                 "/query",
-                serde_json::json!({ "pendingOperations": { "accountId": account.as_str() } }),
+                serde_json::json!({ "pendingWork": { "accountId": account.as_str() } }),
             )
             .await,
     )
     .await;
-    assert_eq!(pending["data"]["rows"][0]["state"], "pending");
+    assert_eq!(pending["data"]["authored"][0]["state"], "held");
     assert_eq!(
-        pending["data"]["rows"][0]["lastError"],
+        pending["data"]["authored"][0]["lastError"],
         serde_json::Value::Null
     );
+    // Rejecting the send also recorded a dismissible notice.
+    let notices = pending["data"]["notices"].as_array().expect("notices");
+    assert_eq!(notices.len(), 1);
+    let notice_id = notices[0]["id"].as_i64().expect("notice id");
+    let dismiss = server
+        .post_json(
+            "/command",
+            serde_json::json!({
+                "id": "cmd-outbox-dismiss-notice",
+                "command": { "dismissNotice": {
+                    "accountId": account.as_str(),
+                    "noticeId": notice_id,
+                } }
+            }),
+        )
+        .await;
+    assert_eq!(dismiss.status(), 200);
 
-    // Cancel discards it; the row disappears from the outbox.
+    // Cancel moves the held send back to Composing; it leaves pendingWork.
     let response = server
         .post_json(
             "/command",
             serde_json::json!({
                 "id": "cmd-outbox-cancel",
-                "command": { "cancelOperation": {
+                "command": { "cancelSend": {
                     "accountId": account.as_str(),
-                    "operationId": operation_id,
+                    "localId": local_id,
                 } }
             }),
         )
@@ -3002,22 +3023,29 @@ async fn outbox_operations_cancel_and_retry_through_commands() {
         server
             .post_json(
                 "/query",
-                serde_json::json!({ "pendingOperations": { "accountId": account.as_str() } }),
+                serde_json::json!({ "pendingWork": { "accountId": account.as_str() } }),
             )
             .await,
     )
     .await;
-    assert!(pending["data"]["rows"].as_array().expect("rows").is_empty());
+    assert!(pending["data"]["authored"]
+        .as_array()
+        .expect("authored")
+        .is_empty());
+    assert!(pending["data"]["notices"]
+        .as_array()
+        .expect("notices")
+        .is_empty());
 
-    // A gone id is unknown for both commands.
+    // A non-pending send is unknown for cancelSend.
     let response = server
         .post_json(
             "/command",
             serde_json::json!({
                 "id": "cmd-outbox-cancel-gone",
-                "command": { "cancelOperation": {
+                "command": { "cancelSend": {
                     "accountId": account.as_str(),
-                    "operationId": operation_id,
+                    "localId": local_id,
                 } }
             }),
         )
@@ -3307,28 +3335,23 @@ async fn send_with_an_unparseable_send_at_is_rejected_as_malformed() {
         server
             .post_json(
                 "/api/query",
-                serde_json::json!({ "pendingOperations": { "accountId": "m-send-bad" } }),
+                serde_json::json!({ "pendingWork": { "accountId": "m-send-bad" } }),
             )
             .await,
     )
     .await;
-    assert_eq!(pending["data"]["rows"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        pending["data"]["authored"].as_array().map(Vec::len),
+        Some(0)
+    );
 }
 
-/// Regression (docs/issues/integrated-send-undo-broken.md bisect): the
-/// FRONTEND's exact `/api/command` send envelope — hold fields inside the
-/// request, a client-minted `draftId` naming no existing draft, the command
-/// id doubling as the outbox operation id — must enqueue a held send, flush
-/// it once the hold expires (the scheduled-send tick), and (for a second
-/// send) cancel inside the window via `cancelOperation` keyed by the command
-/// id. Before this test, no HTTP-level coverage exercised the held/consuming
-/// send shape the client actually posts.
 #[tokio::test(flavor = "multi_thread")]
 async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
     let server = TestServer::spawn().await;
     spawn_mock_account(&server, "m-send").await;
 
-    let request = |subject: &str, draft_id: &str| {
+    let request = |subject: &str| {
         serde_json::json!({
             "from": { "name": null, "email": "me@example.com" },
             "to": [{ "name": null, "email": "to@example.com" }],
@@ -3337,46 +3360,45 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
             "body": "held send probe",
             "inReplyTo": null, "references": null,
             "attachments": [],
-            "draftId": draft_id,
             "undoWindowSeconds": 1,
             "sendAt": "2099-01-01T00:00:00Z"
         })
     };
 
-    // Send #1: held one second, then the scheduled-send tick must flush it.
+    // Send #1: held one second, then the driver flushes it.
     let response = server
         .post_json(
             "/api/command",
             serde_json::json!({
                 "id": "01PROBECMDSENDFLUSH0000001",
-                "command": { "send": { "accountId": "m-send", "request": request("Flushes", "draft-key-flush") } }
+                "command": { "send": { "accountId": "m-send", "request": request("Flushes") } }
             }),
         )
         .await;
-    assert_eq!(
-        response.status(),
-        200,
-        "{}",
-        response.text().await.unwrap_or_default()
-    );
+    assert_eq!(response.status(), 200);
+    let accepted = json_body(response).await;
+    let local_id = accepted["localId"]
+        .as_str()
+        .expect("backend-minted localId")
+        .to_string();
 
     let pending = json_body(
         server
             .post_json(
                 "/api/query",
-                serde_json::json!({ "pendingOperations": { "accountId": "m-send" } }),
+                serde_json::json!({ "pendingWork": { "accountId": "m-send" } }),
             )
             .await,
     )
     .await;
-    let rows = pending["data"]["rows"].as_array().expect("rows").clone();
+    let rows = pending["data"]["authored"]
+        .as_array()
+        .expect("authored")
+        .clone();
     assert_eq!(rows.len(), 1, "one held send row: {rows:?}");
-    assert_eq!(
-        rows[0]["id"], "01PROBECMDSENDFLUSH0000001",
-        "outbox op id IS the command id"
-    );
+    assert_eq!(rows[0]["localId"], local_id);
 
-    // Wait out the hold + the 5s scheduled-send tick.
+    // Wait out the hold.
     let mut flushed = false;
     let mut last_rows = serde_json::Value::Null;
     for _ in 0..120 {
@@ -3385,15 +3407,16 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
             server
                 .post_json(
                     "/api/query",
-                    serde_json::json!({ "pendingOperations": { "accountId": "m-send" } }),
+                    serde_json::json!({ "pendingWork": { "accountId": "m-send" } }),
                 )
                 .await,
         )
         .await;
-        let rows = pending["data"]["rows"].as_array().expect("rows").clone();
-        let send_row = rows
-            .iter()
-            .find(|row| row["id"] == "01PROBECMDSENDFLUSH0000001");
+        let rows = pending["data"]["authored"]
+            .as_array()
+            .expect("authored")
+            .clone();
+        let send_row = rows.iter().find(|row| row["localId"] == local_id);
         if send_row.is_none() {
             flushed = true;
             break;
@@ -3408,7 +3431,7 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
         "the held send flushed after the hold expired; final rows: {last_rows}"
     );
 
-    // Send #2: canceled inside the window via the command id.
+    // Send #2: canceled inside the window via its backend-minted localId.
     let response = server
         .post_json(
             "/api/command",
@@ -3422,21 +3445,24 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
                     "body": "held send probe",
                     "inReplyTo": null, "references": null,
                     "attachments": [],
-                    "draftId": "draft-key-cancel",
                     "undoWindowSeconds": 3600
                 } } }
             }),
         )
         .await;
     assert_eq!(response.status(), 200);
+    let cancel_local = json_body(response).await["localId"]
+        .as_str()
+        .expect("localId")
+        .to_string();
     let response = server
         .post_json(
             "/api/command",
             serde_json::json!({
                 "id": "01PROBECMDCANCELVERB000001",
-                "command": { "cancelOperation": {
+                "command": { "cancelSend": {
                     "accountId": "m-send",
-                    "operationId": "01PROBECMDSENDCANCEL000001"
+                    "localId": cancel_local
                 } }
             }),
         )
@@ -3444,7 +3470,7 @@ async fn frontend_send_envelope_holds_flushes_and_cancels_by_command_id() {
     assert_eq!(
         response.status(),
         200,
-        "cancel by command id: {}",
+        "cancel by localId: {}",
         response.text().await.unwrap_or_default()
     );
 
@@ -3519,15 +3545,18 @@ async fn held_send_rotation_retires_the_compose_key_row() {
             server
                 .post_json(
                     "/api/query",
-                    serde_json::json!({ "pendingOperations": { "accountId": "m-phantom" } }),
+                    serde_json::json!({ "pendingWork": { "accountId": "m-phantom" } }),
                 )
                 .await,
         )
         .await;
-        let rows = pending["data"]["rows"].as_array().expect("rows").clone();
+        let rows = pending["data"]["authored"]
+            .as_array()
+            .expect("authored")
+            .clone();
         if !rows
             .iter()
-            .any(|row| row["id"] == "01PROBEPHANTOMFLUSH0000001")
+            .any(|row| row["localId"] == "01PROBEPHANTOMFLUSH0000001")
         {
             settled = true;
             break;
@@ -3576,9 +3605,9 @@ async fn held_send_rotation_retires_the_compose_key_row() {
             "/api/command",
             serde_json::json!({
                 "id": "01PROBEPHANTOMCANCEL000001",
-                "command": { "cancelOperation": {
+                "command": { "cancelSend": {
                     "accountId": "m-phantom",
-                    "operationId": "01PROBEPHANTOMUNDO00000001"
+                    "localId": "01PROBEPHANTOMUNDO00000001"
                 } }
             }),
         )

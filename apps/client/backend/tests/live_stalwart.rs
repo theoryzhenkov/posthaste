@@ -153,15 +153,12 @@ impl LiveServer {
         .await
     }
 
-    /// The account's outbox rows from the pending-operations query.
-    async fn pending_rows(&self, account_id: &str) -> Vec<serde_json::Value> {
+    /// The account's typed pending work (`authored`, `patches`, `mailboxRequests`, `notices`).
+    async fn pending_work(&self, account_id: &str) -> serde_json::Value {
         let answer = self
-            .query(serde_json::json!({ "pendingOperations": { "accountId": account_id } }))
+            .query(serde_json::json!({ "pendingWork": { "accountId": account_id } }))
             .await;
-        answer["data"]["rows"]
-            .as_array()
-            .expect("pending rows")
-            .clone()
+        answer["data"].clone()
     }
 
     /// The smart-mailbox row named `name` from the smart-mailboxes query.
@@ -383,10 +380,11 @@ async fn live_backend_serves_the_full_loop_against_stalwart() {
         .to_string();
     let envelope = serde_json::json!({
         "id": "cmd-live-archive-1",
-        "command": { "replaceMailboxes": {
+        "command": { "changeMailboxes": {
             "accountId": account_id,
             "messageId": target,
-            "change": { "mailboxIds": [archive_id] },
+            "add": [archive_id],
+            "remove": [inbox_id],
         } }
     });
     let accepted = server.command(&envelope).await;
@@ -422,14 +420,12 @@ async fn live_backend_serves_the_full_loop_against_stalwart() {
     );
     let (_, rows) = server.mail_list(account_id, &inbox_id).await;
     assert_eq!(rows.len(), expected - 1, "a replay never re-applies");
-    let pending = server
-        .query(serde_json::json!({ "pendingOperations": { "accountId": account_id } }))
-        .await;
-    let targeting = pending["data"]["rows"]
+    let pending = server.pending_work(account_id).await;
+    let targeting = pending["patches"]
         .as_array()
-        .expect("pending rows")
+        .expect("pending patches")
         .iter()
-        .filter(|row| row["entityId"].as_str() == Some(target.as_str()))
+        .filter(|row| row["targetId"].as_str() == Some(target.as_str()))
         .count();
     assert!(
         targeting <= 1,
@@ -574,10 +570,11 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
     server
         .command(&serde_json::json!({
             "id": "cmd-live-move-1",
-            "command": { "replaceMailboxes": {
+            "command": { "changeMailboxes": {
                 "accountId": account_id,
                 "messageId": moved,
-                "change": { "mailboxIds": [reports_id] },
+                "add": [reports_id],
+                "remove": [inbox_id],
             } }
         }))
         .await;
@@ -590,11 +587,11 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
 
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let outstanding = server
-            .pending_rows(account_id)
-            .await
+        let outstanding = server.pending_work(account_id).await["patches"]
+            .as_array()
+            .expect("patches")
             .iter()
-            .any(|row| row["entityId"].as_str() == Some(moved.as_str()));
+            .any(|row| row["targetId"].as_str() == Some(moved.as_str()));
         if !outstanding {
             break;
         }
@@ -723,11 +720,12 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
     // sync state; the returned message must survive its own settlement.
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let outstanding = server
-            .pending_rows(account_id)
-            .await
-            .iter()
-            .any(|row| row["entityId"].as_str() == Some(napper.as_str()));
+        let pending = server.pending_work(account_id).await;
+        let outstanding = pending["patches"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|row| row["targetId"].as_str() == Some(napper.as_str()));
         if !outstanding {
             break;
         }
@@ -860,12 +858,12 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
             &now,
         )
         .expect("settle rejected");
-    let failed_row = server
-        .pending_rows(account_id)
-        .await
+    let failed_row = server.pending_work(account_id).await["authored"]
+        .as_array()
+        .expect("authored")
         .iter()
-        .find(|row| row["id"].as_str() == Some(operation_id.as_str()))
-        .expect("the failed operation row")
+        .find(|row| row["localId"].as_str() == Some(operation_id.as_str()))
+        .expect("the failed authored row")
         .clone();
     assert_eq!(failed_row["state"].as_str(), Some("failed"));
     assert!(
@@ -880,9 +878,9 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
     let accepted = server
         .command(&serde_json::json!({
             "id": "cmd-live-retry-1",
-            "command": { "retryOperation": {
+            "command": { "retrySend": {
                 "accountId": account_id,
-                "operationId": operation_id,
+                "localId": operation_id,
             } }
         }))
         .await;
@@ -892,8 +890,10 @@ async fn live_backend_serves_the_new_surfaces_against_stalwart() {
     );
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let outstanding = server.pending_rows(account_id).await;
-        if outstanding.is_empty() {
+        let work = server.pending_work(account_id).await;
+        let authored_empty = work["authored"].as_array().expect("authored").is_empty();
+        let patches_empty = work["patches"].as_array().expect("patches").is_empty();
+        if authored_empty && patches_empty {
             break;
         }
         seen_generation = stream.generation_past(seen_generation, deadline).await;
@@ -1087,7 +1087,7 @@ async fn live_frontend_shaped_held_send_delivers_and_cancels() {
     };
 
     // --- Held send: must flush after the hold and land in Sent. -----------
-    server
+    let accepted = server
         .command(&send_command(
             "01PROBELIVESENDFLUSH000001",
             "Held send delivers",
@@ -1095,12 +1095,12 @@ async fn live_frontend_shaped_held_send_delivers_and_cancels() {
             1,
         ))
         .await;
+    let flush_local = accepted["localId"].as_str().expect("localId").to_string();
     let deadline = Instant::now() + CONVERGENCE_DEADLINE;
     loop {
-        let rows = server.pending_rows(&account_id).await;
-        let send_row = rows
-            .iter()
-            .find(|row| row["id"] == "01PROBELIVESENDFLUSH000001");
+        let work = server.pending_work(&account_id).await;
+        let rows = work["authored"].as_array().expect("authored");
+        let send_row = rows.iter().find(|row| row["localId"] == flush_local);
         match send_row {
             None => break,
             Some(row) => {
@@ -1127,8 +1127,8 @@ async fn live_frontend_shaped_held_send_delivers_and_cancels() {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 
-    // --- Undo: a long-held send cancels via the command id. ----------------
-    server
+    // --- Undo: a long-held send cancels via its localId. -------------------
+    let cancel_accepted = server
         .command(&send_command(
             "01PROBELIVESENDCANCEL00001",
             "Held send canceled",
@@ -1136,20 +1136,23 @@ async fn live_frontend_shaped_held_send_delivers_and_cancels() {
             3600,
         ))
         .await;
+    let cancel_local = cancel_accepted["localId"]
+        .as_str()
+        .expect("localId")
+        .to_string();
     server
         .command(&serde_json::json!({
             "id": "01PROBELIVECANCELVERB00001",
-            "command": { "cancelOperation": {
+            "command": { "cancelSend": {
                 "accountId": account_id,
-                "operationId": "01PROBELIVESENDCANCEL00001"
+                "localId": cancel_local
             } }
         }))
         .await;
-    let rows = server.pending_rows(&account_id).await;
+    let work = server.pending_work(&account_id).await;
+    let rows = work["authored"].as_array().expect("authored");
     assert!(
-        !rows
-            .iter()
-            .any(|row| row["id"] == "01PROBELIVESENDCANCEL00001"),
+        !rows.iter().any(|row| row["localId"] == cancel_local),
         "canceled send must leave the outbox: {rows:?}"
     );
 

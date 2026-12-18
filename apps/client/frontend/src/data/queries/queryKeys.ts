@@ -29,8 +29,8 @@ export const queryKeys = {
   mailboxCounts: (accountId?: AccountId) => familyKey({ mailboxCounts: { accountId } }),
   accounts: familyKey({ accounts: {} }),
   accountSettings: (accountId: AccountId) => familyKey({ accountSettings: { accountId } }),
-  pendingOperations: (accountId?: AccountId) =>
-    familyKey({ pendingOperations: { accountId } }),
+  pendingWork: (accountId?: AccountId) =>
+    familyKey({ pendingWork: { accountId } }),
   appSettings: familyKey({ appSettings: {} }),
   smartMailboxes: familyKey({ smartMailboxes: {} }),
   tags: (accountId?: AccountId) => familyKey({ tags: { accountId } }),

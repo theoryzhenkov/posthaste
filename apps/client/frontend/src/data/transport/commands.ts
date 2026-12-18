@@ -77,9 +77,30 @@ function makeCommands(client: MailClient, queryClient: QueryClient) {
     unflag: (accountId: AccountId, messageId: MessageId) =>
       setKeywords(accountId, messageId, [], ['$flagged']),
 
-    /** Replaces the message's mailboxes outright (a move, not an add). */
-    move: (accountId: AccountId, messageId: MessageId, mailboxIds: MailboxId[]) =>
-      run({ replaceMailboxes: { accountId, messageId, change: { mailboxIds } } }),
+    /** Applies a net mailbox delta (preserving untouched mailboxes/labels). */
+    changeMailboxes: (
+      accountId: AccountId,
+      messageId: MessageId,
+      add: MailboxId[],
+      remove: MailboxId[],
+    ) => run({ changeMailboxes: { accountId, messageId, add, remove } }),
+
+    /** Moves the message to an explicit mailbox as a net delta. */
+    moveToMailbox: async (
+      accountId: AccountId,
+      messageId: MessageId,
+      mailboxId: MailboxId,
+      currentMailboxIds?: readonly MailboxId[],
+    ) => {
+      const accepted = await client.moveToMailbox(
+        accountId,
+        messageId,
+        mailboxId,
+        currentMailboxIds,
+      )
+      void queryClient.invalidateQueries()
+      return accepted
+    },
 
     destroy: (accountId: AccountId, messageId: MessageId) =>
       run({ destroy: { accountId, messageId } }),
@@ -115,36 +136,49 @@ function makeCommands(client: MailClient, queryClient: QueryClient) {
       return accepted
     },
 
-    /** Moves the message to the account's mailbox carrying `role`. */
+    /** Moves the message to the account's mailbox carrying `role` as a net delta. */
     moveToRole: async (accountId: AccountId, messageId: MessageId, role: string) => {
-      const mailboxId = await client.mailboxWithRole(accountId, role)
-      return run({
-        replaceMailboxes: { accountId, messageId, change: { mailboxIds: [mailboxId] } },
-      })
+      const accepted = await client.moveToRole(accountId, messageId, role)
+      void queryClient.invalidateQueries()
+      return accepted
     },
 
     /** Submits the message; hold semantics (undo window, send-later) travel
-     * inside the request. Returns the operation id to watch in
-     * pending-operations. */
+     * inside the request. Returns the backend-minted `localId` to watch or
+     * cancel in pending-work. */
     send: async (
       accountId: AccountId,
       request: SendMessageRequest,
-      opts?: { undoWindowSeconds?: number; sendAt?: string },
+      opts?: { localId?: string | null; undoWindowSeconds?: number; sendAt?: string },
     ) => {
       const result = await client.send(accountId, request, opts)
       void queryClient.invalidateQueries()
       return result
     },
 
-    /** Creates the draft on first save (minting its stable id), updates after. */
-    saveDraft: async (accountId: AccountId, draft: SendMessageRequest) => {
-      const result = await client.saveDraft(accountId, draft)
+    /** Creates an authored draft on first save (backend mints `localId`),
+     * updates it in place via `editAuthored` after. */
+    saveDraft: async (
+      accountId: AccountId,
+      content: SendMessageRequest,
+      localId?: string | null,
+    ) => {
+      const result = await client.saveDraft(accountId, content, localId)
       void queryClient.invalidateQueries()
       return result
     },
 
-    discardDraft: (accountId: AccountId, draftId: string) =>
-      run({ discardDraft: { accountId, draftId } }),
+    discardAuthored: (accountId: AccountId, localId: string) =>
+      run({ discardAuthored: { accountId, localId } }),
+
+    retrySend: (accountId: AccountId, localId: string) =>
+      run({ retrySend: { accountId, localId } }),
+
+    cancelSend: (accountId: AccountId, localId: string) =>
+      run({ cancelSend: { accountId, localId } }),
+
+    dismissNotice: (accountId: AccountId, noticeId: number) =>
+      run({ dismissNotice: { accountId, noticeId } }),
 
     snooze: (accountId: AccountId, messageId: MessageId, until: string) =>
       run({ snooze: { accountId, messageId, until } }),

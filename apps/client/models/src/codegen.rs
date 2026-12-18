@@ -20,7 +20,7 @@ use crate::{
     query::{
         AccountSettingsResult, AccountsResult, AppSettingsResult, AutomationRulePreviewResult,
         MailListResult, MailboxCountsResult, MessageDetailResult, MessageRawSourceResult,
-        OauthStartResult, PendingOperationsResult, Query, QueryEnvelope, RevLogResult,
+        OauthStartResult, PendingWorkResult, Query, QueryEnvelope, RevLogResult,
         SenderAddressesResult, SmartMailboxesResult, TagsResult, VerifyAccountResult,
     },
 };
@@ -51,7 +51,7 @@ pub fn export_into(dir: &Path) -> Result<(), Box<dyn Error>> {
     AccountSettingsResult::export_all_to(dir)?;
     VerifyAccountResult::export_all_to(dir)?;
     OauthStartResult::export_all_to(dir)?;
-    PendingOperationsResult::export_all_to(dir)?;
+    PendingWorkResult::export_all_to(dir)?;
     AppSettingsResult::export_all_to(dir)?;
     SmartMailboxesResult::export_all_to(dir)?;
     TagsResult::export_all_to(dir)?;
