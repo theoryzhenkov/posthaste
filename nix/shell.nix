@@ -1,13 +1,6 @@
-{
-  pkgs,
-  system,
-  theor-project,
-}:
+{ pkgs, ... }:
 
 let
-  # rustc, cargo, rustfmt, clippy, rust-analyzer and rust-src at the version
-  # rust-toolchain.toml pins, the same file rustup reads in CI and releases.
-  rustToolchain = theor-project.lib.rustToolchainFromFile pkgs ../../rust-toolchain.toml;
   playwrightBrowsers = pkks: pkks.playwright-driver.browsers;
   linuxBrowserRuntime = with pkgs; [
     glib
@@ -36,7 +29,6 @@ in
 {
   packages = [
     pkgs.gnupg
-    rustToolchain
     pkgs.pkg-config
     pkgs.nodejs_22
     pkgs.bun
@@ -71,7 +63,8 @@ in
     export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
     export PLAYWRIGHT_NODEJS_PATH="${pkgs.nodejs_22}/bin/node"
     export POSTHASTE_PLAYWRIGHT_CLI="${pkgs.playwright-driver}/cli.js"
-    export RUST_SRC_PATH="${rustToolchain}/lib/rustlib/src/rust/library"
+    RUST_SRC_PATH="$(rustc --print sysroot)/lib/rustlib/src/rust/library"
+    export RUST_SRC_PATH
 
     posthaste_export_sops_secret() {
       local secret_path="$1"

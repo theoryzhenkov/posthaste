@@ -1,0 +1,19 @@
+# Opens a pull request when repo.nix_project has moved on from flake.lock.
+name: Update shared pins
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: theoryzhenkov/repo.nix_project/.github/workflows/update-project.yml@main
+    with:
+      command: 'just install && just check'

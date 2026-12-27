@@ -1,6 +1,5 @@
 # Root justfile - orchestrates backend, frontend, docs, and dev stacks
 
-mod template
 mod backend 'crates/justfile'
 mod site 'apps/site/justfile'
 mod dev 'tools/dev/justfile'
@@ -10,14 +9,11 @@ mod docs 'docs/justfile'
 default:
     @just --list
 
-# Clone bootstrap: create local env and approve the committed direnv config.
-bootstrap:
+# Create .env and approve .envrc, after cloning
+setup:
     [ -f .env ] || cp .env.example .env
     direnv allow .
-
-# Project setup (run inside the flake devShell). `bootstrap` or `copier copy` wires direnv.
-setup:
-    ./setup.sh
+    [ -f .age-key ] || age-keygen -o .age-key
 
 # Install JavaScript workspace dependencies
 install:
