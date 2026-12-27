@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, stalwart, ... }:
 
 let
   playwrightBrowsers = pkks: pkks.playwright-driver.browsers;
@@ -34,7 +34,7 @@ in
     pkgs.bun
     pkgs.playwright-driver
     (playwrightBrowsers pkgs)
-    pkgs.stalwart
+    stalwart
     pkgs.tmux
     pkgs.overmind
     pkgs.python3
