@@ -1,6 +1,6 @@
 name: Nix devshell
 description: >
-  Install nix and export the flake's devshell (Rust from rust-toolchain.toml,
+  Install nix and export the flake's devshell (Rust from repo.nix_project,
   bun, just, Stalwart, linkers and system libraries, all pinned by flake.lock)
   to every later step of the job, so CI runs the checks in the same
   environment as a developer's `nix develop`.

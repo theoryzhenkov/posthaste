@@ -32,6 +32,22 @@
         "type": "github"
       }
     },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1795234589,
+        "narHash": "sha256-f/VVvxf5RsQgWVhUtefoca5ktVg0DA2bnkMOcmSnozo=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "nixpkgs-stalwart": "nixpkgs-stalwart",
@@ -41,6 +57,29 @@
     "rust-overlay": {
       "inputs": {
         "nixpkgs": [
+          "theor-project",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798621785,
+        "narHash": "sha256-1jZdLsenuY5nvU7+WCqmy65/XgqZNudenUdmkUj7R/0=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "dc0ed2f6afc305ab037ef68366c83e51af2ad3bf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_2": {
+      "inputs": {
+        "nixpkgs": [
+          "theor-project",
+          "special",
           "theor-project",
           "nixpkgs"
         ]
@@ -64,14 +103,15 @@
         "nixpkgs": [
           "theor-project",
           "nixpkgs"
-        ]
+        ],
+        "theor-project": "theor-project_2"
       },
       "locked": {
-        "lastModified": 1797542048,
-        "narHash": "sha256-p46HjfV46jiykpQM0/sbR+p5sUb/7RuXdYApqNRk8fI=",
+        "lastModified": 1798464998,
+        "narHash": "sha256-fZh3WxR3GA9cXB60YKTB9KIWkInY0bbHUD+UMzFvvh4=",
         "owner": "theoryzhenkov",
         "repo": "SPECial",
-        "rev": "06e6ad0b9052bbdb2870e1a7c6a98039783c7254",
+        "rev": "1361cfe482e3bfffc5db52e25e501462ce3d47b0",
         "type": "github"
       },
       "original": {
@@ -85,6 +125,29 @@
         "nixpkgs": "nixpkgs",
         "rust-overlay": "rust-overlay",
         "special": "special"
+      },
+      "locked": {
+        "lastModified": 1798672362,
+        "narHash": "sha256-mujylbIVl6X524XElenFXev6vSyJ6yVzLy1PUHVwWb8=",
+        "owner": "theoryzhenkov",
+        "repo": "repo.nix_project",
+        "rev": "779a46872454db7c65d70d59d2c82bdd571c03a7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "theoryzhenkov",
+        "repo": "repo.nix_project",
+        "type": "github"
+      }
+    },
+    "theor-project_2": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_2",
+        "rust-overlay": "rust-overlay_2",
+        "special": [
+          "theor-project",
+          "special"
+        ]
       },
       "locked": {
         "lastModified": 1798409045,

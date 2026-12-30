@@ -102,7 +102,7 @@ impl MockState {
             emails.insert(
                 id.clone(),
                 MockEmail {
-                    id: id.clone(),
+                    id,
                     blob_id: format!("blob-{idx}"),
                     thread_id: format!("thr-{idx}"),
                     mailboxes: BTreeSet::from(["mb-inbox".to_string()]),

@@ -133,7 +133,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: theoryzhenkov/repo.nix_project/.github/actions/rust@main
       - uses: Swatinem/rust-cache@v2
         with:
           # Its own key: this is a release-profile bundle, not the `rust` job's

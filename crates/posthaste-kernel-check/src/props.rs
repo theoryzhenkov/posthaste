@@ -167,10 +167,8 @@ fn claim_order(prev: &State, next: &State) -> u16 {
                 flags |= bad::BACKOFF_HONOURED;
             }
         }
-        Command::Send { .. } => {
-            if !due {
-                flags |= bad::HOLD_HONOURED;
-            }
+        Command::Send { .. } if !due => {
+            flags |= bad::HOLD_HONOURED;
         }
         _ => {}
     }
