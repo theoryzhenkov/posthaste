@@ -402,7 +402,7 @@ fn sqlite_transactions_match_in_memory_model_in_lockstep() {
                         .unwrap();
                 }
                 Action::Pull { picks, listing } => {
-                    let mut prov = prev.prov.clone();
+                    let mut prov = prev.prov;
                     let chunk = prov.pull(picks, *listing);
                     db.run_ingest(&account, &chunk, &promises).unwrap();
                 }

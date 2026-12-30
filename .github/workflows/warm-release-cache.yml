@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: theoryzhenkov/repo.nix_project/.github/actions/rust@main
 
       - uses: mozilla-actions/sccache-action@v0.0.9
 
