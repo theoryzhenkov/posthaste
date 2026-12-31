@@ -56,6 +56,9 @@ in
     ++ linuxBrowserRuntime
   );
 
+  # For apps/site/Dockerfile.
+  versions.BUN_VERSION = pkgs.bun.version;
+
   shellHook = ''
     export POSTHASTE_OAUTH_SECRETS_FILE="$FLAKE_ROOT/secrets/oauth.yaml"
     export GIO_EXTRA_MODULES="${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "${pkgs.glib-networking}/lib/gio/modules"}"
