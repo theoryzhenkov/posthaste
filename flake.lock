@@ -127,11 +127,11 @@
         "special": "special"
       },
       "locked": {
-        "lastModified": 1798672362,
-        "narHash": "sha256-mujylbIVl6X524XElenFXev6vSyJ6yVzLy1PUHVwWb8=",
+        "lastModified": 1798684092,
+        "narHash": "sha256-x9ovQd3ehto6KILhZKtNEq++9iBm3SgOPNZNvLUv63w=",
         "owner": "theoryzhenkov",
         "repo": "repo.nix_project",
-        "rev": "779a46872454db7c65d70d59d2c82bdd571c03a7",
+        "rev": "97908404e79dcc95f43342d11eee05ddb88f7d49",
         "type": "github"
       },
       "original": {

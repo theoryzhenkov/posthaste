@@ -24,6 +24,6 @@ src/content/home/
 ## Docker
 
 ```sh
-docker build -f apps/site/Dockerfile -t posthaste-site .
+docker build $(docker-args) -f apps/site/Dockerfile -t posthaste-site .
 docker run --rm -p 8080:80 posthaste-site
 ```

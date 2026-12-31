@@ -1,4 +1,6 @@
-FROM oven/bun:1.3.11-alpine AS build
+ARG BUN_VERSION
+ARG NGINX_VERSION
+FROM oven/bun:${BUN_VERSION}-alpine AS build
 
 WORKDIR /app
 
@@ -23,7 +25,7 @@ COPY docs docs
 WORKDIR /app/apps/site
 RUN bun run build
 
-FROM nginx:1.29-alpine
+FROM nginx:${NGINX_VERSION}-alpine
 
 COPY apps/site/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/site/dist /usr/share/nginx/html

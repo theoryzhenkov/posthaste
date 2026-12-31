@@ -41,12 +41,17 @@ on:
     # Monday 04:17 UTC — safety net for releases deleted outside this workflow.
     - cron: '17 4 * * 1'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/site/Dockerfile'
+      - '.github/workflows/site-publish.yml'
 
 concurrency:
   # Coalesce overlapping triggers (a fan-in dispatch racing a release:edited, or
   # a manual refresh) onto one build; the last one wins. Re-generation is a
   # deterministic `--all` reconcile, so a superseded run is safe to cancel.
-  group: site-publish
+  # A pull request only builds the image, so it must not cancel a publish.
+  group: site-publish-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: true
 
 jobs:
@@ -72,6 +77,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node apps/site/tools/generate-release-notes.mjs --all
 
+      # The versions of the dev shell, for the ARGs in the Dockerfile.
+      - id: versions
+        uses: theoryzhenkov/repo.nix_project/.github/actions/docker-args@main
+
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -82,7 +91,8 @@ jobs:
         with:
           context: .
           file: apps/site/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: ${{ steps.versions.outputs.args }}
           tags: |
             ghcr.io/theoryzhenkov/posthaste/posthaste-site:latest
             ghcr.io/theoryzhenkov/posthaste/posthaste-site:${{ github.sha }}
@@ -92,6 +102,7 @@ jobs:
       # Nudge tars to pull the new image immediately instead of waiting for the
       # 30min polling fallback. Guarded so forks/API outages never fail the build.
       - name: Trigger tars app update
+        if: github.event_name != 'pull_request'
         env:
           TARS_WEBHOOK_SECRET: ${{ secrets.TARS_APP_UPDATE_WEBHOOK_SECRET }}
         run: |
