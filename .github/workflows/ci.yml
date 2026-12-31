@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main, integrated-model, 'kernel/**']
 
@@ -37,7 +38,7 @@ jobs:
   # uncompiled bench) sit unnoticed for months. Runs on PRs and main only so
   # intermediate feature-branch pushes do not compete for GitHub's macOS pool.
   rust-macos:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
