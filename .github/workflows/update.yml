@@ -1,4 +1,5 @@
-# Opens a pull request when repo.nix_project has moved on from flake.lock.
+# Opens a pull request when repo.nix_project has moved on from flake.lock, and
+# merges it once CI passes.
 name: Update shared pins
 
 on:
@@ -12,8 +13,10 @@ permissions:
 jobs:
   update:
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     uses: theoryzhenkov/repo.nix_project/.github/workflows/update-project.yml@main
     with:
+      merge: true
       command: 'just install && just check'
